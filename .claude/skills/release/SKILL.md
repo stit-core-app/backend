@@ -87,7 +87,8 @@ make release VERSION=vX.Y.Z
 
 ## Handoff (НЕ в этом репо — генерируется автоматически)
 
-`make release` сам печатает блок `=== INFRA HANDOFF ===`:
+`make release` сам печатает блок с заголовком канона хаба `=== INFRA HANDOFF · <org>/<svc> vX.Y.Z ===`
+(`<svc>` — имя репо):
 
 - `<РЕПО>_TAG → <v>` с путём образов (api+migrate lockstep);
 - **накопленный handoff** — накопитель `.claude/plans/handoff.md` (его пополняет skill `infra-handoff`) и разделы `## Handoff` активных планов. Если пусто — печатает напоминание убедиться, что инфра-затрагивающее зафиксировано. После печати накопитель очищается коммитом `meta(handoff): …`; отданное — `git show vX.Y.Z:.claude/plans/handoff.md`;

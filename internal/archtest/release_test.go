@@ -11,11 +11,12 @@ import (
 )
 
 // TestReleaseImage: путь образа — <host>/<org>/<репо> из origin: у сервисов одной орги свои пути, и релиз
-// второго не перезаписывает образ первого. Confirm-промпт называет путь целиком, handoff — имя сервиса для
-// хаба (<SVC>_TAG так, как его строит make bump хаба, make bump SVC=<репо>). Origin, из которого путь не
-// вывести, и имя репо, из которого хаб не выведет переменную тега, — отказ до тега; токен из https-origin
-// в вывод не попадает. make doctor ищет логин registry по хосту того же пути. Шаги гейта, preflight и
-// docker здесь — заглушки (newReleaseSandbox): docker записывает свои аргументы.
+// второго не перезаписывает образ первого. Confirm-промпт называет путь целиком, handoff — заголовок канона
+// хаба `=== INFRA HANDOFF · <org>/<svc> vX.Y.Z ===` (<svc> — имя репо) и имя сервиса для хаба (<SVC>_TAG так,
+// как его строит make bump хаба, make bump SVC=<репо>); сухой прогон (DRY_RUN=1) печатает тот же заголовок без
+// тега и образов. Origin, из которого путь не вывести, и имя репо, из которого хаб не выведет переменную тега, —
+// отказ до тега; токен из https-origin в вывод не попадает. make doctor ищет логин registry по хосту того же
+// пути. Шаги гейта, preflight и docker здесь — заглушки (newReleaseSandbox): docker записывает свои аргументы.
 func TestReleaseImage(t *testing.T) {
 	t.Parallel()
 	doctor := readFiles(t, repoRoot(t), "scripts/tools/doctor.sh")
@@ -59,11 +60,22 @@ func TestReleaseImage(t *testing.T) {
 				require.Contains(t, prompt, "⚠ confirm release v9.9.9 from main@")
 				require.Contains(t, prompt, " → "+tc.image+"{,-migrate}:v9.9.9? [y/N]", "the prompt names the full path of the images")
 
+				_, orgSvc, _ := strings.Cut(tc.image, "/")
+				header := "=== INFRA HANDOFF · " + orgSvc + " v9.9.9 ==="
+				dry, err := s.release(t, "DRY_RUN=1")
+				require.NoError(t, err, dry)
+				require.Contains(t, dry, header, "the dry run prints the handoff of the release")
+				require.Contains(t, dry, tc.tagVar+" → v9.9.9")
+				require.NotContains(t, dry, "s3cr3t")
+				require.NoFileExists(t, filepath.Join(s.bin, "docker.args"), "the dry run builds no image")
+				require.Empty(t, git(t, s.repo, "tag", "-l"), "the dry run leaves no tag")
+
 				out, err := s.release(t, "GIT_COMMITTER_NAME=archtest", "GIT_COMMITTER_EMAIL=archtest@example.com")
 				require.NoError(t, err, out)
 				args := readFiles(t, s.bin, "docker.args")["docker.args"]
 				require.Contains(t, args, " -t "+tc.image+":v9.9.9 .\n", "the api image goes to the path of the repo")
 				require.Contains(t, args, " -t "+tc.image+"-migrate:v9.9.9 .\n", "the migrate image goes next to it")
+				require.Contains(t, out, header, "the handoff header is the hub canon: <org>/<svc> and the version")
 				require.Contains(t, out, tc.tagVar+" → v9.9.9")
 				require.Contains(t, out, "make bump SVC="+tc.svc+" TAG=v9.9.9")
 				require.NotContains(t, out, "s3cr3t")

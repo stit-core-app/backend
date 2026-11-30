@@ -1,6 +1,6 @@
 # Handoff
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   env APP_ENV — required, без default (dev | staging | prod …); вне dev обязательны JWT_AUDIENCE
        (aud access-токенов — имя сервиса, через запятую — несколько), COOKIE_SECURE не false (по
        умолчанию true), LOG_REDACT_DISABLED и HTTP_DOCS_ENABLED не true (по умолчанию false);
@@ -15,7 +15,7 @@ RISK   без APP_ENV, вне dev без JWT_AUDIENCE или с небезопа
        не стартует и с dev-заглушкой писем (verification/infra/logmail) — нужен настоящий Mailer форка
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   образы api и migrate — distroless static (без shell, wget, curl и apk), процесс UID:GID
        65532:65532, базы закреплены digest'ом; проверку здоровья api делает сам бинарь:
        `/app healthcheck` — GET /health по HTTP_ADDR контейнера, код выхода 0 — здоров
@@ -31,7 +31,7 @@ RISK   прежний healthcheck через wget, curl или shell не най
        сервис его не прочтёт и не стартует
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   subject'ы без email: user.events.registered → user.events.registered.v2,
        verification.events.email_verification_requested и …password_reset_requested → ….v2 (payload —
        ID и время); новый durable verification-user-registered-v2 (стрим user), а прежний
@@ -49,7 +49,7 @@ RISK   внешний потребитель старых subject'ов user и v
        с начала стрима user — повторные письма подтверждения
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   env OTEL_SDK_DISABLED=true — нужен, пока нет коллектора: telemetry включена по умолчанию и без
        OTEL_SERVICE_NAME не стартует; с коллектором — OTEL_SDK_DISABLED=false, OTEL_SERVICE_NAME,
        OTEL_EXPORTER_OTLP_ENDPOINT, при авторизации — секрет OTEL_TOKEN
@@ -60,7 +60,7 @@ DECIDE когда в infra появится коллектор — включи�
 RISK   без переменной (и без OTEL_SERVICE_NAME) сервис не стартует
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   сессии refresh — authnkit/session (golibinfra v1.3.0): таблицы authn_sessions и
        authn_session_tokens (источник authnkit_session в cmd/migrate, таблица версий
        schema_migrations_authnkit_session); миграция 0005 удаляет refresh_sessions; JWT_REFRESH_TTL не
@@ -80,7 +80,7 @@ RISK   api без миграций кита не стартует; между `m
        сессию параллельными запросами, её теряет — обновлять последовательно (описание refreshToken)
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   env golibinfra v1.3.0 для деплоя за прокси: HTTP_RATE_LIMIT_TRUST_PROXY не читается —
        HTTP_TRUST_PROXY_HOPS (default 0; за Traefik — 1), X-Real-IP не читается; HTTP_SHUTDOWN_TIMEOUT
        default 10s, новый HTTP_SHUTDOWN_DRAIN_DELAY (default 0s, за балансировщиком — 5s): всю паузу
@@ -98,7 +98,7 @@ RISK   без HTTP_TRUST_PROXY_HOPS за прокси у всех клиенто
        паузы балансировщик шлёт запросы в гаснущий инстанс; остановка сверх бюджета (30s) — нет старта
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   поведение golibinfra v1.3.0 без новых обязательных env: OUTBOX_MAX_ATTEMPTS default 25 (0 —
        ошибка старта, -1 — без предела), событие после 25 неудачных публикаций — dead (ERROR
        `outboxkit: event dead`); ретраи консьюмеров JetStream — NAK от NATS_JS_NAK_BACKOFF вдвое до
@@ -112,7 +112,7 @@ DECIDE предел попыток outbox: 25 ок?
 RISK   с OUTBOX_MAX_ATTEMPTS=0 сервис не стартует; без алерта выпавшее из доставки событие не заметят
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   стрим каждого домена-публикатора — условие старта: NATS_JETSTREAM_ENABLED=true и
        NATS_JS_STREAM_NAMES со всеми публикаторами — user и verification (natskit создаёт стрим
        `<имя>` с subject'ами `<имя>.>`)
@@ -125,7 +125,7 @@ DECIDE —
 RISK   без стрима verification или user сервис не стартует
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   env golibinfra v1.4.0. Новые optional: HTTP_REQUEST_TIMEOUT (default 25s), HTTP_TRUST_TRACE_CONTEXT
        (false), BRUTEFORCE_SUBJECT_MAX_FAILURES (20) и BRUTEFORCE_SUBJECT_LOCK_DURATION (1m) — блокировка
        учётной записи со всех адресов, PG_MIGRATE_LOCK_TIMEOUT (5s, образ migrate),
@@ -151,7 +151,7 @@ RISK   с нарушенным условием сервис не стартуе
        REQUEST_TIMEOUT — долгие операции клиента оборвутся
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   миграция outbox кита 0003 (источники outbox_user и outbox_verification в cmd/migrate): ALTER TABLE
        … ADD COLUMN IF NOT EXISTS trace_context JSONB, down — no-op; api сверяет схему kit-таблиц на
        старте (pgkit.ErrSchema)
@@ -171,7 +171,7 @@ RISK   api этого релиза на схеме без колонки не с
        без колонки, api стартует и отвечает 500 на операции с событием (регистрация)
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   сигналы golibinfra v1.4.0: ключ ошибки в логах сервиса и китов — `error` вместо `err`; метрики
        outbox — без label subject; bruteforce_locks_total — с label scope; новый ответ 503
        REQUEST_TIMEOUT; спан otelpgx — `query <имя запроса>` (текст SQL — в db.query.text); спан
@@ -186,7 +186,7 @@ DECIDE —
 RISK   панели и алерты по прежним полям молча пустеют
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   API: предел пароля — 1024 байта (хэшер golibinfra v1.4.0). Регистрация, смена и сброс пароля
        отвечают 422 USER_PASSWORD_TOO_LONG, AUTH_PASSWORD_TOO_LONG, VERIFICATION_PASSWORD_TOO_LONG; поля
        пароля в openapi.json — maxLength 1024 (длиннее — 422 VALIDATION_FAILED, и на входе); вход с
@@ -199,7 +199,7 @@ DECIDE —
 RISK   пользователь с паролем длиннее 1024 байт после выкатки не входит, пока не сбросит пароль
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   сигналы golibinfra v1.5.0, без новых env, секретов и миграций: сервис с OTEL_SDK_DISABLED=true не
        шлёт соседям traceparent с sampled=0 (трассу они сэмплируют сами) и пишет trace_id в лог только у
        работы с доверенным входящим trace-context (сообщение шины; HTTP — при
@@ -217,7 +217,7 @@ RISK   остановка: ждущий хук кита берёт ⅔ оста�
        прежний (35s)
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   путь образов — <host>/<org>/<репо>{,-migrate} из origin репо сервиса, имя репо — имя сервиса для
        хаба: тег — <РЕПО>_TAG так, как его строит make bump (верхний регистр, `-` → `_`), выкатка —
        make bump SVC=<репо>; у репо backend — те же backend, backend-migrate и BACKEND_TAG; шаблон
@@ -234,7 +234,7 @@ RISK   compose с путём <org>/backend для такого сервиса т
        этого сервиса лежат под <org>/<репо>
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   API: регистрация отвечает 422 USER_INVALID_EMAIL на адрес с пробелом или табом по краям и в форме с
        именем, угловыми скобками или комментарием; вход и запрос сброса ищут адрес без пробелов по краям;
        cmd/seed-admin с таким SEED_ADMIN_EMAIL — код 1
@@ -246,7 +246,7 @@ DECIDE судьба найденных учётных записей: удали
 RISK   найденная учётная запись после выкатки не входит: поиск по адресу без пробелов её не находит
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   API: имя пользователя — до 200 символов (maxLength 200 у name регистрации и правки в openapi.json:
        длиннее — 422 VALIDATION_FAILED), пустое после обрезки пробелов — 422 USER_INVALID_NAME;
        cmd/seed-admin с таким SEED_ADMIN_NAME — код 1
@@ -259,7 +259,7 @@ DECIDE предел 200 символов ок?
 RISK   клиент, который шлёт длинное или пустое имя, получает 422
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   подписки на user.events.registered больше нет: регистрацию читает только durable
        verification-user-registered-v2 (user.events.registered.v2); прежний durable verification-user-registered
        (стрим user) сервис не создаёт и не читает — дочитывания из блока fix-reference-code S11 нет
@@ -274,7 +274,7 @@ RISK   событие user.events.registered, не дочитанное до в�
        неудалённый durable остаётся в стриме user без читателя
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   лимит клиента на /api/auth/* поверх общего: optional HTTP_AUTH_RATE_LIMIT_RPS (default 5) и
        HTTP_AUTH_RATE_LIMIT_BURST (default 10), 0 — выключен, отрицательное — отказ старта; сверх лимита —
        429 RATE_LIMITED; клиент — IP по HTTP_TRUST_PROXY_HOPS, как у общего лимитера
@@ -289,7 +289,7 @@ RISK   без HTTP_TRUST_PROXY_HOPS за прокси у всех клиенто
        весь сервис — 429; клиенты за одним NAT делят его так же
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   письмо сброса пароля шлёт подписчик события verification.events.password_reset_requested.v3 (durable
        verification-password-reset-requested, стрим verification): запрос отвечает 204 до письма; событие —
        на каждый запрос (RequestID, UserID, At; UserID пуст у адреса без учётной записи), .v2 не публикуется;
@@ -310,7 +310,7 @@ RISK   api этого релиза без колонки sent_at — подпи�
        стрим verification растёт с анонимным трафиком: его держат лимиты /api/auth/* и NATS_JS_MAX_AGE
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   вне APP_ENV=dev сервис не стартует, если JWT_SECRET или JWT_PREVIOUS_SECRET равен ключу из примеров
        окружения репо (`.env.example`, `test/stack/compose.yml`)
 WHY    polish-code-security-adapters S1 — NSEC-02: ключом из примеров подписывается токен любой роли
@@ -320,7 +320,7 @@ DECIDE —
 RISK   окружение с ключом из примеров не стартует: ErrUnsafe «JWT_SECRET from an example env» в логе старта
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   миграция 0007 — password_resets.user_version (ADD COLUMN, без backfill): ссылка сброса меняет пароль при
        версии учётной записи на момент письма; ссылка, выданная до выкатки (версии нет), пароль не меняет —
        400 VERIFICATION_INVALID_RESET_TOKEN, её автор запрашивает сброс снова (ссылка живёт час)
@@ -333,7 +333,7 @@ RISK   api этого релиза без колонки user_version — вып
        ждут повтора доставки; откат на прежний релиз — `migrate down` не нужен (прежний api колонку не читает)
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   письма сброса пароля в один ящик — не чаще паузы на учётную запись: optional PASSWORD_RESET_MAIL_PAUSE
        (default 5m, 0 — без паузы, отрицательная — отказ старта); запросы сброса больше не считает антибрутфорс
        входа (BRUTEFORCE_* их не касаются, ключей password_reset:<адрес> в bruteforce_attempts нет); job
@@ -348,7 +348,7 @@ RISK   пользователь, не дождавшийся письма, по�
        через паузу после первого
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   required env AUDIT_RETENTION_DAYS — срок хранения audit_log в днях, [1, 36500], дефолта нет (без него старт
        падает): job auditkit.retention раз в час удаляет записи старше, батчами по 5000; ответы /api/* — с
        Cache-Control: no-store
@@ -362,7 +362,7 @@ RISK   без AUDIT_RETENTION_DAYS сервис не стартует (auditkit.
        удаляет хвост за несколько часов батчами
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   контракт API (openapi.json): операции /api/auth/* объявляют 429 RATE_LIMITED строгого лимита, у logoutUser и
        requestPasswordReset вместо default — 422/429/500; cookie refresh_token — строка (схемы Cookie нет); в UserView
        — role и email_verified, у id/status/role — format и enum. Коды: адрес регистрации с пробелами или именем —
@@ -378,7 +378,7 @@ RISK   клиент, который различал AUTH_REFRESH_EXPIRED и AUT
        пробелом, получает другой код того же смысла («войти заново», «неверный адрес»)
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   контракт API: POST /api/auth/change-password меняет пароль вызывающего — поля user_id в теле нет, тело с ним
        получает 422 VALIDATION_FAILED (схема тела не пускает лишних полей)
 WHY    polish-code-security-adapters S9 — RCOD-14: пароль меняет только его владелец, user_id был вторым способом
@@ -389,7 +389,7 @@ DECIDE —
 RISK   клиент, который шлёт user_id, до обновления получает 422 на смене пароля
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   golibinfra v1.6.0: optional env SESSION_RETRY_WINDOW (default 30s; 0 — без окна; больше 5m или не меньше
        SESSION_IDLE_TTL — отказ старта): повтор refresh тем же cookie в окне выдаёт новый токен, а не закрывает сессию;
        полная очередь Argon2id — сразу 503 *_BUSY с Retry-After, а не ожидание до дедлайна (метрика
@@ -406,7 +406,7 @@ DECIDE окно повтора refresh: 30s ок?
 RISK   api без миграции 0002 не стартует (pgkit.ErrSchema); без алерта перегрузку хэшера видно только по 503 входа
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   контракт API (openapi.json): у каждой операции — 429 RATE_LIMITED общего лимитера с обязательным Retry-After и
        503 REQUEST_TIMEOUT, у операций с телом — 413 BODY_TOO_LARGE, у 401 операций под Security — WWW-Authenticate,
        у /ready — 503 с телом готовности, без default; вход, смена пароля, регистрация и подтверждение сброса — 503
@@ -422,7 +422,7 @@ RISK   клиент, который на 503 входа не повторяет 
        хранит не последний токен параллельных обновлений, закрывает сессию следующим обновлением
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   команды migrate и seed-admin — логгер logkit.NewFromEnv: читают LOG_* (LOG_LEVEL, LOG_FORMAT, LOG_SOURCE,
        LOG_SILENT) и LOG_REDACT_*, как api (негодное значение — отказ команды до старта); при LOG_SILENT=true пишут
        записи ERROR в stderr
@@ -435,7 +435,7 @@ RISK   негодный LOG_* или LOG_REDACT_* в окружении migrate 
        строки «… ok» миграций
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   env HTTP_CORS_ORIGINS — required для старта, без default: адрес SPA, как в заголовке Origin её страницы
        (схема, хост и порт; несколько — через запятую); изменяющий запрос с cookie сессии (access_token,
        refresh_token) сервис пропускает только с Origin из списка, иначе 403 ORIGIN_NOT_ALLOWED; без адреса
@@ -452,7 +452,7 @@ RISK   без HTTP_CORS_ORIGINS сервис не стартует (restart-loop
        страницы SPA (схема, порт, хвостовой «/»), — вход, выход и любая запись из кабинета получают 403
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   ответы API: title, detail и errors[].message — русские (тексты httpkit golibinfra v1.8.0 и Detail таблиц
        ошибок сервиса); code, статусы, форма тела problem+json и openapi.json прежние
 WHY    port-service-frictions S16 — тексты ответов API по-русски (решение владельца 24.11)
@@ -463,7 +463,7 @@ DECIDE —
 RISK   клиент, который сверяет английский текст ответа («unauthorized», «rate limit exceeded» …), ветку не находит
 ===
 
-=== INFRA HANDOFF · передай инфра-админу ===
+=== INFRA HANDOFF · stit-core/go-backend-template ===
 WHAT   вход POST /api/auth/login сверяет Origin и без cookie сессии (httpkit.IssuesSession, golibinfra v1.9.0):
        Origin не из HTTP_CORS_ORIGINS и «null» — 403 ORIGIN_NOT_ALLOWED без cookie сессии; без Origin вход
        проходит только с телом JSON (Content-Type: application/json), пустой Content-Type, text/plain и формы — 403

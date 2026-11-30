@@ -50,7 +50,11 @@ project-infra-template-compose (<org>/infra)   ← хаб: программы с
 → проект, который ничего не помнит про шаблон.
 
 ```bash
-# 1. Use this template → <org>/<service>, склонировать
+# 1. Use this template → <org>/<service>, склонировать; remote шаблона — без его тегов (теги обвязки
+#    template/* приносит make template-update), push в него закрыт: иначе случайный push проекта уйдёт
+#    в шаблон, а через его зеркало — на GitHub:
+git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+git remote set-url --push template no_push
 # 2. (один раз на машину) доступ к приватным модулям той же Gitea (хост — тот же, что в module path):
 git config --global url.git@git.stit.tech:.insteadOf https://git.stit.tech/
 # 3. pinned dev-tools, git-хуки и зелёный gate (make setup выводит хост из go.mod и предупреждает,

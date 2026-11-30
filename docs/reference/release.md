@@ -47,9 +47,10 @@ fail-fast. Lightweight / `:latest` / `:edge` / тег не на HEAD отвер�
 
 ## INFRA-HANDOFF
 
-`make release` печатает агрегированный блок (`<РЕПО>_TAG` с путём образов, накопитель `.claude/plans/handoff.md`
-с разделами `## Handoff` активных планов и команду выкатки `make bump`) — что передать в хаб
-`<org>/infra` — и очищает накопитель коммитом. Заранее, без проверок, тега и образов:
+`make release` печатает агрегированный блок с заголовком канона хаба `=== INFRA HANDOFF · <org>/<svc> vX.Y.Z ===`
+(`<svc>` — имя репо): `<РЕПО>_TAG` с путём образов, накопитель `.claude/plans/handoff.md` с разделами
+`## Handoff` активных планов и команду выкатки `make bump` — что передать в хаб `<org>/infra`, — и очищает
+накопитель коммитом. Заранее, без проверок, тега и образов:
 `make release VERSION=vX.Y.Z DRY_RUN=1`. Сам репо `make bump` / `make ship` / `ssh` не выполняет.
 
 ## Handoff (другие репо)

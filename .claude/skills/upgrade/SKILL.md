@@ -53,12 +53,15 @@ description: Обновить сервис по двум каналам — goli
 
 ## Обвязка шаблона
 
-Remote шаблона без его тегов заводит финал `/init-service`; нет его (`make doctor`: «remote template не
-заведён») — заведи: теги релизов шаблона `vX.Y.Z` смешались бы с тегами форка, теги обвязки
-`template/*` приносит `make template-update`.
+Remote шаблона без его тегов и с закрытым push заводит финал `/init-service`; нет его (`make doctor`: «remote
+template не заведён») — заведи: теги релизов шаблона `vX.Y.Z` смешались бы с тегами форка, теги обвязки
+`template/*` приносит `make template-update`, а push в шаблон закрыт — иначе случайный push проекта уйдёт в
+шаблон и его зеркало. Заведённый remote команда оставляет и закрывает в него push:
 
 ```bash
-git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+git remote get-url template >/dev/null 2>&1 ||
+    git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+git remote set-url --push template no_push
 ```
 
 1. `make template-update` — версия форка, теги шаблона новее неё с аннотациями и golibinfra
@@ -115,7 +118,9 @@ git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-templat
 шаги 4–6:
 
 ```bash
-git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git   # если его нет
+git remote get-url template >/dev/null 2>&1 ||
+    git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+git remote set-url --push template no_push
 git fetch --no-tags template 'refs/tags/template/*:refs/tags/template/*'
 bash <(git show template/vX.Y.Z:scripts/tools/template-update.sh) template/vX.Y.Z "" '<пути или ->'
 # «базы нет» — форк правили до первого коммита: база — шаблон на дату первого коммита форка

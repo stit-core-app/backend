@@ -17,7 +17,7 @@
 #
 # Первый перенос форка идёт от коммита шаблона, из которого он создан (дерево первого коммита форка),
 # следующие — от .template/version. Теги шаблона — из remote `template` (git remote add --no-tags
-# template <url шаблона>). Module path
+# template <url шаблона>, push в него закрыт: git remote set-url --push template no_push). Module path
 # шаблона в Go-файлах сравнивается как module path форка. Конфликты остаются в индексе (git status —
 # UU, AA); файл, которого в форке нет, и удалённый шаблоном файл, который форк менял, не трогаются
 # и называются.
@@ -112,7 +112,7 @@ if [ "${1:-}" = "--remote" ]; then
         exit 0
     fi
     git remote get-url template >/dev/null 2>&1 || {
-        echo "remote template не заведён — о новых тегах шаблона не узнать: git remote add --no-tags template <url шаблона> (skill /upgrade)"
+        echo "remote template не заведён — о новых тегах шаблона не узнать: git remote add --no-tags template <url шаблона> && git remote set-url --push template no_push (skill /upgrade)"
         exit 1
     }
     deadline=()
@@ -134,7 +134,7 @@ fi
 
 TO=${1:-} FROM=${2:-} PATHS=${3:-} v=$(version)
 git remote get-url template >/dev/null 2>&1 ||
-    fail "нет remote template — git remote add --no-tags template <url шаблона> (skill /upgrade)"
+    fail "нет remote template — git remote add --no-tags template <url шаблона> && git remote set-url --push template no_push (skill /upgrade)"
 git fetch -q --no-tags template 'refs/tags/template/*:refs/tags/template/*'
 [ -z "$TO" ] || { [[ $TO == template/v* ]] && git rev-parse -q --verify "refs/tags/$TO" >/dev/null; } ||
     fail "TO=$TO — не тег шаблона template/vX.Y.Z (список — make template-update)"

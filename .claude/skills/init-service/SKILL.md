@@ -41,9 +41,12 @@ description: Оркестратор онбординга форка go-backend-t
 - Планы шаблона — не форка: до плана `onboarding` убери их (de-template A.4), иначе `/smartdev`
   предложит продолжить работу шаблона.
 - Форк со слитой историей (репо сервиса заведено раньше — с README, история шаблона влита
-  `git merge --allow-unrelated-histories`): remote шаблона — сразу, с веткой и тегами:
+  `git merge --allow-unrelated-histories`): remote шаблона — сразу, с веткой и тегами, push в него закрыт;
+  заведённый раньше remote команда оставляет:
   ```bash
-  git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+  git remote get-url template >/dev/null 2>&1 ||
+      git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+  git remote set-url --push template no_push
   git fetch --no-tags template main 'refs/tags/template/*:refs/tags/template/*'
   ```
   Ветка `template/main` — для первой отправки в непустой origin: pre-push судит сообщения коммитов, которых нет в
@@ -92,14 +95,19 @@ Gate: `make check` зелёный.
 
 ### 5. Финал
 
-Канал обвязки — remote шаблона без его тегов (форк со слитой историей завёл его на этапе 0): о новом теге
-`template/vX.Y.Z` скажет `make doctor` (`git ls-remote`, сеть — не ошибка), перенос — `/upgrade`.
+Канал обвязки — remote шаблона без его тегов, push в него закрыт: иначе случайный push проекта уйдёт в шаблон,
+а через его зеркало — на GitHub. О новом теге `template/vX.Y.Z` скажет `make doctor` (`git ls-remote`, сеть — не
+ошибка), перенос — `/upgrade`. Remote, заведённый раньше (при клоне форка или на этапе 0), команда оставляет и
+закрывает в него push:
 
 ```bash
-git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+git remote get-url template >/dev/null 2>&1 ||
+    git remote add --no-tags template git@git.stit.tech:stit-core/go-backend-template.git
+git remote set-url --push template no_push
 ```
 
-Gate: `make doctor` → строка `template:` с версией обвязки форка, без «remote template не заведён».
+Gate: `make doctor` → строка `template:` с версией обвязки форка, без «remote template не заведён»;
+`git remote get-url --push template` → `no_push`.
 
 Проект больше не помнит про шаблон: сообщи юзеру — онбординг закрыт, план удалён (skill `/plan`),
 дальше — `/smartdev`; релиз образов — `/release`; обновления golibinfra и обвязки шаблона

@@ -48,12 +48,13 @@ TAG_VAR=$(printf '%s' "$SVC" | tr '[:lower:]-' '[:upper:]_')_TAG
 }
 HANDOFF=.claude/plans/handoff.md
 
-# Агрегированный INFRA-HANDOFF: тег сервиса и накопленные infra-изменения.
+# Агрегированный INFRA-HANDOFF: тег сервиса и накопленные infra-изменения. Заголовок — форма канона хаба
+# «<org>/<svc> vX.Y.Z»: по пути образа без хоста хаб узнаёт сервис.
 print_handoff() {
     local impacts
     impacts=$(bash scripts/tools/validate-plan.sh --handoff)
     echo
-    echo "=== INFRA HANDOFF · передай инфра-админу out-of-band ==="
+    echo "=== INFRA HANDOFF · ${IMAGE#*/} $VERSION ==="
     echo "$TAG_VAR → $VERSION   ($IMAGE{,-migrate}: api + migrate, lockstep)"
     echo
     if [ -n "$impacts" ]; then
