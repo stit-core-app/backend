@@ -72,10 +72,12 @@
   имя репо.
 - **INFRA-HANDOFF-блок**: `<РЕПО>_TAG` с путём образов + накопитель `.claude/plans/handoff.md`
   (`make release`).
-- **STOP после `/release`.** Выкатка тега — `make bump SVC=<репо> TAG=vX.Y.Z` в `<org>/infra`
-  (правит `<РЕПО>_TAG` в `.env` на VPS + force-recreate; у `<org>/backend` — `BACKEND_TAG`); откат —
-  тот же `make bump` с предыдущим тегом. Деплой-команды (`make bump`, `make ship`, `ssh`) отсюда не
-  запускаются.
+- **STOP после `/release`.** Выкатка тега — `make bump SVC=<репо> TAG=vX.Y.Z` в `<org>/infra`:
+  правит `<РЕПО>_TAG` в `.env` на VPS (у `<org>/backend` — `BACKEND_TAG`), гоняет миграции
+  `<репо>-migrate` нового тега, пересоздаёт сервис и ждёт healthy. Откат — тот же `make bump` с
+  предыдущим тегом, у релиза с миграцией приложения — после `migrate down`
+  ([release.md § Откат](release.md#откат)). Деплой-команды (`make bump`, `make ship`, `ssh`) отсюда
+  не запускаются.
 
 ## Что репо берёт
 

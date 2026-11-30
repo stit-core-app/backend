@@ -1,8 +1,8 @@
 # E2E / smoke harness
 
-Типизированный pytest-харнес поверх docker-compose стека. Колхозный bash+curl
-здесь не живёт: ассерты, setup/teardown, выбор smoke/e2e — на pytest; «своё»
-там где ценно — типизированный API-клиент и переиспользуемые сценарии.
+Типизированный pytest-харнес поверх docker-compose стека. Самописного bash+curl
+здесь нет: ассерты, setup/teardown, выбор smoke/e2e — на pytest; «своё» — там,
+где это ценно: типизированный API-клиент и переиспользуемые сценарии.
 
 ## Разделение зон
 
@@ -34,7 +34,7 @@ Showcase полного async-пути — `e2e/test_event_flow.py`. Bruteforce-
 ## Admin-принципал
 
 Публичного пути сделать admin нет (`register` → `client`). Стек при старте
-гоняет one-off `cmd/seed-admin`, если он есть (своя идентичность; creds
+гоняет one-off `cmd/seed-admin`, если он есть (своя идентичность; креды
 `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` из `.env.local`, дефолты в `up.sh`), `api`
 ждёт его completed. Фикстура
 `admin` логинится этими кредами; `other_user` — второй client для

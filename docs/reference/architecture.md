@@ -79,7 +79,7 @@ Generic-примитив, нужный не только этому сервис
 
 | Файл | Запрещено |
 |---|---|
-| `entity.go` | любой I/O, импорт `infra/`/`delivery/`/kit'ов: только stdlib, `internal/platform/identity` и `pkg/policy` |
+| `entity.go` | любой I/O, импорт `infra/`/`delivery/`/китов: только stdlib, `internal/platform/identity` и `pkg/policy` |
 | `policy.go` | I/O, импорт `infra/`/`delivery/`; только чистые решения (`pkg/policy.Decision` / bool) |
 | `dto.go` | huma-теги, json-теги транспорта (это `delivery/http/dto.go`), методы с I/O |
 | `errors.go` | всё, кроме sentinel-`var` и error-типов домена (отказ policy — общий `policy.ForbiddenError` из `pkg/policy`) |

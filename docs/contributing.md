@@ -45,7 +45,7 @@ prompt → /smartdev (cockpit: make status, читает активные пла
 
 Хук Claude Code в шаблоне один — `guard-bash` против обходов git-хуков и гейта; остальные
 критичные инварианты держат git-хуки + `permissions.deny`; soft-guidance — CLAUDE.md и rules.
-Push в `main` разрешён (прямой или через PR); gate — `pre-push → make check`.
+Push в `main` разрешён (прямой или через PR); гейт — `pre-push → make check`.
 
 ### guard-bash
 

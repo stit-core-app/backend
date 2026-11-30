@@ -6,7 +6,7 @@
 
 Шаблон Go-бэкенда экосистемы stit: huma/v2 + chi + pgx/v5 + sqlc + uber/fx,
 поверх китов [`golibinfra`](https://github.com/stit-core/golibinfra). Структурные логи,
-тесты и релиз — встроены; вы пишете домены, не обвязку.
+тесты и релиз встроены: вы пишете домены, а не обвязку.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-2563eb)](LICENSE)
 [![Часть stit](https://img.shields.io/badge/stit-открытые_шаблоны-6366f1)](https://github.com/stit-core)
@@ -67,18 +67,18 @@ claude                 # → /init-service
 - **HTTP** — huma/v2 поверх chi, OpenAPI 3.1, structured errors.
 - **БД** — pgx/v5 + sqlc (typed queries), golang-migrate.
 - **DI** — uber/fx. Один runtime-бинарь `cmd/api` (HTTP + outbox-drain + NATS-subs
-  + jobs); `cmd/migrate` — отдельный image, init-контейнер.
+  + jobs); `cmd/migrate` — отдельный образ, init-контейнер.
 - **Платформа** — [`golibinfra`](https://github.com/stit-core/golibinfra): HTTP и контракт
   ошибок, Postgres и миграции, структурные логи, JWT и сессии, outbox и NATS JetStream, аудит,
   brute-force, метрики и трейсы (OTLP), health-пробы, jobs, часы.
 - **DDD** — артефакты доменов в соседнем strategy-репо; маппинг в Go —
   [`docs/reference/domain-mapping.md`](docs/reference/domain-mapping.md).
 - **Тесты** — unit (`-race`), integration (testcontainers), fuzz, mockery v3, e2e (pytest).
-- **Gate** — `make check` (его же гоняет pre-push хук), состав — [`CLAUDE.md`](CLAUDE.md) § Команды.
+- **Гейт** — `make check` (его же гоняет pre-push хук), состав — [`CLAUDE.md`](CLAUDE.md) § Команды.
 
 ## Команды
 
-`make help` — полный список; concise-by-default. Канонический gate — **`make check`**.
+`make help` — полный список; concise-by-default. Канонический гейт — **`make check`**.
 Полный гайд агента — [`CLAUDE.md`](CLAUDE.md); точка входа в сессию — `/smartdev`.
 
 ```bash
@@ -100,8 +100,9 @@ make release VERSION=vX.Y.Z   # api + migrate образы в registry (skill /r
 ## E2E
 
 Типизированный pytest-харнес `test/` поверх docker-compose стека
-(postgres/nats/migrate/api и зависимости китов графа — `scripts/tools/kits.sh`). Нужен Docker; `./.env.local` (`E2E_ADMIN_*`, шаблон —
-`.env.local.example`) опционален — без него креды seed-admin по умолчанию. Детали — `test/README.md`.
+(postgres/nats/migrate/api и зависимости китов графа — `scripts/tools/kits.sh`). Нужен Docker;
+`./.env.local` (`E2E_ADMIN_*`, шаблон — `.env.local.example`) опционален — без него креды
+seed-admin по умолчанию. Детали — `test/README.md`.
 
 ```bash
 make e2e          # весь набор
@@ -110,7 +111,7 @@ make e2e-smoke    # только -m smoke (шаг make release)
 
 ## Release
 
-Зона репо: **код → image в registry, STOP.** Выкатка — `make bump` в `<org>/infra`. Одна
+Зона репо: **код → образ в registry, STOP.** Выкатка — `make bump` в `<org>/infra`. Одна
 команда `make release VERSION=vX.Y.Z` (skill `/release`). Полностью —
 [`docs/reference/release.md`](docs/reference/release.md).
 

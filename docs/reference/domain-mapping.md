@@ -64,7 +64,7 @@ Strategy-репо у проекта нет — вход домена тот же
 | Property `Source: derived` | метод-геттер, не хранимое поле |
 | Property `Source: computed` | метод, может кэшироваться |
 | Property `Source: system` | проставляется репозиторием/БД (`CreatedAt`, `UpdatedAt`) |
-| Property `Required: yes` | конструктор `New<Name>` падает если zero-value/nil |
+| Property `Required: yes` | конструктор `New<Name>` падает, если zero-value/nil |
 | Property `Constraints` | проверка в конструкторе → возврат sentinel-ошибки из `errors.go` |
 | Methods (pure) | методы на `*<Name>` без I/O |
 | Method `preconditions` | `if !ok { return Err* }` в начале метода |
@@ -72,7 +72,7 @@ Strategy-репо у проекта нет — вход домена тот же
 | Method `events emitted` | use-case публикует событие (`events.go`) в outbox той же транзакцией, что и запись агрегата |
 | Invariants (локальные) | проверяются в методах агрегата + покрыты `entity_test.go` (+ fuzz при наличии валидаций строк) |
 | Lifecycle table | поле-enum (`Status`) + методы перехода (`user.ChangeStatus`); switch по from-state в начале метода, недопустимый переход — sentinel. Мягкое удаление — условная запись репозитория (`user.Repository.Delete`) |
-| Lifecycle `guard` | условие перед сменой состояния → возврат ошибки если не выполнено |
+| Lifecycle `guard` | условие перед сменой состояния → возврат ошибки, если не выполнено |
 | Lifecycle `side effects` | event(ы), эмитируемые методом перехода |
 | Boundary | конкретный набор полей и контейнеров внутри `entity.go`; репозиторий загружает/сохраняет всё это атомарно |
 | Spanning Invariants | методы на root, имеющие доступ ко всем child'ам |
@@ -90,7 +90,7 @@ Strategy-репо у проекта нет — вход домена тот же
 | VO `Equality: by value` | сравнение `==` (только если все поля comparable) |
 | VO `Equality: structural`/`custom` | метод `func (a VO) Equal(b VO) bool` |
 
-> **Не обязательно типизировать каждый VO.** Голый `string` для Email допустим если валидация делается в конструкторе агрегата. Типизация — рекомендация для часто употребимых VO.
+> **Не обязательно типизировать каждый VO.** Голый `string` для Email допустим, если валидация делается в конструкторе агрегата. Типизация — рекомендация для часто употребимых VO.
 
 ## Shared Value Objects (`_shared/`, kind: vo)
 
@@ -158,7 +158,7 @@ Strategy-репо у проекта нет — вход домена тот же
 | Ubiquitous Language | проверяется на код-ревью; имена в коде должны соответствовать |
 | Cross-context dependencies (outbound) | порт в `<context>/usecase.go` + адаптер в `<context>/module/adapters.go` поверх `Trusted` поставщика |
 | Cross-context dependencies (inbound) | другой контекст имеет порт; этот контекст отдаёт ему операции без policy в `trusted.go` (`Trusted`) |
-| Architecture notes | живёт в `.claude/rules/<context>-*.md` если требует rule-уровня |
+| Architecture notes | живёт в `.claude/rules/<context>-*.md`, если требует rule-уровня |
 
 ## Cross-context relations
 

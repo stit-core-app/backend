@@ -62,7 +62,7 @@ DDD-артефакты доменов — в соседнем strategy-репо 
 ## Команды
 
 Единый интерфейс `make <verb>` (`make help`; реализация — `scripts/tools/*`, напрямую не зови).
-Конциз-by-default: `FORMAT=detailed`/`VERBOSE=1` — полно, `PKG=./x/...` — подмножество; `make check`
+Concise-by-default: `FORMAT=detailed`/`VERBOSE=1` — полно, `PKG=./x/...` — подмножество; `make check`
 их не читает. `make check` = fmt-check + vet + lint + migrations-check + test-int (юнит +
 integration, нужны Docker и python3 — на нём раннер мутаций) + build (`./...` без тегов, как образ) +
 gen-check + cover-check (покрытие профиля test-int 100% по `internal/` и `pkg/`, непокрываемое — список

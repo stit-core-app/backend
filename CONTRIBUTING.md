@@ -8,7 +8,7 @@
 
 - Прочитай `CLAUDE.md` (ядро + роутер) и `docs/README.md` (карта документации);
   архитектура слоёв — `docs/reference/architecture.md`.
-- Поставь dev-tools и git-хуки: `make setup`. Прогон gate'а — `make check`.
+- Поставь dev-tools и git-хуки: `make setup`. Прогон гейта — `make check`.
 - Домены идентичности `auth`/`user`/`verification` — потоки входа, сессий и учётных
   записей поверх китов: форк со своей идентичностью их держит, с внешней — удаляет
   (prune, `/init-service`). Правка в них — правка эталона для всех форков.
@@ -18,9 +18,9 @@
 - **Проектирование первично, код вторичен.** DDD-артефакты доменов живут в соседнем
   strategy-репо, stack-артефакты — в `docs/stack/`. Код пишется по ним, не наоборот.
 - **Не городить велосипеды.** Переиспользуемый/инфра-примитив (generic util,
-  HTTP-client, middleware, любой «kit») идёт в `golibinfra`, не в локальную
-  полукалеку. Граница — `docs/reference/architecture.md § Граница с golibinfra`.
-- **Cross-domain — только порты + адаптеры.** Бизнес-домены не импортят друг друга
+  HTTP-клиент, middleware, любой «kit») идёт в `golibinfra`, а не в локальный
+  велосипед. Граница — `docs/reference/architecture.md § Граница с golibinfra`.
+- **Cross-domain — только порты + адаптеры.** Бизнес-домены не импортируют друг друга
   напрямую (держит `internal/archtest`). Логи — только `logkit.Logger`, не `fmt.Print*`/`slog.*`.
 - **Хосты не зашиты.** Registry образов выводится из `git remote get-url origin`,
   хост приватных модулей — из module path `go.mod`. Конфиг и секреты — обычные env.
@@ -42,7 +42,7 @@
 make check    # канонический gate (состав — CLAUDE.md § Команды)
 ```
 
-Зелёный `make check` — gate пройден (его же гоняет git-хук `pre-push`).
+Зелёный `make check` — гейт пройден (его же гоняет git-хук `pre-push`).
 
 - После правки `queries/`, `migrations/`, интерфейсов из `.mockery.yml` или HTTP-операций →
   `make gen` (sqlc, mockery, openapi.json). Сгенерированное руками не правим.

@@ -8,7 +8,7 @@ status: draft
 # Service — идентичность сервиса
 
 ## Identity
-<Имя сервиса, module path (`git.stit.tech/<org>/<service>`), одно-строчное описание роли.>
+<Имя сервиса, module path (`git.stit.tech/<org>/<service>`), однострочное описание роли.>
 <`project-slug`: slug продукта в соседнем strategy-репо. `service-slug`: этот сервис в реестре
 `services/service.md` strategy-репо — `scaffold` читает его домены из
 `<strategy-path>/docs/projects/<project-slug>/services/<service-slug>/domains/`, границы — паспорт

@@ -1,6 +1,6 @@
 # Release
 
-**Зона ответственности этого репо: код → image в registry. На этом — STOP.** Выкатка,
+**Зона ответственности этого репо: код → образ в registry. На этом — STOP.** Выкатка,
 прокатка env, проверка на проде — хаб `<org>/infra` (см. [ecosystem.md](ecosystem.md)). Skill — `/release`.
 
 ## Одна команда
@@ -56,12 +56,12 @@ fail-fast. Lightweight / `:latest` / `:edge` / тег не на HEAD отвер�
 
 | Зона | Где | Что делает |
 |---|---|---|
-| Проект | `<org>/infra` (← project-infra-template-compose) | `make bump SVC=<репо> TAG=vX.Y.Z` — правит `<РЕПО>_TAG` в `.env` на VPS + force-recreate, compose пуллит образ (канон rollout'а; `make ship` там — про доставку самого infra-репо) |
+| Проект | `<org>/infra` (← project-infra-template-compose) | `make bump SVC=<репо> TAG=vX.Y.Z` — правит `<РЕПО>_TAG` в `.env` на VPS, гоняет миграции `<репо>-migrate` нового тега, пересоздаёт сервис (compose пуллит образ) и ждёт healthy (канон выкатки; `make ship` там — про доставку самого infra-репо) |
 | Verify | там же | `make ps`, лог `"starting" component=api version=vX.Y.Z commit=<sha>` |
 
 ## Откат
 
-Image уже в registry — пересборка не нужна. Полностью в infra-репо:
+Образ уже в registry — пересборка не нужна. Полностью в infra-репо:
 `make bump SVC=<репо> TAG=<предыдущий>`. Релиз с миграцией приложения — любой, не только с
 эффектом, — откатывается в обратном порядке: сначала `migrate down` образом migrate откатываемого
 релиза, по разу на каждую его миграцию (`down` откатывает одну), затем `make bump`. Прежний образ
