@@ -4,18 +4,22 @@
   программы хаба из корня проекта (`parent: infra:<slug>`) или прямым заходом. Итог — образы `<репо>` и
   `<репо>-migrate` в registry (путь из origin, `/release`); выкатка тега — только из хаба
   (`make bump SVC=<репо>`).
-- **Гейт перед «готово»:** CLAUDE.md § Готово (`make check` и ревью).
-- **Проверка планов:** `make plan-check`; pre-commit проверяет, когда меняется `.claude/plans/`.
+- **Маршрут задачи:** таблица `CLAUDE.md` § Маршрут задачи; по ней же выбирает режим `/smartdev`.
+- **Гейт перед «готово»:** `CLAUDE.md` § Готово — `make check` и ревью; след ревью — строка
+  `Review: <кто или чем> — <итог>` в теле коммита или в «Сделано:» шага.
+- **Проверка планов:** `make plan-check`; в `make check` не входит — её гоняет pre-commit, когда
+  меняется `.claude/plans/`.
 - **Сводка планов:** `make status` → `== Plan ==` (или `make plan-check A=--summary`).
 - **Коммит плана без кода:** `meta(plan): …` — типы коммитов держит хук `commit-msg`
-  (CLAUDE.md § Git workflow).
+  (`CLAUDE.md` § Git workflow).
 - **Типовые проверки шагов:** `make test PKG=./internal/domain/<d>/...` → PASS · `make gen-check` →
   без дрейфа · `make migrate-up` и `make migrate-down` → применяется и откатывается · `make e2e` →
   PASS (ручку сквозь HTTP держат handler-тест и boot-тест `cmd/api`) · `make check` → зелёный.
 - **Handoff:** в хаб `<org>/infra` — INFRA-HANDOFF (skill `/infra-handoff`; что считается инфра-поверхностью —
-  таблица rule `infra-impact`). Готовый блок — в накопитель `.claude/plans/handoff.md`: его
-  печатает и очищает `make release`; раздел `## Handoff` плана — заметки до блока, при закрытии
-  плана недоставленное уходит в накопитель.
+  таблица rule `infra-impact`). Накопитель — `.claude/plans/handoff.md` (`# Handoff` и блоки,
+  пустой — `_пусто_`; форму проверяет `make plan-check`): готовый блок — туда, его печатает и
+  очищает `make release`; раздел `## Handoff` плана — заметки до блока, при закрытии плана
+  недоставленное уходит в накопитель.
 - **Разбор падений:** skill `/triage-failure` — сначала падающий тест.
 - **До плана выясни** — только то, от чего зависят шаги; дизайн-решения — через `AskUserQuestion`:
   - скоуп и что не входит; связь с другими планами и программой хаба;
