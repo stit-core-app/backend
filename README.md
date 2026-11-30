@@ -31,10 +31,13 @@ stit-core-app/infra      ← установка и выкатка
 
 ## Что внутри
 
+В сервисе — платформа и домены идентичности (`auth`, `user`, `verification`); домены карт проектируются в
+strategy.
+
 - **HTTP** — huma/v2 поверх chi, OpenAPI 3.1 (`openapi.json`), structured errors.
 - **БД** — Postgres: pgx/v5 + sqlc, golang-migrate; `cmd/migrate` — init-контейнер.
 - **DI** — uber/fx, один runtime-бинарь `cmd/api`: HTTP, дренаж outbox, подписчики NATS, джобы.
-- **Вход** — cookie-сессия: один пользователь установки, логин и пароль; учётную запись заводит `cmd/seed-admin`.
+- **Вход** — cookie-сессия по адресу и паролю; учётную запись администратора заводит `cmd/seed-admin`.
 - **Платформа** — [`golibinfra`](https://github.com/stit-core/golibinfra): HTTP и контракт ошибок, Postgres и
   миграции, структурные логи, сессии, outbox и NATS JetStream, аудит, защита от перебора, health-пробы, джобы.
 - **Тесты** — unit (`-race`), integration (testcontainers), fuzz, mockery v3, e2e (pytest).

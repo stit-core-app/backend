@@ -2,7 +2,7 @@
 id: stack.runtime
 kind: runtime
 name: runtime
-status: stable
+status: draft
 ---
 
 # Runtime — что крутится в cmd/api
@@ -24,7 +24,7 @@ timerkit), `platformModules` (config, authgate, сессии, brute-force, ау�
 `domainModules` через `scaffold`.
 
 ## Shutdown
-`fx.StopTimeout` — 30s: HTTP — не больше ⅔ (`HTTP_SHUTDOWN_DRAIN_DELAY=0s` — балансировщика перед сервисом нет,
+`fx.StopTimeout` — 30s: HTTP — не больше ⅔ (дефолты `HTTP_SHUTDOWN_DRAIN_DELAY=0s` и
 `HTTP_SHUTDOWN_TIMEOUT=10s`), дренаж NATS — `NATS_DRAIN_TIMEOUT=10s`, не больше трети. Порядок хуков задают киты и
 fx: HTTP гасится первым (`docs/reference/architecture.md § fx`).
 

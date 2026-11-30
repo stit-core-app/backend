@@ -2,7 +2,7 @@
 id: stack.dependencies
 kind: dependencies
 name: dependencies
-status: stable
+status: draft
 ---
 
 # Dependencies — зависимости и ёмкость
@@ -16,7 +16,7 @@ golibinfra `v1.9.0`. Граф `cmd/api` — набор шаблона целик
 | `logkit` | структурные логи в stdout, маскирование |
 | `pgkit` | пул Postgres, транзакции, проба `/ready`, миграции |
 | `natskit` | JetStream: публикация из outbox, подписчики, проба `/ready` |
-| `httpkit` | HTTP-сервер huma + chi, контракт ошибок, проверка `Origin`, лимит `/api/auth/*` |
+| `httpkit` | HTTP-сервер huma + chi, контракт ошибок, проверка `Origin` |
 | `timerkit` | периодические джобы: дренаж outbox, очистка сессий, brute-force и аудита |
 | `authnkit` (с `session`) | Argon2id, JWT доступа, cookie-сессии с ротацией refresh |
 | `bruteforcekit` | защита входа и сброса пароля от перебора |
@@ -39,7 +39,7 @@ golibinfra `v1.9.0`. Граф `cmd/api` — набор шаблона целик
 
 ## Capacity
 Одна установка на компьютер, один пользователь: `api` — одна реплика, пул `PG_MAX_CONNS=10` (дефолт кита) с
-запасом. Стек варианта А — порядка 0,2 ГБ памяти; нагрузка — правки одного человека и агента, без ожиданий по rps.
+запасом. Память стека варианта А — порядка 0,2 ГБ: грубая оценка, не измерена; нагрузка — правки одного человека и агента, без ожиданий по rps.
 
 ## Generates
 - киты графа `cmd/api` — как в скелете: конфиги в `kitConfigs`, модули `infraModules` и `platformModules`, пробы

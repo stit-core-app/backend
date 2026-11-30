@@ -2,15 +2,18 @@
 id: stack.messaging
 kind: messaging
 name: messaging
-status: stable
+status: draft
 ---
 
 # Messaging — события и шина
 
 ## Published subjects
-Через outbox публикуют домены идентичности шаблона: `user` — `user.events.*` (в том числе
-`user.events.registered.v2`), `verification` — `verification.events.password_reset_requested.v3`. Потребители —
-свои домены; других сервисов у приложения нет, cross-service контрактов нет. События доменов карт заводит
+Через outbox публикуют домены идентичности шаблона:
+- `user` — `user.events.registered.v2`, `user.events.updated`, `user.events.deleted`;
+- `verification` — `verification.events.email_verification_requested.v2`,
+  `verification.events.password_reset_requested.v3`.
+
+Потребители — свои домены; других сервисов у приложения нет, cross-service контрактов нет. События доменов карт заводит
 `scaffold` (вариант event) по артефактам strategy.
 
 ## Consumed subjects

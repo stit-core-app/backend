@@ -2,7 +2,7 @@
 id: stack.auth
 kind: auth
 name: auth
-status: stable
+status: draft
 identity: own
 ---
 
@@ -13,37 +13,35 @@ identity: own
 Пользователь установки один: вход по логину и паролю, одна роль с полными правами, совместной работы нет.
 
 ## Authn
-Cookie-сессия шаблона (authnkit/session): вход по адресу и паролю (хэш Argon2id) выдаёт cookie с access-JWT и
-refresh-токеном; refresh ротируется (`POST /api/auth/refresh`). Окно access-токена — `JWT_ACCESS_TTL=15m` и
-`JWT_LEEWAY=60s`: после выхода или смены пароля access действует до `exp` — для одного пользователя на своём
-компьютере окно принято. Окно повтора refresh — `SESSION_RETRY_WINDOW=30s` (дефолт кита), принято. Изменяющий
-запрос с cookie без разрешённого `Origin` кабинета — 403 `ORIGIN_NOT_ALLOWED`; агент входит тем же логином и
-паролем и шлёт `Origin` кабинета. Учётную запись заводит установка; ручка регистрации шаблона открыта, продукту она не нужна —
-бэклог `single-user-login`. Регистрация на занятый адрес — 409 (`SECURITY.md` § Принятые компромиссы). Вне `APP_ENV=dev` cookie —
-только с `Secure` (`config.Guard`).
+Cookie-сессия шаблона: вход по адресу и паролю (хэш Argon2id) ставит cookie `access_token` (JWT) и
+`refresh_token` с `SameSite=Strict`; refresh ротируется (`POST /api/auth/refresh`, authnkit/session).
+Изменяющий запрос с cookie сессии проходит только с `Origin` из `HTTP_CORS_ORIGINS`, иначе — 403
+`ORIGIN_NOT_ALLOWED`; клиент вне браузера с cookie сессии шлёт `Origin` из списка. Вне `APP_ENV=dev` cookie —
+только с `Secure` (`config.Guard`). Сроки — дефолты китов: `JWT_ACCESS_TTL=15m`, `JWT_LEEWAY=60s`, окно повтора
+refresh `SESSION_RETRY_WINDOW=30s`. Регистрация (`POST /api/auth/register`) публична, на занятый адрес отвечает
+409 (`SECURITY.md` § Принятые компромиссы).
 
 ## Authgate
-`internal/platform/authgate` — как в скелете: middleware достаёт principal из cookie сессии, хендлеры получают его
-из контекста; публичные роуты — `/api/auth/*` входа, регистрации, refresh, подтверждения адреса и сброса пароля,
-`/health`, `/ready`; остальное `/api` — только с сессией.
+`internal/platform/authgate` — как в скелете: операция под сессией (`authgate.Secured`) получает principal из
+контекста (`identity.From`). Публичные операции — с пометкой `httpkit.Public`: вход, выход, refresh, регистрация,
+подтверждение адреса, запрос и подтверждение сброса пароля.
 
 ## Roles
-Роли шаблона `admin` и `client` (`pkg/policy`). Учётная запись установки — `admin` с полными правами, её заводит
-`seed-admin`; `client` продукту не нужен. Проверка — policy-слой доменов (`policy.go`, `pkg/policy`). Роли
-«владелец» и «наблюдатель» встанут на RBAC authnkit, когда в продукте появится совместная работа.
+Роли шаблона — `admin` и `client` (`internal/platform/identity`): `seed-admin` заводит `admin`, регистрация —
+`client`. Проверка — policy-слой доменов (`policy.go`).
 
 ## Seed-admin
-`cmd/seed-admin` — идемпотентный upsert единственной учётной записи из `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`
-(`SEED_ADMIN_NAME`, по умолчанию `Admin`); логин и пароль задаёт первый запуск установки. Публичного пути сделать
-admin нет.
+`cmd/seed-admin` — `user.Usecase.EnsureAdmin` из `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` и `SEED_ADMIN_NAME`
+(по умолчанию `Admin`). Логин и пароль задаёт первый запуск установки. Публичного пути сделать admin нет.
 
 ## Brute-force
-bruteforcekit защищает вход и запросы сброса пароля: на учётную запись — `BRUTEFORCE_MAX_FAILURES=5` за
-`BRUTEFORCE_LOCK_DURATION=15m`, на субъект — `BRUTEFORCE_SUBJECT_MAX_FAILURES=20` за
-`BRUTEFORCE_SUBJECT_LOCK_DURATION=1m`; сбой guard'а на входе — fail-closed; очистка — джоб
-`BRUTEFORCE_CLEANUP_INTERVAL=5m`. Лимит клиента на `/api/auth/*` — `HTTP_AUTH_RATE_LIMIT_*` по дефолтам шаблона
-(5 rps, запас 10): вход слушает только 127.0.0.1 установки, поток с многих адресов к нему не доходит. Полная
-очередь Argon2id — 503 `<ДОМЕН>_BUSY` с `Retry-After`, как в шаблоне.
+bruteforcekit стоит на входе и смене пароля и считает неудачи в двух разрезах. Пара «субъект и адрес»:
+`BRUTEFORCE_MAX_FAILURES=5` неудач в окне блокируют её на `BRUTEFORCE_LOCK_DURATION=15m`. Субъект по всем адресам:
+`BRUTEFORCE_SUBJECT_MAX_FAILURES=20` попыток блокируют его на `BRUTEFORCE_SUBJECT_LOCK_DURATION=1m`. Сбой guard'а
+на входе — fail-closed, очистка — джоб кита. Лимит клиента на `/api/auth/*` — `HTTP_AUTH_RATE_LIMIT_RPS=5` и
+`HTTP_AUTH_RATE_LIMIT_BURST=10` (`internal/platform/authlimit`), клиент — IP по `HTTP_TRUST_PROXY_HOPS`. Письма
+сброса в один ящик — не чаще `PASSWORD_RESET_MAIL_PAUSE=5m`. Полная очередь Argon2id — 503 `<ДОМЕН>_BUSY` с
+`Retry-After`. Все значения — дефолты.
 
 ## Generates
 - authgate-wiring и middleware (`internal/platform/authgate`), authnkit-провайдеры (Argon2id, JWT, сессии) — как

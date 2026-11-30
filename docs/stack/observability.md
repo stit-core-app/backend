@@ -2,7 +2,7 @@
 id: stack.observability
 kind: observability
 name: observability
-status: stable
+status: draft
 ---
 
 # Observability — логирование
@@ -13,18 +13,14 @@ Docker). Коллектор OTLP — решение хаба: без него н
 
 ## Log sink
 Structured slog → stdout (`docker compose logs backend`). `LOG_FORMAT=json` и `LOG_LEVEL=info` — дефолты кита;
-`LOG_SILENT` не включаем. Маскирование логов включено, `LOG_REDACT_DISABLED` вне dev не пускает `config.Guard`.
+`LOG_SILENT` по умолчанию выключен. Маскирование логов включено, `LOG_REDACT_DISABLED` вне dev не пускает `config.Guard`.
 `trace_id`/`span_id` в записи — только у работы с доверенным входящим trace-context; сквозной идентификатор
 запроса — `request_id`.
 
 ## Log levels & content
-- `info` — старт (`starting` с `component`/`version`/`commit`) и остановка, исходы входа и выхода, security-значимые
-  операции аудита, загрузка и запись файлов стратегии.
-- `warn` — отказ, который клиент исправит сам: перебор, 403 по `Origin`, расхождение файлов стратегии с базой.
-- `error` — сбой usecase и зависимости (Postgres, NATS, файловая система).
-- `debug` — только локальная отладка.
-
-Логи — только через `logkit.Logger`; без токенов, паролей и персональных данных.
+Как в скелете: `info` — старт (`starting` с `component`/`version`/`commit`) и работа доменов, `error` — сбои
+usecase и зависимостей; security-значимые операции — в журнале аудита (auditkit). Логи — только через
+`logkit.Logger`, без токенов, паролей и персональных данных.
 
 ## Generates
 - logkit-wiring: logger в fx-графе, stdout-sink, формат и уровень из `LOG_*` — как в скелете.

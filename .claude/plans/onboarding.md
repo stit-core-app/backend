@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: blocked
 parent: —
-blocked-by: —
+blocked-by: ответы архитектора на блокеры state/auth.md и state/config.md и его «да» на stable (Q1)
 ---
 
 # onboarding — бэкенд stit-core-app из шаблона
@@ -12,9 +12,11 @@ blocked-by: —
 
 ## Контекст
 - Карта проекта — `../CLAUDE.md`; продукт и домены — strategy, `../strategy/docs/projects/xpm-app/`.
-- Стек — `docs/stack/`, 8 артефактов: платформа шаблона без изменений, `identity: own`, пользователь установки один.
+- Стек — `docs/stack/`, 8 черновиков (`draft`): платформа шаблона без изменений, `identity: own`. Вопросы
+  архитектору — `.claude/skills/stack-deep-dive/state/auth.md` и `config.md`.
 - Инфраструктура — вариант А: установка на компьютере человека, вход на 127.0.0.1, кабинет, бэкенд, Postgres, NATS.
-- Remote `template` — шаблон в Gitea, push в него закрыт; `origin` появится вместе с репо в Gitea.
+- Remote `template` — шаблон в Gitea, push в него закрыт; `origin` нет, ветка `main` следит за `template/main`:
+  первая отправка — с `git push -u origin main`.
 
 ## Не входит
 - Режим `local` и утилита слоя в образе — бэклог `local-mode`, `layer-tools-image`.
@@ -22,8 +24,8 @@ blocked-by: —
 - Push, теги и релиз образов.
 
 ## Критерии приёмки
-- [x] **AC1** — 8 артефактов `docs/stack/` stable. Проверка: `make validate-stack-docs A=--stable` → OK
-  - Подтверждено: `make validate-stack-docs A=--stable` → `OK (8 file(s) checked)`
+- [ ] **AC1** — 8 артефактов `docs/stack/` stable с «да» архитектора, в `state/` нет блокеров. Проверка:
+  `make validate-stack-docs A=--stable` → OK
 - [x] **AC2** — module path, README, CONTRIBUTING и SECURITY — проекта. Проверка: `head -1 go.mod` →
   `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
   - Подтверждено: `head -1 go.mod` → `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
@@ -38,38 +40,42 @@ blocked-by: —
   - Проверка: `make plan-check` → OK · Зависит от: —
   - Сделано: `backlog.md` — пункты проекта, `handoff.md` — `_пусто_`; `make check` → `✓ check clean`. Review:
     принимает сессия корня — дифф отдан, ревью не проводилось
-- [x] **S2** — 15 мин: стек спроектирован — 8 артефактов stable
+- [ ] **S2** — 30 мин: архитектор отвечает на блокеры и подтверждает стек, 8 артефактов stable
   - Проверка: `make validate-stack-docs A=--stable` → OK · Закрывает: AC1 · Зависит от: S1
-  - Сделано: `docs/stack/` — 8 артефактов, `identity: own`; `make validate-stack-docs A=--stable` → OK, `make check`
-    → `✓ check clean`. Review: принимает сессия корня — дифф отдан, ревью не проводилось
-- [x] **S3** — 20 мин: платформа развёрнута — module path, README, CONTRIBUTING, SECURITY (`/de-template`)
+- [ ] **S3** — 20 мин: платформа развёрнута по stable-стеку (`/de-template`): остались A.3 и Phase B
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC2 · Зависит от: S2
-  - Сделано: A.1 — module path в `go.mod`, `*.go`, `.mockery.yml`; A.2 — README, CONTRIBUTING, SECURITY проекта;
-    A.3 — `.env.example` скелета: набор китов и доменов тот же; A.4 — с S1; Phase B — `Generates` всех восьми
-    «как в скелете», wiring без правок; `make check` → `✓ check clean`. Review: принимает сессия корня — дифф
-    отдан, ревью не проводилось
 ### Домены и финал
 - [ ] **S4** — 1 ч 30 мин: домены карт КПО по черновику доменов strategy — карта из файлов в базе, чтение по API
-  - Проверка: `make check` → `✓ check clean` · Закрывает: AC3 · Зависит от: S3, домены в strategy
+  - Проверка: `make check` → `✓ check clean` · Закрывает: AC3 · Зависит от: S3
 - [ ] **S5** — 10 мин: домены идентичности — `own`, остаются; вход одного пользователя — бэклог `single-user-login`
   - Проверка: `make check` → `✓ check clean` · Зависит от: S4
 - [ ] **S6** — 5 мин: финал — версия обвязки в `make doctor`, push в шаблон закрыт, план удалён
   - Проверка: `git remote get-url --push template` → `no_push` · Закрывает: AC4 · Зависит от: S5
 
 ## Решения
-- Форк — клон ветки `main` шаблона с историей и без его тегов, как «Use this template» из README: `main` на три
-  коммита документации и один `fix(release)` новее тега `template/v1.6.0`, `.template/version` — `template/v1.6.0`.
-- Стек записан фоновым агентом без раундов stack-deep-dive: решения — из задания сессии корня (module path, имя
-  сервиса, cookie-сессия шаблона, один пользователь) и принятого варианта А инфраструктуры; остальное — дефолты
-  шаблона. Артефакты stable по заданию на `/de-template`, сверка с архитектором — на ревью диффа.
+- Форк — клон ветки `main` шаблона с историей и без тегов, а не тег `template/v1.6.0`, который назван в задании.
+  README ведёт через «Use this template» (ветка по умолчанию), а клон тега оставил бы репо без ветки: создавать
+  ветки агенту нельзя. `main` новее тега на пять коммитов (четыре `docs` и `fix(release)`), `.template/version` —
+  `template/v1.6.0`. Выбор — Q3.
+- Стек — черновики фонового агента без раундов stack-deep-dive. Из задания — module path, имя сервиса,
+  cookie-сессия шаблона и один пользователь; из варианта А — Postgres и NATS без Redis и S3; остальное — дефолты
+  шаблона, сверенные с кодом. Подтверждения архитектора нет.
+- Отступление: A.1, A.2 и A.4 `/de-template` прошли до подтверждённого стека — агент сам поставил артефактам
+  `stable`, статус возвращён в `draft`. A.1 и A.2 стоят на значениях из задания, A.1 — чистая замена пути модуля.
 - `project-slug` — `xpm-app`: каталог проекта в strategy; переименование проекта в strategy правит
   `docs/stack/service.md` тем же шагом.
 
 ## Открытые вопросы
-- [ ] **Q1** — `JWT_AUDIENCE=backend` и `HTTP_TRUST_PROXY_HOPS=1` за входом Traefik установки — значения для хаба —
-  блокирует: — — к кому: владелец
+- [ ] **Q1** — ответы на блокеры `state/auth.md` и `state/config.md`, затем «да» на stable восьми артефактов —
+  блокирует: S2 — к кому: архитектор
+- [ ] **Q2** — A.3: сверить `.env.example` с `docs/stack/config.md`; агенту файлы `.env*` закрыты правилами сессии
+  корня, он файл не открывал — блокирует: S3 — к кому: сессия корня
+- [ ] **Q3** — оставить форк от `main` шаблона или взять ровно тег `template/v1.6.0` — блокирует: первый push —
+  к кому: сессия корня
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-S1–S3 закрыты: стек stable, платформа под проект, гейт зелёный. Дальше — S4: домены карт КПО по черновику доменов
-strategy (`/scaffold`, вариант domain; миграции и новый env — с «да»).
+Из `/de-template` сделаны A.1 (module path), A.2 (README, CONTRIBUTING, SECURITY) и A.4 (планы и handoff). A.3 не
+делали, Phase B ждёт stable: в черновиках `Generates` — «как в скелете», код платформы — шаблонный. Следующий
+шаг — S2, за ним A.3 и Phase B. Вне `APP_ENV=dev` сервис не стартует с лог-mailer домена `verification`: это
+блокер в `state/auth.md`, без ответа установка у человека не поднимется.

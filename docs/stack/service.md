@@ -2,7 +2,7 @@
 id: stack.service
 kind: service
 name: service
-status: stable
+status: draft
 ---
 
 # Service — идентичность сервиса
@@ -25,7 +25,7 @@ Semver `vX.Y.Z`: тег кода — цельный шаг этого репо, 
 ## Binaries
 - `cmd/api` — runtime: HTTP API, дренаж outbox, подписчики NATS и джобы в одном процессе.
 - `cmd/migrate` — миграции приложения и китов, init-контейнер перед `api`.
-- `cmd/seed-admin` — разовая заводка единственной учётной записи (логин и пароль задаёт установка).
+- `cmd/seed-admin` — разовая заводка учётной записи администратора (логин и пароль задаёт установка).
 
 Образы `api` и `migrate` собирает `make release`: путь `<host>/<org>/backend{,-migrate}` выводится из `origin`
 (`git.stit.tech/stit-core-app/backend`), имя сервиса в хабе — `backend`. Публикация образов для установки у

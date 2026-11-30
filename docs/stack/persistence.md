@@ -2,7 +2,7 @@
 id: stack.persistence
 kind: persistence
 name: persistence
-status: stable
+status: draft
 ---
 
 # Persistence — хранилище

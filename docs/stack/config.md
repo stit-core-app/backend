@@ -2,7 +2,7 @@
 id: stack.config
 kind: config
 name: config
-status: stable
+status: draft
 ---
 
 # Config — конфигурация и секреты
@@ -18,8 +18,9 @@ status: stable
 | `PG_DSN` | string, sensitive | подключение к Postgres | `.env` установки |
 | `JWT_SECRET` | string, sensitive | ключ подписи access-JWT | `.env` установки |
 | `HTTP_CORS_ORIGINS` | список адресов | `Origin` кабинета: изменяющий запрос и вход с cookie — только с него | `.env` установки |
+| `NATS_JS_STREAM_NAMES` | список | стримы `user,verification`: без них старт падает — «no stream covers subjects» | `.env` установки |
 
-Вне `APP_ENV=dev` обязателен ещё `JWT_AUDIENCE` — `backend`.
+Вне `APP_ENV=dev` обязателен ещё `JWT_AUDIENCE` — `aud` access-токенов.
 
 ## Optional env
 ### App
@@ -32,7 +33,7 @@ status: stable
 |---|---|---|
 | `HTTP_ADDR` | `:8080` | адрес API в контейнере |
 | `HTTP_DOCS_ENABLED` | `false` | страница `/docs`; вне dev не включается |
-| `HTTP_TRUST_PROXY_HOPS` | `0` | прокси перед сервисом: на установке — вход Traefik, `1` |
+| `HTTP_TRUST_PROXY_HOPS` | `0` | сколько доверенных прокси перед сервисом |
 | `HTTP_AUTH_RATE_LIMIT_RPS`, `HTTP_AUTH_RATE_LIMIT_BURST` | 5 и 10 | лимит клиента на `/api/auth/*` |
 | `HTTP_SHUTDOWN_DRAIN_DELAY`, `HTTP_SHUTDOWN_TIMEOUT` | `0s`, `10s` | остановка HTTP |
 
@@ -47,7 +48,6 @@ status: stable
 | Env | Default | Назначение |
 |---|---|---|
 | `NATS_URL` | `nats://localhost:4222` | адрес шины |
-| `NATS_JS_STREAM_NAMES` | пусто | стримы: `user,verification` |
 | `NATS_DRAIN_TIMEOUT` | `10s` | дренаж подписок при остановке |
 | `OUTBOX_INTERVAL`, `OUTBOX_PUBLISH_MODE`, `OUTBOX_MAX_ATTEMPTS` | `1s`, `batch`, `25` | дренаж outbox |
 
@@ -60,7 +60,7 @@ status: stable
 | `SESSION_IDLE_TTL`, `SESSION_ABSOLUTE_TTL` | `168h`, `720h` | жизнь сессии |
 | `SESSION_RETRY_WINDOW` | `30s` | окно повтора refresh |
 | `ARGON2_MEMORY_KIB`, `ARGON2_TIME`, `ARGON2_THREADS` | `65536`, `3`, `4` | цена хэша пароля |
-| `BRUTEFORCE_MAX_FAILURES`, `BRUTEFORCE_LOCK_DURATION` | `5`, `15m` | блокировка учётной записи |
+| `BRUTEFORCE_MAX_FAILURES`, `BRUTEFORCE_LOCK_DURATION` | `5`, `15m` | неудач пары «субъект и адрес» до блокировки и её длительность |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` | —, —, `Admin` | `cmd/seed-admin`: учётная запись установки |
 
 ### Log и telemetry
@@ -70,7 +70,7 @@ status: stable
 | `LOG_REDACT_DISABLED` | `false` | маскирование; `true` — только в dev |
 | `OTEL_SDK_DISABLED` | `false` | без коллектора OTLP — `true` |
 
-Полный список — envconfig-теги китов в графе `cmd/api` (`docs/stack/dependencies.md`) и `.env.example`.
+Полный список — envconfig-теги китов в графе `cmd/api` (`docs/stack/dependencies.md`).
 
 ## Secrets
 | Env | Тип | Назначение |
@@ -95,6 +95,7 @@ Fail-fast при сборке графа: обязательные env, форм
 
 ## Generates
 - `internal/platform/config` (структура `App`, `config.Load`, `config.Guard`) — как в скелете.
-- `.env.example` — контракт скелета: тот же набор китов и доменов.
-- seed INFRA-HANDOFF: required env (`APP_ENV`, `PG_DSN`, `JWT_SECRET`, `HTTP_CORS_ORIGINS`, вне dev `JWT_AUDIENCE`) и секреты из таблицы
+- `.env.example` — по таблицам выше.
+- seed INFRA-HANDOFF: required env (`APP_ENV`, `PG_DSN`, `JWT_SECRET`, `HTTP_CORS_ORIGINS`,
+  `NATS_JS_STREAM_NAMES`, вне dev `JWT_AUDIENCE`) и секреты из таблицы
   выше.
