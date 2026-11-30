@@ -24,8 +24,9 @@ blocked-by: —
 ## Критерии приёмки
 - [x] **AC1** — 8 артефактов `docs/stack/` stable. Проверка: `make validate-stack-docs A=--stable` → OK
   - Подтверждено: `make validate-stack-docs A=--stable` → `OK (8 file(s) checked)`
-- [ ] **AC2** — module path, README, CONTRIBUTING и SECURITY — проекта. Проверка: `head -1 go.mod` →
+- [x] **AC2** — module path, README, CONTRIBUTING и SECURITY — проекта. Проверка: `head -1 go.mod` →
   `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
+  - Подтверждено: `head -1 go.mod` → `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
 - [ ] **AC3** — домены карт КПО в графе `cmd/api`. Проверка: `make check` → `✓ check clean`, модули доменов в
   `domainModules`
 - [ ] **AC4** — канал обвязки без push. Проверка: `git remote get-url --push template` → `no_push`; `make doctor` →
@@ -41,8 +42,12 @@ blocked-by: —
   - Проверка: `make validate-stack-docs A=--stable` → OK · Закрывает: AC1 · Зависит от: S1
   - Сделано: `docs/stack/` — 8 артефактов, `identity: own`; `make validate-stack-docs A=--stable` → OK, `make check`
     → `✓ check clean`. Review: принимает сессия корня — дифф отдан, ревью не проводилось
-- [ ] **S3** — 20 мин: платформа развёрнута — module path, README, CONTRIBUTING, SECURITY (`/de-template`)
+- [x] **S3** — 20 мин: платформа развёрнута — module path, README, CONTRIBUTING, SECURITY (`/de-template`)
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC2 · Зависит от: S2
+  - Сделано: A.1 — module path в `go.mod`, `*.go`, `.mockery.yml`; A.2 — README, CONTRIBUTING, SECURITY проекта;
+    A.3 — `.env.example` скелета: набор китов и доменов тот же; A.4 — с S1; Phase B — `Generates` всех восьми
+    «как в скелете», wiring без правок; `make check` → `✓ check clean`. Review: принимает сессия корня — дифф
+    отдан, ревью не проводилось
 ### Домены и финал
 - [ ] **S4** — 1 ч 30 мин: домены карт КПО по черновику доменов strategy — карта из файлов в базе, чтение по API
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC3 · Зависит от: S3, домены в strategy
@@ -66,4 +71,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-S1 и S2 закрыты. Дальше — S3 (`/de-template`); S4 ждёт черновика доменов в strategy.
+S1–S3 закрыты: стек stable, платформа под проект, гейт зелёный. Дальше — S4: домены карт КПО по черновику доменов
+strategy (`/scaffold`, вариант domain; миграции и новый env — с «да»).

@@ -17,6 +17,7 @@ status: stable
 | `APP_ENV` | string | среда: `dev`, вне dev — проверки `config.Guard` | `.env` установки |
 | `PG_DSN` | string, sensitive | подключение к Postgres | `.env` установки |
 | `JWT_SECRET` | string, sensitive | ключ подписи access-JWT | `.env` установки |
+| `HTTP_CORS_ORIGINS` | список адресов | `Origin` кабинета: изменяющий запрос и вход с cookie — только с него | `.env` установки |
 
 Вне `APP_ENV=dev` обязателен ещё `JWT_AUDIENCE` — `backend`.
 
@@ -32,7 +33,6 @@ status: stable
 | `HTTP_ADDR` | `:8080` | адрес API в контейнере |
 | `HTTP_DOCS_ENABLED` | `false` | страница `/docs`; вне dev не включается |
 | `HTTP_TRUST_PROXY_HOPS` | `0` | прокси перед сервисом: на установке — вход Traefik, `1` |
-| `HTTP_CORS_ORIGINS` | пусто | `Origin` кабинета, которому можно изменяющие запросы с cookie |
 | `HTTP_AUTH_RATE_LIMIT_RPS`, `HTTP_AUTH_RATE_LIMIT_BURST` | 5 и 10 | лимит клиента на `/api/auth/*` |
 | `HTTP_SHUTDOWN_DRAIN_DELAY`, `HTTP_SHUTDOWN_TIMEOUT` | `0s`, `10s` | остановка HTTP |
 
@@ -96,5 +96,5 @@ Fail-fast при сборке графа: обязательные env, форм
 ## Generates
 - `internal/platform/config` (структура `App`, `config.Load`, `config.Guard`) — как в скелете.
 - `.env.example` — контракт скелета: тот же набор китов и доменов.
-- seed INFRA-HANDOFF: required env (`APP_ENV`, `PG_DSN`, `JWT_SECRET`, вне dev `JWT_AUDIENCE`) и секреты из таблицы
+- seed INFRA-HANDOFF: required env (`APP_ENV`, `PG_DSN`, `JWT_SECRET`, `HTTP_CORS_ORIGINS`, вне dev `JWT_AUDIENCE`) и секреты из таблицы
   выше.
