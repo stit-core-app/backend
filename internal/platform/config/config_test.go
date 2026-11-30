@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authgate"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authlimit"
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authlimit"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	"git.stit.tech/stit-core/golibinfra/authnkit"
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 	"git.stit.tech/stit-core/golibinfra/logkit"

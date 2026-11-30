@@ -3,10 +3,10 @@ package module
 import (
 	"go.uber.org/fx"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user"
-	userhttp "git.stit.tech/stit-core/go-backend-template/internal/domain/user/delivery/http"
-	useroutbox "git.stit.tech/stit-core/go-backend-template/internal/domain/user/infra/outbox"
-	userpg "git.stit.tech/stit-core/go-backend-template/internal/domain/user/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	userhttp "git.stit.tech/stit-core-app/backend/internal/domain/user/delivery/http"
+	useroutbox "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/outbox"
+	userpg "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/postgres"
 	"git.stit.tech/stit-core/golibinfra/authnkit/session"
 )
 

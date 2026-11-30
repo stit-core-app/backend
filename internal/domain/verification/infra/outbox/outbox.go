@@ -3,7 +3,7 @@ package outbox
 import (
 	outboxpg "git.stit.tech/stit-core/golibinfra/outboxkit/pgstore"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/events"
+	"git.stit.tech/stit-core-app/backend/internal/platform/events"
 )
 
 const Table = "outbox_verification"

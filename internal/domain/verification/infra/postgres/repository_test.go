@@ -11,11 +11,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	userpg "git.stit.tech/stit-core/go-backend-template/internal/domain/user/infra/postgres"
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	verifpg "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/infra/postgres"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/pgseed"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/repopath"
+	userpg "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	verifpg "git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/pgseed"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
 	"git.stit.tech/stit-core/golibinfra/idkit"
 	"git.stit.tech/stit-core/golibinfra/testkit"
 )

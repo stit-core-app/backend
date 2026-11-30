@@ -27,12 +27,12 @@ import (
 	"git.stit.tech/stit-core/golibinfra/telemetry"
 	"git.stit.tech/stit-core/golibinfra/timerkit"
 
-	authmod "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/module"
-	usermod "git.stit.tech/stit-core/go-backend-template/internal/domain/user/module"
-	verifmod "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/module"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authgate"
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
-	appevents "git.stit.tech/stit-core/go-backend-template/internal/platform/events"
+	authmod "git.stit.tech/stit-core-app/backend/internal/domain/auth/module"
+	usermod "git.stit.tech/stit-core-app/backend/internal/domain/user/module"
+	verifmod "git.stit.tech/stit-core-app/backend/internal/domain/verification/module"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
+	appevents "git.stit.tech/stit-core-app/backend/internal/platform/events"
 )
 
 // kitConfigs — конструкторы конфигов китов из ENV: Module'ы golibinfra свои конфиги

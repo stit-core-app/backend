@@ -86,7 +86,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const module = "git.stit.tech/stit-core/go-backend-template"
+const module = "git.stit.tech/stit-core-app/backend"
 
 func repoRoot(t *testing.T) string {
 	t.Helper()

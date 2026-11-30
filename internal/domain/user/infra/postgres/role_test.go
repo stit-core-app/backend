@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 )
 
 // Роль из БД, которой код не знает, — RoleUnknown: прав admin она не даёт.

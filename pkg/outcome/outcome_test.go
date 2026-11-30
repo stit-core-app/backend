@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/pkg/outcome"
+	"git.stit.tech/stit-core-app/backend/pkg/outcome"
 )
 
 func TestResult_String(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification/mocks"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/identitytest"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification/mocks"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/identitytest"
 	"git.stit.tech/stit-core/golibinfra/auditkit"
 	"git.stit.tech/stit-core/golibinfra/authnkit"
 	"git.stit.tech/stit-core/golibinfra/clockkit"

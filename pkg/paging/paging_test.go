@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/pkg/paging"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 )
 
 func TestPage_Normalize(t *testing.T) {

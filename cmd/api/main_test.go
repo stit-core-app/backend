@@ -24,8 +24,8 @@ import (
 	"git.stit.tech/stit-core/golibinfra/outboxkit"
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/allowlist"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/allowlist"
 )
 
 // mainArgsEnv — аргументы процесса api: тестовый бинарь, перезапущенный с ней тестом, вместо тестов

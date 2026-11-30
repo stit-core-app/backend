@@ -38,9 +38,9 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit/metrictest"
 	"git.stit.tech/stit-core/golibinfra/timerkit"
 
-	"git.stit.tech/stit-core/go-backend-template/cmd/migrate/sources"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authgate"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/repopath"
+	"git.stit.tech/stit-core-app/backend/cmd/migrate/sources"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
 )
 
 // hookLog — порядок хуков старта и остановки сервиса: кто добавил хук (caller) — по событиям fx.

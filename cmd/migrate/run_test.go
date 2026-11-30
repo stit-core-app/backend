@@ -15,7 +15,7 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit"
 	"git.stit.tech/stit-core/golibinfra/testkit/logtest"
 
-	"git.stit.tech/stit-core/go-backend-template/cmd/migrate/sources"
+	"git.stit.tech/stit-core-app/backend/cmd/migrate/sources"
 )
 
 // migrate запускает команду с аргументами командной строки: код выхода и её лог.

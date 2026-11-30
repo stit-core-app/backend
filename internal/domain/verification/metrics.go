@@ -6,7 +6,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"git.stit.tech/stit-core/go-backend-template/pkg/outcome"
+	"git.stit.tech/stit-core-app/backend/pkg/outcome"
 	"git.stit.tech/stit-core/golibinfra/bizmetric"
 )
 

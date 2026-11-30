@@ -7,9 +7,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authlimit"
-	"git.stit.tech/stit-core/go-backend-template/pkg/policy"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authlimit"
+	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 )
 

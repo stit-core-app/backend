@@ -9,11 +9,11 @@ import (
 
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 
-	authhttp "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/delivery/http"
-	userhttp "git.stit.tech/stit-core/go-backend-template/internal/domain/user/delivery/http"
-	verifhttp "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/delivery/http"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authlimit"
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
+	authhttp "git.stit.tech/stit-core-app/backend/internal/domain/auth/delivery/http"
+	userhttp "git.stit.tech/stit-core-app/backend/internal/domain/user/delivery/http"
+	verifhttp "git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/http"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authlimit"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 )
 
 // httpModule — HTTP-вход сервиса. fx выполняет Invoke модулей раньше корневого хука сервера

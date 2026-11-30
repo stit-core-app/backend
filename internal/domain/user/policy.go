@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/identity"
-	"git.stit.tech/stit-core/go-backend-template/pkg/policy"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/pkg/policy"
 )
 
 // maxEmailLen — предел адреса по RFC 5321 в байтах: длиннее не учтёт guard входа, и вход не состоится.

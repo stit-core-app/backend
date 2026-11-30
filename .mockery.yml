@@ -8,31 +8,31 @@ formatter: goimports
 force-file-write: true
 template: testify
 packages:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/user:
+  git.stit.tech/stit-core-app/backend/internal/domain/user:
     interfaces:
       Repository:
       Sessions:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/auth:
+  git.stit.tech/stit-core-app/backend/internal/domain/auth:
     interfaces:
       UserReader:
       PasswordSetter:
       LoginGuard:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/verification:
+  git.stit.tech/stit-core-app/backend/internal/domain/verification:
     interfaces:
       UserReader:
       PasswordSetter:
       EmailVerificationSetter:
       Repository:
       Mailer:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/user/delivery/http:
+  git.stit.tech/stit-core-app/backend/internal/domain/user/delivery/http:
     interfaces:
       Usecase:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/auth/delivery/http:
+  git.stit.tech/stit-core-app/backend/internal/domain/auth/delivery/http:
     interfaces:
       Usecase:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/verification/delivery/http:
+  git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/http:
     interfaces:
       Usecase:
-  git.stit.tech/stit-core/go-backend-template/internal/domain/verification/delivery/nats:
+  git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/nats:
     interfaces:
       Usecase:

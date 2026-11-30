@@ -11,12 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user"
-	userpg "git.stit.tech/stit-core/go-backend-template/internal/domain/user/infra/postgres"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/identity"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/pgseed"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/repopath"
-	"git.stit.tech/stit-core/go-backend-template/pkg/paging"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	userpg "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/pgseed"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core/golibinfra/ptrkit"
 	"git.stit.tech/stit-core/golibinfra/testkit"
 )

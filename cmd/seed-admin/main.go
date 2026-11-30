@@ -15,8 +15,8 @@ import (
 	"git.stit.tech/stit-core/golibinfra/logkit"
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user"
-	userpg "git.stit.tech/stit-core/go-backend-template/internal/domain/user/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	userpg "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/postgres"
 )
 
 var (

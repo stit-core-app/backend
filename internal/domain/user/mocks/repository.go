@@ -7,8 +7,8 @@ package mocks
 import (
 	"context"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user"
-	"git.stit.tech/stit-core/go-backend-template/pkg/paging"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	mock "github.com/stretchr/testify/mock"
 )
 

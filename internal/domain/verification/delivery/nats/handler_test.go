@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx/fxtest"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification/delivery/nats/mocks"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/nats/mocks"
 	"git.stit.tech/stit-core/golibinfra/logkit"
 	"git.stit.tech/stit-core/golibinfra/natskit"
 	"git.stit.tech/stit-core/golibinfra/testkit/logtest"

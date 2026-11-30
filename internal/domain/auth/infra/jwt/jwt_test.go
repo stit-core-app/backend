@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/auth"
-	authjwt "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/infra/jwt"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/internal/domain/auth"
+	authjwt "git.stit.tech/stit-core-app/backend/internal/domain/auth/infra/jwt"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 	"git.stit.tech/stit-core/golibinfra/authnkit"
 )
 

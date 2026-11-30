@@ -1,6 +1,6 @@
 package http
 
-import "git.stit.tech/stit-core/go-backend-template/pkg/paging"
+import "git.stit.tech/stit-core-app/backend/pkg/paging"
 
 type UserRegisterInput struct {
 	Body struct {

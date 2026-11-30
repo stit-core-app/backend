@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authgate"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 )
 
 func TestBuildAuthCookies(t *testing.T) {

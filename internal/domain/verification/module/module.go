@@ -5,13 +5,13 @@ import (
 
 	"go.uber.org/fx"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	verifhttp "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/delivery/http"
-	verifnats "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/delivery/nats"
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification/infra/logmail"
-	verifoutbox "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/infra/outbox"
-	verifpg "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/infra/postgres"
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	verifhttp "git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/http"
+	verifnats "git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/nats"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/logmail"
+	verifoutbox "git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/outbox"
+	verifpg "git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/postgres"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	"git.stit.tech/stit-core/golibinfra/timerkit"
 )
 

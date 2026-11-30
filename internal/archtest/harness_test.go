@@ -18,7 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/allowlist"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/allowlist"
 )
 
 // TestDomainsAreWired: домен, не подключённый к сервису, молчит тихо — граф валиден и тесты

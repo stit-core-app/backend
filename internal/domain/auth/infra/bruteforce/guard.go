@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/auth"
+	"git.stit.tech/stit-core-app/backend/internal/domain/auth"
 	"git.stit.tech/stit-core/golibinfra/bruteforcekit"
 )
 

@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user"
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user/mocks"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user/mocks"
 	"git.stit.tech/stit-core/golibinfra/authnkit"
 	"git.stit.tech/stit-core/golibinfra/bruteforcekit"
 	"git.stit.tech/stit-core/golibinfra/pgkit"

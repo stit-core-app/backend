@@ -1,6 +1,6 @@
 package auth
 
-import "git.stit.tech/stit-core/go-backend-template/internal/platform/identity"
+import "git.stit.tech/stit-core-app/backend/internal/platform/identity"
 
 // CanLogin вычисляет домен user: порт переносит решение, а не сырой статус.
 type User struct {

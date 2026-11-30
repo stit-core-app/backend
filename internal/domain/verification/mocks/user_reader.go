@@ -7,7 +7,7 @@ package mocks
 import (
 	"context"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
 	mock "github.com/stretchr/testify/mock"
 )
 

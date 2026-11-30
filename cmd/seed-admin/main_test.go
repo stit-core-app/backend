@@ -14,8 +14,8 @@ import (
 	"git.stit.tech/stit-core/golibinfra/logkit"
 	"git.stit.tech/stit-core/golibinfra/testkit"
 
-	"git.stit.tech/stit-core/go-backend-template/cmd/migrate/sources"
-	"git.stit.tech/stit-core/go-backend-template/internal/testkit/repopath"
+	"git.stit.tech/stit-core-app/backend/cmd/migrate/sources"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
 )
 
 // seedEnv — БД со схемой прода и env seed-admin для адреса email. Без t.Parallel: t.Setenv.

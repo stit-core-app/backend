@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/user"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 )
 
 func FuzzNewUser(f *testing.F) {

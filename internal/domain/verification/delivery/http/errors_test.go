@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 )
 

@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification/infra/postgres/db"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/postgres/db"
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 )
 

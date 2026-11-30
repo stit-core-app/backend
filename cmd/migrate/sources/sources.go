@@ -8,8 +8,8 @@ import (
 	bruteforcepg "git.stit.tech/stit-core/golibinfra/bruteforcekit/pgstore"
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 
-	useroutbox "git.stit.tech/stit-core/go-backend-template/internal/domain/user/infra/outbox"
-	verifoutbox "git.stit.tech/stit-core/go-backend-template/internal/domain/verification/infra/outbox"
+	useroutbox "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/outbox"
+	verifoutbox "git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/outbox"
 )
 
 // Kits — таблицы китов и outbox доменов, у каждого своя schema_migrations_<source>; накатываются раньше миграций

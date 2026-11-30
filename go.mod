@@ -1,4 +1,4 @@
-module git.stit.tech/stit-core/go-backend-template
+module git.stit.tech/stit-core-app/backend
 
 go 1.26.6
 

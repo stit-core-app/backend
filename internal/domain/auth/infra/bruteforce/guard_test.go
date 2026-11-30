@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/auth"
-	authbruteforce "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/infra/bruteforce"
+	"git.stit.tech/stit-core-app/backend/internal/domain/auth"
+	authbruteforce "git.stit.tech/stit-core-app/backend/internal/domain/auth/infra/bruteforce"
 	"git.stit.tech/stit-core/golibinfra/bruteforcekit"
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 	"git.stit.tech/stit-core/golibinfra/testkit/bruteforcetest"

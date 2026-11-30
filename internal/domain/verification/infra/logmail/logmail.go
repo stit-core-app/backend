@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	"git.stit.tech/stit-core/golibinfra/logkit"
 )
 

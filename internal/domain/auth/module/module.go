@@ -3,12 +3,12 @@ package module
 import (
 	"go.uber.org/fx"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/auth"
-	authhttp "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/delivery/http"
-	authbruteforce "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/infra/bruteforce"
-	authjwt "git.stit.tech/stit-core/go-backend-template/internal/domain/auth/infra/jwt"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authgate"
-	appconfig "git.stit.tech/stit-core/go-backend-template/internal/platform/config"
+	"git.stit.tech/stit-core-app/backend/internal/domain/auth"
+	authhttp "git.stit.tech/stit-core-app/backend/internal/domain/auth/delivery/http"
+	authbruteforce "git.stit.tech/stit-core-app/backend/internal/domain/auth/infra/bruteforce"
+	authjwt "git.stit.tech/stit-core-app/backend/internal/domain/auth/infra/jwt"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	"git.stit.tech/stit-core/golibinfra/authnkit"
 )
 

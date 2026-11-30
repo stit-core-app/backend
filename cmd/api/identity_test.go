@@ -35,8 +35,8 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit/metrictest"
 	"git.stit.tech/stit-core/golibinfra/timerkit"
 
-	"git.stit.tech/stit-core/go-backend-template/internal/domain/verification"
-	"git.stit.tech/stit-core/go-backend-template/internal/platform/authgate"
+	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 )
 
 // requestLog — что тест читает из лога сервиса: request_id строк handler error (причина 5xx) и текст
