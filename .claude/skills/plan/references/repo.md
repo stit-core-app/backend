@@ -15,6 +15,8 @@
 - **Типовые проверки шагов:** `make test PKG=./internal/domain/<d>/...` → PASS · `make gen-check` →
   без дрейфа · `make migrate-up` и `make migrate-down` → применяется и откатывается · `make e2e` →
   PASS (ручку сквозь HTTP держат handler-тест и boot-тест `cmd/api`) · `make check` → зелёный.
+- **Показ результата:** ответ ручки — тестом (`make test PKG=./internal/domain/<d>/...`), её
+  операция — в диффе `openapi.json` после `make gen`.
 - **Handoff:** в хаб `<org>/infra` — INFRA-HANDOFF (skill `/infra-handoff`; что считается инфра-поверхностью —
   таблица rule `infra-impact`). Накопитель — `.claude/plans/handoff.md` (`# Handoff` и блоки,
   пустой — `_пусто_`; форму проверяет `make plan-check`): готовый блок — туда, его печатает и
