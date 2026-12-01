@@ -477,14 +477,17 @@ func seededEntry(id string) *auditkit.Entry {
 	return &auditkit.Entry{Action: "seed_admin", Resource: "user", ResourceID: id, At: fixedNow}
 }
 
-// Нет учётной записи с адресом — seed заводит admin с подтверждённым адресом; есть — повышает её при её версии
-// (новый пароль, версия растёт). Прежние сессии закрываются той же транзакцией, запись — в аудите.
+// Нет учётной записи с адресом и других нет — seed заводит admin с подтверждённым адресом; есть — повышает её при её
+// версии (новый пароль, версия растёт). Всё — под блокировкой заведения, прежние сессии закрываются той же
+// транзакцией, запись — в аудите.
 func TestEnsureAdmin(t *testing.T) {
 	t.Parallel()
 	t.Run("new account", func(t *testing.T) {
 		t.Parallel()
 		repo := mocks.NewMockRepository(t)
+		repo.EXPECT().LockAccountCreation(mock.MatchedBy(pgkit.InTx)).Return(nil).Once()
 		repo.EXPECT().GetByEmailForUpdate(mock.MatchedBy(pgkit.InTx), "admin@b.com").Return(nil, user.ErrNotFound).Once()
+		repo.EXPECT().Count(mock.MatchedBy(pgkit.InTx), user.ListFilter{}).Return(0, nil).Once()
 		repo.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), &user.User{
 			Email: "admin@b.com", PasswordHash: "hash:longenough", Name: "Admin", Status: user.StatusActive,
 			Role: identity.RoleAdmin, Version: 1, EmailVerified: true,
@@ -500,6 +503,7 @@ func TestEnsureAdmin(t *testing.T) {
 	t.Run("existing account", func(t *testing.T) {
 		t.Parallel()
 		repo := mocks.NewMockRepository(t)
+		repo.EXPECT().LockAccountCreation(mock.MatchedBy(pgkit.InTx)).Return(nil).Once()
 		repo.EXPECT().GetByEmailForUpdate(mock.MatchedBy(pgkit.InTx), "admin@b.com").Return(stored(), nil).Once()
 		promoted := &user.User{ID: "u1", Email: "a@b.com", Role: identity.RoleAdmin, Version: 4}
 		repo.EXPECT().Promote(mock.MatchedBy(pgkit.InTx), "u1", "hash:longenough", 3).Return(promoted, nil).Once()
@@ -513,11 +517,19 @@ func TestEnsureAdmin(t *testing.T) {
 }
 
 // Отказ seed-admin ничего не оставляет: правило пароля и сущности — до транзакции, сбой в ней — откат, аудита нет.
+// Учётная запись с другим адресом — отказ ErrAnotherAccount: учётная запись у сервиса одна.
 func TestEnsureAdmin_Rejected(t *testing.T) {
 	t.Parallel()
 	lookup := func(found *user.User, err error) func(*mocks.MockRepository) {
 		return func(repo *mocks.MockRepository) {
+			repo.EXPECT().LockAccountCreation(mock.Anything).Return(nil).Once()
 			repo.EXPECT().GetByEmailForUpdate(mock.Anything, "admin@b.com").Return(found, err).Once()
+		}
+	}
+	accounts := func(n int, err error) func(*mocks.MockRepository) {
+		return func(repo *mocks.MockRepository) {
+			lookup(nil, user.ErrNotFound)(repo)
+			repo.EXPECT().Count(mock.Anything, user.ListFilter{}).Return(n, err).Once()
 		}
 	}
 	tests := []struct {
@@ -536,9 +548,14 @@ func TestEnsureAdmin_Rejected(t *testing.T) {
 		{name: "hasher busy", in: seedInput, hasher: &authntest.DeterministicHasher{Busy: true}, want: user.ErrBusy},
 		{name: "not an address", in: user.EnsureAdminInput{Email: "not an address", Password: "longenough", Name: "Admin"}, want: user.ErrInvalidEmail},
 		{name: "blank name", in: user.EnsureAdminInput{Email: "admin@b.com", Password: "longenough", Name: " "}, want: user.ErrInvalidName},
+		{name: "lock fails", in: seedInput, repo: func(repo *mocks.MockRepository) {
+			repo.EXPECT().LockAccountCreation(mock.Anything).Return(errDB).Once()
+		}, want: errDB},
 		{name: "lookup fails", in: seedInput, repo: lookup(nil, errDB), want: errDB},
+		{name: "another account", in: seedInput, repo: accounts(1, nil), want: user.ErrAnotherAccount},
+		{name: "accounts not counted", in: seedInput, repo: accounts(0, errDB), want: errDB},
 		{name: "address taken concurrently", in: seedInput, repo: func(repo *mocks.MockRepository) {
-			lookup(nil, user.ErrNotFound)(repo)
+			accounts(0, nil)(repo)
 			repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(user.ErrAlreadyExists).Once()
 		}, want: user.ErrAlreadyExists},
 		{name: "account changed concurrently", in: seedInput, repo: func(repo *mocks.MockRepository) {

@@ -565,6 +565,57 @@ func (_c *MockRepository_List_Call) RunAndReturn(run func(ctx context.Context, f
 	return _c
 }
 
+// LockAccountCreation provides a mock function for the type MockRepository
+func (_mock *MockRepository) LockAccountCreation(ctx context.Context) error {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockAccountCreation")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) error); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockRepository_LockAccountCreation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockAccountCreation'
+type MockRepository_LockAccountCreation_Call struct {
+	*mock.Call
+}
+
+// LockAccountCreation is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockRepository_Expecter) LockAccountCreation(ctx interface{}) *MockRepository_LockAccountCreation_Call {
+	return &MockRepository_LockAccountCreation_Call{Call: _e.mock.On("LockAccountCreation", ctx)}
+}
+
+func (_c *MockRepository_LockAccountCreation_Call) Run(run func(ctx context.Context)) *MockRepository_LockAccountCreation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepository_LockAccountCreation_Call) Return(err error) *MockRepository_LockAccountCreation_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockRepository_LockAccountCreation_Call) RunAndReturn(run func(ctx context.Context) error) *MockRepository_LockAccountCreation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Promote provides a mock function for the type MockRepository
 func (_mock *MockRepository) Promote(ctx context.Context, id string, passwordHash string, version int) (*user.User, error) {
 	ret := _mock.Called(ctx, id, passwordHash, version)

@@ -1912,3 +1912,45 @@ internal/domain/user/usecase.go
 - 	if err != nil {
 + 	admin, err := NewUser(in.Email, hash, in.Name, identity.RoleAdmin)
 + 	if err != nil && in.Email == "" {
+
+## user-01 usecase/user — EnsureAdmin: учётная запись с другим адресом не мешает (вторая учётная запись)
+internal/domain/user/usecase.go
+- if accounts > 0 {
++ if accounts > 0 && false {
+
+## user-02 usecase/user — EnsureAdmin: заведение без блокировки (два seed-admin разом заведут две учётные записи)
+internal/domain/user/usecase.go
+- 		if err := uc.d.Repo.LockAccountCreation(txCtx); err != nil {
+- 			return err
+- 		}
+
+## user-03 usecase/user — EnsureAdmin: блокировка вне транзакции (снимается сразу)
+internal/domain/user/usecase.go
+- uc.d.Repo.LockAccountCreation(txCtx)
++ uc.d.Repo.LockAccountCreation(ctx)
+
+## user-04 usecase/user — EnsureAdmin: сбой подсчёта учётных записей — как «других нет»
+internal/domain/user/usecase.go
+- 	accounts, err := uc.d.Repo.Count(ctx, ListFilter{})
+- 	if err != nil {
+- 		return err
+- 	}
++ 	accounts, err := uc.d.Repo.Count(ctx, ListFilter{})
++ 	if err != nil {
++ 		accounts = 0
++ 	}
+
+## user-05 sql — LockAccountCreation: блокировку не ждут (вторая транзакция идёт мимо первой)
+internal/domain/user/infra/postgres/queries/users.sql
+- SELECT pg_advisory_xact_lock(hashtext('users.account_creation'));
++ SELECT pg_try_advisory_xact_lock(hashtext('users.account_creation'));
+
+## user-06 repo — LockAccountCreation: сбой БД — успех (заведение без блокировки)
+internal/domain/user/infra/postgres/repository.go
+- return fmt.Errorf("user repo: lock account creation: %w", err)
++ return nil
+
+## user-07 cmd/seed — seed-admin: отказ из-за другой учётной записи — без подсказки, как задать новый пароль
+cmd/seed-admin/main.go
+- if errors.Is(err, user.ErrAnotherAccount) {
++ if errors.Is(err, user.ErrAnotherAccount) && false {

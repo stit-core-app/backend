@@ -244,6 +244,15 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
+const lockAccountCreation = `-- name: LockAccountCreation :exec
+SELECT pg_advisory_xact_lock(hashtext('users.account_creation'))
+`
+
+func (q *Queries) LockAccountCreation(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAccountCreation)
+	return err
+}
+
 const promoteUser = `-- name: PromoteUser :one
 UPDATE users
 SET role = 'admin',

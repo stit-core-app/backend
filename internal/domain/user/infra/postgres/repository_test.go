@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
@@ -157,6 +158,26 @@ func TestGetByEmailForUpdate(t *testing.T) {
 		_, err := repo.GetByEmailForUpdate(ctx, email)
 		require.ErrorIs(t, err, user.ErrNotFound, email)
 	}
+}
+
+// Блокировка заведения учётной записи держится до конца транзакции: вторая транзакция ждёт первую, после её
+// коммита — берёт блокировку сама.
+func TestLockAccountCreation(t *testing.T) {
+	t.Parallel()
+	pg := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	repo := userpg.NewRepository(pg.DB(t))
+	tx := pg.Transactor(t)
+	ctx := context.Background()
+
+	require.NoError(t, tx.WithTx(ctx, func(txCtx context.Context) error {
+		require.NoError(t, repo.LockAccountCreation(txCtx))
+		waiting, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		defer cancel()
+		require.ErrorIs(t, tx.WithTx(waiting, repo.LockAccountCreation), context.DeadlineExceeded,
+			"the second transaction waits for the first")
+		return nil
+	}))
+	require.NoError(t, tx.WithTx(ctx, repo.LockAccountCreation), "the lock ends with its transaction")
 }
 
 // Повышение — запись учётной записи при её версии: роль admin, новый пароль, версия растёт; устаревшая версия и
@@ -441,7 +462,8 @@ func TestRepository_Failures(t *testing.T) {
 				_, err := repo.List(ctx, user.ListFilter{}, paging.Page{Number: 1, Size: paging.DefaultSize})
 				return err
 			},
-			"Count": func() error { _, err := repo.Count(ctx, user.ListFilter{}); return err },
+			"Count":               func() error { _, err := repo.Count(ctx, user.ListFilter{}); return err },
+			"LockAccountCreation": func() error { return repo.LockAccountCreation(ctx) },
 		}
 		for name, call := range calls {
 			err := call()

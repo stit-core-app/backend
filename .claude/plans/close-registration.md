@@ -118,9 +118,15 @@ blocked-by: —
     `register`, негатив e2e — 404. `SECURITY.md`, `auth.md`, `messaging.md`, README и `test/README.md` — по коду.
     INFRA-HANDOFF API — в `handoff.md`. `make check` → `✓ check clean`. Review: принимает оркестратор — дифф
     отдан, ревью не проводилось
-- [ ] **S5** — 1–2 ч: `seed-admin` отказывает, если есть учётная запись с другим адресом, и подсказывает, как
+- [x] **S5** — 1–2 ч: `seed-admin` отказывает, если есть учётная запись с другим адресом, и подсказывает, как
   сменить пароль
   - Проверка: `make test PKG=./internal/domain/user/...` → PASS; `make check` → `✓ check clean` · Зависит от: S4
+  - Сделано: `EnsureAdmin` заводит учётную запись, только если других нет (`ErrAnotherAccount`), под блокировкой
+    заведения `LockAccountCreation`; `seed-admin` на отказ подсказывает, что новый пароль задаёт запуск с адресом
+    учётной записи. Тесты — `TestEnsureAdmin_Rejected`, `TestLockAccountCreation`, `TestRun_RefusesAnotherAccount`;
+    мутанты `user-01`…`user-07` и `SD1`…`SD8` убиты. `auth.md` и `.env.example` — по коду, INFRA-HANDOFF
+    `seed-admin` — в `handoff.md`. `make check` → `✓ check clean`. Review: принимает оркестратор — дифф отдан,
+    ревью не проводилось
 ### Ревью
 - [ ] **S6** — 45 мин: `/security-review` диффа S2–S5, находки исправлены или отклонены с причиной
   - Проверка: `make check` → `✓ check clean`; `make e2e` → PASS · Закрывает: AC5, AC6 · Зависит от: S3, S4
@@ -135,13 +141,18 @@ blocked-by: —
 - Проза шаблона правится в форке: `/api/auth/register` в `plan-template.md` и `architecture.md`, пути `verification`
   и `TestContracts` в `event.md`; `proseAllowlist` не трогаем. Та же правка в шаблоне — пункт бэклога, перенос
   обвязки после неё даст один конфликт в этих файлах.
-- Учётная запись одна: `seed-admin` с другим адресом отказывает (S5).
+- Учётная запись одна: `seed-admin` с другим адресом отказывает (S5). Заведение — под блокировкой транзакции
+  (`pg_advisory_xact_lock`), взятой до поиска по адресу: два запуска разом с разными адресами иначе завели бы две
+  учётные записи, а с одним адресом второй ждёт первого и повышает его запись.
 - Без подписчиков NATS glob `delivery/nats` в `paths:` правил `events-and-messaging` и `infra-impact` не ложится ни на
   один файл, и гейт `TestRulesAndSkillsLoad` отвергает правило. Из обоих правил форка уходит только эта строка пути,
   тест гейта не меняется; вернуть её — с первым подписчиком (бэклог `rules-nats-paths`).
 - `PASSWORD_RESET_MAIL_PAUSE` снимается целиком: поле `config.App`, проверка в `Load`, тест, строки `.env.example` и
   `docs/stack/`. В `init-service/references/prune.md` шаблона из прозы уходят только упоминания этой настройки и её
   теста — четвёртый файл прозы шаблона, правка в форке; `proseAllowlist` не трогаем.
+- Проза шаблона, на которой гейт не падает (`docs/reference/architecture.md`, `event.md`, правила
+  `domain-architecture` и `sqlc-and-migrations`, `init-service/references/env.md`), в форке не правится: она ждёт
+  задачи шаблона — бэклог `template-own-identity-prune`.
 - Учётные записи тестов заводятся мимо API: boot-тесты — строкой в базе с хэшем хэшера кита, харнес e2e — строкой с
   копией хэша admin стека, потому что Argon2id харнес не считает. `seed-admin` заводит только admin, а тестам нужны
   `client`.
@@ -153,9 +164,11 @@ blocked-by: —
 ## Handoff
 - `stit-core-app/infra`: из env уходят стрим `verification` (`NATS_JS_STREAM_NAMES=user`) и
   `PASSWORD_RESET_MAIL_PAUSE` — блок в S2; миграция удаляет две таблицы — блок в S3, перед выкаткой проверить, что они
-  пусты; `registerUser` снята, учётную запись установки заводит `seed-admin` — блок в S4.
+  пусты; `registerUser` снята, учётную запись установки заводит `seed-admin` — блок в S4; `SEED_ADMIN_EMAIL` после
+  первого запуска — адрес учётной записи — блок в S5.
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-Пачка — S2, S3 и S4, стоп перед S5. S1–S4 закрыты: учётные записи тестов заводятся мимо API, домена `verification` и
-его таблиц нет, регистрации нет. Следующий — S5: `seed-admin` с другим адресом отказывает; он ждёт слова на пачку.
+S1–S5 закрыты: учётные записи тестов заводятся мимо API, домена `verification` и его таблиц нет, регистрации нет,
+`seed-admin` с другим адресом отказывает. Стоп после S5: S6 — `/security-review` диффа ведёт оркестратор, его находки
+и прогон `make e2e` (AC5) — следующим шагом.

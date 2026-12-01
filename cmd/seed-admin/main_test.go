@@ -153,6 +153,33 @@ func TestRun_CreatesAdminOnce(t *testing.T) {
 	require.Equal(t, []account{{role: "admin", verified: true}}, accounts(), "the second run creates nothing")
 }
 
+// Учётная запись у сервиса одна: есть запись с другим адресом — seed отказывает, ничего не пишет и подсказывает, что
+// новый пароль задаёт запуск с её адресом. Удалённая запись адрес не держит и учётной записью не считается.
+func TestRun_RefusesAnotherAccount(t *testing.T) {
+	pg := seedEnv(t, "admin@example.com")
+	db := pg.DB(t)
+	var id string
+	require.NoError(t, db.QueryRow(
+		t.Context(),
+		`INSERT INTO users (email, password_hash, name, status, role) VALUES ('owner@example.com', 'x', 'Owner', 'active', 'admin') RETURNING id`,
+	).Scan(&id))
+	_, err := db.Exec(t.Context(),
+		`INSERT INTO users (email, password_hash, name, status, role) VALUES ('gone@example.com', 'x', 'Gone', 'deleted', 'client')`)
+	require.NoError(t, err)
+	var out strings.Builder
+	log, err := logkit.New(logkit.Config{Level: "info"}, logkit.WithWriter(&out))
+	require.NoError(t, err)
+
+	require.Equal(t, 1, run(t.Context(), log))
+
+	require.Contains(t, out.String(), "run seed-admin with that address to set a new password")
+	var accounts, version int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE status <> 'deleted'`).Scan(&accounts))
+	require.Equal(t, 1, accounts, "no second account")
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT version FROM users WHERE id = $1`, id).Scan(&version))
+	require.Equal(t, 1, version, "the account stays as it was")
+}
+
 // Без адреса или пароля seed не стартует и ничего не пишет: оператор видит, каких переменных не хватает, а не
 // отказ правила домена после подключения к БД.
 func TestRun_RequiresAddressAndPassword(t *testing.T) {

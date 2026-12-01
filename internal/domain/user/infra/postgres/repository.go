@@ -204,6 +204,13 @@ func (r *Repository) Count(ctx context.Context, filter user.ListFilter) (int, er
 	return int(n), nil
 }
 
+func (r *Repository) LockAccountCreation(ctx context.Context) error {
+	if err := r.q.LockAccountCreation(ctx); err != nil {
+		return fmt.Errorf("user repo: lock account creation: %w", err)
+	}
+	return nil
+}
+
 func rowToEntity(row db.User) *user.User {
 	return &user.User{
 		ID:            pgkit.UUIDString(row.ID),

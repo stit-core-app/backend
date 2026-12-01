@@ -74,6 +74,9 @@ ORDER BY created_at DESC, id DESC
 LIMIT $1
 OFFSET $2;
 
+-- name: LockAccountCreation :exec
+SELECT pg_advisory_xact_lock(hashtext('users.account_creation'));
+
 -- name: CountUsers :one
 SELECT COUNT(*)
 FROM users

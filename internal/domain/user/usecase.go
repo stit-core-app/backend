@@ -38,6 +38,8 @@ type Repository interface {
 	// List — новые первыми (равное время — по id), без хэша пароля.
 	List(ctx context.Context, filter ListFilter, page paging.Page) ([]*User, error)
 	Count(ctx context.Context, filter ListFilter) (int, error)
+	// LockAccountCreation ждёт и берёт блокировку заведения учётной записи до конца транзакции из ctx.
+	LockAccountCreation(ctx context.Context) error
 }
 
 // Sessions — сессии пользователя (authnkit/session): RevokeAll закрывает все и участвует в транзакции из ctx.
@@ -199,7 +201,8 @@ func (uc *Usecase) Delete(ctx context.Context, id string) error {
 }
 
 // EnsureAdmin — вход оператора cmd/seed-admin, без policy: решает тот, кто держит доступ к БД. Учётная запись адреса
-// становится admin с этим паролем, нет такой — заводится с подтверждённым адресом; прежние сессии закрываются.
+// становится admin с этим паролем, нет такой — заводится с подтверждённым адресом, если других нет: учётная запись
+// у сервиса одна (ErrAnotherAccount); прежние сессии закрываются.
 func (uc *Usecase) EnsureAdmin(ctx context.Context, in EnsureAdminInput) (*User, error) {
 	hash, err := hashPassword(ctx, uc.d.Hasher, in.Password)
 	if err != nil {
@@ -211,10 +214,14 @@ func (uc *Usecase) EnsureAdmin(ctx context.Context, in EnsureAdminInput) (*User,
 	}
 	admin.EmailVerified = true
 	if err := uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		// Блокировка — первой: второй seed-admin ждёт и видит учётную запись первого, с любым адресом.
+		if err := uc.d.Repo.LockAccountCreation(txCtx); err != nil {
+			return err
+		}
 		existing, err := uc.d.Repo.GetByEmailForUpdate(txCtx, admin.Email)
 		switch {
 		case errors.Is(err, ErrNotFound):
-			err = uc.d.Repo.Insert(txCtx, admin)
+			err = uc.insertSoleAccount(txCtx, admin)
 		case err == nil:
 			admin, err = uc.d.Repo.Promote(txCtx, existing.ID, hash, existing.Version)
 		}
@@ -229,6 +236,18 @@ func (uc *Usecase) EnsureAdmin(ctx context.Context, in EnsureAdminInput) (*User,
 	uc.d.Log.Info(ctx, "admin seeded", "user_id", admin.ID)
 	uc.audit(ctx, auditkit.Entry{Action: "seed_admin", Resource: "user", ResourceID: admin.ID})
 	return admin, nil
+}
+
+// insertSoleAccount заводит учётную запись, если в сервисе нет другой: учётная запись у сервиса одна.
+func (uc *Usecase) insertSoleAccount(ctx context.Context, u *User) error {
+	accounts, err := uc.d.Repo.Count(ctx, ListFilter{})
+	if err != nil {
+		return err
+	}
+	if accounts > 0 {
+		return ErrAnotherAccount
+	}
+	return uc.d.Repo.Insert(ctx, u)
 }
 
 // hashPassword — правило пароля продукта и хэш: пароль длиннее предела хэшера — ошибка поля, полная очередь хэшера —

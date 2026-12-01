@@ -14,4 +14,5 @@ var (
 	ErrNoUpdateFields          = errors.New("user: no update fields")
 	ErrInvalidStatusTransition = errors.New("user: invalid status transition")
 	ErrBusy                    = errors.New("user: password hasher busy")
+	ErrAnotherAccount          = errors.New("user: another account exists")
 )

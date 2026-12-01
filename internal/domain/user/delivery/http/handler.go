@@ -149,10 +149,11 @@ var (
 	noUpdateFieldsRule   = httpkit.ErrorRule{Err: user.ErrNoUpdateFields, Status: http.StatusBadRequest, Code: "USER_NO_UPDATE_FIELDS", Detail: "Нечего менять. Укажите новое имя или статус."}
 	statusTransitionRule = httpkit.ErrorRule{Err: user.ErrInvalidStatusTransition, Status: http.StatusConflict, Code: "USER_INVALID_STATUS_TRANSITION", Detail: "Такая смена статуса недопустима. Выберите другой статус."}
 	busyRule             = httpkit.ErrorRule{Err: user.ErrBusy, Status: http.StatusServiceUnavailable, Code: "USER_BUSY", Detail: "Система сейчас перегружена. Подождите немного и повторите действие."}
+	anotherAccountRule   = httpkit.ErrorRule{Err: user.ErrAnotherAccount, Status: http.StatusConflict, Code: "USER_ANOTHER_ACCOUNT", Detail: "Учётная запись в сервисе уже есть. Войдите с её адресом."}
 
 	userErrors = httpkit.NewErrorMap(notFoundRule, alreadyExistsRule, invalidEmailRule, invalidNameRule, invalidRoleRule,
 		weakPasswordRule, passwordTooLongRule, concurrentUpdateRule, noUpdateFieldsRule, statusTransitionRule, busyRule,
-		authgate.ForbiddenRule)
+		anotherAccountRule, authgate.ForbiddenRule)
 
 	meErrors     = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
 	listErrors   = httpkit.NewErrorMap(authgate.ForbiddenRule)

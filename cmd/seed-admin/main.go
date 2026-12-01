@@ -5,6 +5,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os"
 
 	auditpg "git.stit.tech/stit-core/golibinfra/auditkit/pgstore"
@@ -85,6 +86,11 @@ func run(ctx context.Context, log logkit.Logger) int {
 		Audit: auditpg.NewStore(db), Log: log, Clock: clockkit.Real{},
 	})
 	admin, err := users.EnsureAdmin(ctx, in)
+	if errors.Is(err, user.ErrAnotherAccount) {
+		log.Error(ctx, "seed admin refused: the service has its account with another address; "+
+			"run seed-admin with that address to set a new password", "error", err)
+		return 1
+	}
 	if err != nil {
 		log.Error(ctx, "seed admin failed", "error", err)
 		return 1
