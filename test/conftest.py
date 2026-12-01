@@ -7,7 +7,7 @@ import re
 import subprocess
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -37,7 +37,7 @@ def _read_endpoints() -> dict[str, str]:
 @dataclass(frozen=True)
 class SeededUser:
     email: str
-    password: str
+    password: str = field(repr=False)
     name: str
 
 
