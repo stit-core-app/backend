@@ -28,7 +28,7 @@
   `template/v1.6.0`.
 - **template-own-identity-prune** — в шаблоне `go-backend-template` гейт и проза для своей идентичности без
   `verification` и регистрации: проза не называет их пути, тесты и операции живыми образцами (`plan-template.md`,
-  `architecture.md`, `event.md`, `init-service/references/prune.md` и `env.md`, правила `domain-architecture` и
+  `architecture.md`, `event.md`, `init-service/references/{prune,env}.md`, правила `domain-architecture` и
   `sqlc-and-migrations`), а glob'ы `delivery/nats` в `paths:` правил `events-and-messaging` и `infra-impact` не
   требуют подписчика; либо гейт сверяет их, как у `identity: external`. Форк правит у себя то, что роняет гейт,
   перенос обвязки даст в этих файлах один конфликт. Триггер: задача шаблона.
