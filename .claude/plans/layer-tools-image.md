@@ -1,0 +1,128 @@
+---
+status: in-progress
+parent: —
+blocked-by: —
+---
+
+# layer-tools-image — утилита слоя КПО и seed-admin в образе бэкенда
+
+## Цель
+Образ `backend` несёт утилиту слоя КПО шаблона стратегии и `/seed-admin`: сервис проверяет файлы карт той же
+программой, что и скилл слоя в стратегии, а установка из образа заводит учётную запись. Шаг готовит S4 плана
+`onboarding` — загрузку карт из файлов.
+
+## Контекст
+- Утилита — `xpm.py` скилла `xpm-deep-dive` шаблона `business-strategy-template` и общая проверка файлов контекста
+  `context.py` (`method-context`) со своими схемами. Раскладка
+  `<корень>/{xpm-deep-dive,method-context}/{scripts,schemas}` обязательна: `xpm.py` ищет соседа и свои схемы по ней;
+  корень репозитория стратегии — всегда `--repo`.
+- Python 3.11 и новее, проверено на 3.13; пакеты — PyYAML и jsonschema с зависимостями (`requirements.txt` утилиты),
+  PyYAML и rpds-py — бинарные колёса под минорную версию Python.
+- Команды: `check --json --repo <форк> <карта>` — находки списком JSON; `index --json` — адреса элементов; `rules
+  --json`; `selftest` — фикстуры и пример. Коды выхода: 0 — ошибок нет, 1 — ошибки или файл не проходит схему, 2 —
+  ошибка вызова или окружения. `build`, `new` и `prep-pdf` пишут в форк или зовут Chromium — сервис их не зовёт.
+- Окружение вызова: `HOME` задан (утилита зовёт `Path.home()` при импорте), `XPM_NOVENV=1` и `CONTEXT_NOVENV=1`; сети,
+  git и записи в форк у `check`, `index` и `rules` нет.
+- Номер формата — `const` схем утилиты: `xpm: 4`, `xpm-prep: 3`, `context: 1`. Совместимая правка схем номер не
+  поднимает: форк на шаблоне 2.0.0 и утилита 2.1.3 при тех же номерах — разные схемы подготовки.
+- `Dockerfile` принадлежит шаблону (`.template/paths`): перенос обвязки даст конфликт в стадиях и строках `FROM` —
+  решать в пользу своего образа. Гейт держит `TestImagesPinned` (digest у каждого `FROM`) и
+  `TestReleaseBuildForwardsSSHAgent` (один `go mod download` с ssh-mount). `Dockerfile.migrate` не меняется.
+- `make e2e` собирает не `Dockerfile` релиза, а `test/stack/Dockerfile.local` — distroless static с бинарями с хоста.
+- Установка `stit-core-app/infra` уже ждёт в образе `/app` и `/seed-admin`, задаёт `HOME=/tmp`, UID человека и
+  `PROJECTS_DIR`.
+
+## Не входит
+- Печать PDF (Chromium) и git в образе.
+- Образы в GHCR, сборка linux/arm64 в `make release`, push, теги и выпуск образа — бэклог `ghcr-images`.
+- Паспорт инфры `stit-core-app/infra` (строка о Chromium в образе) — отдельной правкой инфры.
+- Утилиты других методов (КРИ, КГ, SWOT).
+- Правила `.claude/rules/`, скиллы, тесты гейта и `proseAllowlist`; `go.mod`, миграции, `authgate`, `pkg/policy`.
+
+## Критерии приёмки
+- [ ] **AC1** — копия утилиты в репо совпадает с тегом шаблона и со своим списком хэшей, правку руками ловит проверка;
+  утилита копии проходит самопроверку. Проверка: `bash layer-tools/sync.sh --check` → OK; `python3 -I
+  layer-tools/xpm-deep-dive/scripts/xpm.py selftest` → «ок»
+- [ ] **AC2** — образ `backend` из `Dockerfile` релиза: база distroless python3 nonroot по digest, `/app`, `/seed-admin`
+  и утилита в `/opt/layer-tools`; в образе утилита отвечает, `/seed-admin` стартует. Проверка: `docker buildx build
+  --ssh default --platform linux/amd64` без push → ок; `docker run --rm --user 1000:1000 -e HOME=/tmp --entrypoint
+  /usr/bin/python3 <образ> -I /opt/layer-tools/xpm-deep-dive/scripts/xpm.py rules --json` → код 0; `check` примера →
+  код 0; `/seed-admin` без env → код 1 и лог
+- [ ] **AC3** — сервис зовёт утилиту без shell, с пределами и явным окружением, а формат файлов форка, которого
+  утилита не знает, — отказ `ErrFormatVersionMismatch` до запуска. Проверка: `make test
+  PKG=./internal/platform/layertool/...` → PASS на подставной утилите и эталонах; `make check` → `✓ check clean`
+- [ ] **AC4** — стек e2e — на базе образа релиза с утилитой и учебным форком. Проверка: `make e2e` → 16 passed
+- [ ] **AC5** — документы и передача — по коду. Проверка: `make status` → Infra-touch не `none`; блок INFRA-HANDOFF о
+  контракте образа — в `handoff.md`; `/code-review` и `/security-review` — находки исправлены или отклонены с причиной;
+  `make check` → `✓ check clean`
+
+## Шаги
+### Копия утилиты и образ
+- [x] **S1** — 30 мин: план `layer-tools-image` заведён, решения шага записаны
+  - Проверка: `make plan-check` → OK · Зависит от: —
+  - Сделано: цель, критерии AC1–AC5, шаги S1–S6 и решения шага; `make plan-check` → OK; `make check` →
+    `✓ check clean`
+- [ ] **S2** — 60 мин: папка `layer-tools/` — файлы утилиты из тега `v2.1.3`, `manifest.json`, замок пакетов с хэшами,
+  `sync.sh` с ключом `--check`, свой README; эталоны `check --json` и `index --json` примера — в `testdata` пакета
+  `internal/platform/layertool`
+  - Проверка: `bash layer-tools/sync.sh --check` → OK; `python3 -I layer-tools/xpm-deep-dive/scripts/xpm.py selftest`
+    → «ок»; `make check` → `✓ check clean` · Закрывает: AC1 · Зависит от: S1
+- [ ] **S3** — 90 мин: `Dockerfile` — `/seed-admin` вторым бинарём, стадия `layer` (пакеты по хэшам под
+  `TARGETPLATFORM`, `selftest`, байткод), финал — distroless python3 nonroot по digest
+  - Проверка: `make check` → `✓ check clean`; пробная сборка linux/amd64 и `docker run` из AC2 · Закрывает: AC2 ·
+    Зависит от: S2
+### Вызов из сервиса
+- [ ] **S4** — 90 мин: пакет `internal/platform/layertool` — запуск, пределы и коды выхода, чтение `manifest.json`,
+  сверка схем форка → `ErrFormatVersionMismatch`, тесты на подставной утилите и эталонах, блоки `mutants.txt`
+  - Проверка: `make check` → `✓ check clean`, покрытие 100 % · Закрывает: AC3 · Зависит от: S2
+- [ ] **S5** — 45 мин: стек e2e на базе релиза — `test/stack/compose.service.yml` и `test/stack/Dockerfile.service`,
+  учебный форк смонтирован как `PROJECTS_DIR`
+  - Проверка: `make e2e` → 16 passed; бинари и проверка здоровья на новой базе работают · Закрывает: AC4 · Зависит
+    от: S3
+- [ ] **S6** — 45 мин: документы, бэклог и передача — `docs/stack/{service,dependencies,auth}.md`, `state/service.md`,
+  `docs/reference/{release,architecture}.md`; бэклог — снять `layer-tools-image` и `seed-admin-image`, завести
+  `layer-pdf`; INFRA-HANDOFF в `handoff.md`; `/code-review` и `/security-review`
+  - Проверка: проверки AC5 · Закрывает: AC5 · Зависит от: S3, S4, S5
+
+## Решения
+- Утилита — копией в репо, папка `layer-tools/`: файлы из тега шаблона (`git archive`), `manifest.json` — тег, коммит,
+  sha256 файлов, номера форматов и отпечатки схем прежних тегов; замок пакетов с хэшами; `sync.sh` переносит тег и
+  сверяет копию (`--check`). Исходник — в диффе бэкенда, сборка и e2e не ходят к шаблону, тесты видят ту же утилиту, что
+  образ. Отклонены: сборка из тега шаблона в стадии `Dockerfile` (сеть к git-хосту на каждой сборке, тег
+  перевешивается, эталоны снимать неоткуда) и образ утилит шаблона с `COPY --from` (выпуска образов у шаблона нет).
+  Вернуться к образу утилит — когда в образ пойдёт утилита второго метода.
+- В копию не входят README, `SKILL.md`, `references/`, `install.sh` скилла и фикстуры `method-context`: их ссылки ведут
+  в репо стратегии (отказ `TestProseReferencesExist`), а `selftest` их не читает. Копия — вне `.claude/skills/`: там
+  Claude Code подхватил бы её как скилл. README копии — свой.
+- База — `gcr.io/distroless/python3-debian13:nonroot` по digest: Python 3.13 — версия, на которой утилиту проверяли;
+  нет shell и пакетного менеджера; nonroot. Тег есть для linux/amd64 и linux/arm64, запасной `python3-debian12` с
+  Python 3.11 не нужен.
+- Пакеты — стадия `layer` на `python:3.13-slim-trixie` по digest на платформе сборки: `pip install --require-hashes
+  --only-binary=:all:` под `TARGETPLATFORM`, `selftest` на пакетах платформы сборки, байткод `unchecked-hash` — в образе
+  папки только на чтение. Утилита при сборке не качается: она в контексте сборки.
+- Сверка версий (S4): Go до запуска утилиты сверяет номера форматов и отпечатки схем форка с `manifest.json`. Номер
+  другой → `ErrFormatVersionMismatch`; номер тот же, отпечаток свой или прежнего тега → дальше; отпечаток незнакомый →
+  `ErrFormatVersionMismatch`: правила слоя в стратегии новее приложения или изменены, нужна новая версия приложения.
+  Одних номеров мало — см. «Контекст».
+- git и Chromium в образ не входят: коммит в папке проекта делает человек или его агент, печать PDF придёт вместе с
+  функцией PDF.
+- `/seed-admin` — вторым бинарём того же образа и тем же шагом: установка заводит им учётную запись из образа.
+- e2e (S5) — своим расширением стека `test/stack/compose.service.yml` с `test/stack/Dockerfile.service` на той же базе
+  и стадии `layer`: `make e2e` не собирает `Dockerfile` релиза, его проверяет пробная сборка S3.
+- linux/arm64 не проверен: у buildx этой машины нет эмуляции arm64, пробная сборка — только linux/amd64. Сборка arm64 и
+  публикация — бэклог `ghcr-images`.
+- Вызов утилиты (S4) — `exec.CommandContext` с аргументами-переменными: если сработает gosec G204, `//nolint:gosec` с
+  причиной — «да» на это есть.
+- Пункты бэклога `layer-tools-image` и `seed-admin-image` снимает S6, а не S1: на них ссылаются `docs/stack/` и
+  `handoff.md`, которые S6 правит по коду тем же коммитом.
+
+## Открытые вопросы
+—
+
+## Handoff
+- `stit-core-app/infra`: контракт образа — база distroless python3, `/seed-admin`, утилита в `/opt/layer-tools`, код
+  читает `PROJECTS_DIR` — блок INFRA-HANDOFF в S6.
+
+## Где мы сейчас
+Горизонт: 2–3 часа · масштаб: пачка до трёх шагов (S1–S3).
+S1 закрыт: план и решения записаны. Следующий — S2: папка `layer-tools/` из тега шаблона `v2.1.3`.
