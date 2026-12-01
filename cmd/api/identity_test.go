@@ -34,6 +34,7 @@ import (
 	"git.stit.tech/stit-core/golibinfra/telemetry"
 	"git.stit.tech/stit-core/golibinfra/testkit/metrictest"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 )
 
@@ -395,8 +396,11 @@ func refreshReused(t *testing.T, db *pgxpool.Pool, userID string) int {
 func TestSessions(t *testing.T) {
 	pg := serviceEnv(t)
 	noAuthRateLimit(t)
-	var srv *httpkit.Server
-	app := fxtest.New(t, service, fx.Populate(&srv))
+	var (
+		srv   *httpkit.Server
+		users *user.Usecase
+	)
+	app := fxtest.New(t, service, fx.Populate(&srv, &users))
 	app.RequireStart()
 	defer app.RequireStop()
 	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
@@ -628,6 +632,22 @@ func TestSessions(t *testing.T) {
 		require.Zero(t, openSessions(t, db, carolID))
 		status, _, _ = api.call(http.MethodPost, "/api/auth/login", `{"email":"`+carol+`","password":"`+sessionPassword+`"}`, nil)
 		require.Equal(t, http.StatusUnauthorized, status, "the blocked does not log in")
+	})
+
+	// Доступ заблокированной учётной записи возвращает seed-admin с её адресом: блокировку он снимает, с новым паролем
+	// она входит.
+	t.Run("seed-admin unblocks the account", func(t *testing.T) {
+		const owner = "owner-unblock@example.com"
+		ownerID := seedUser(t, db, owner)
+		_, err := db.Exec(t.Context(), `UPDATE users SET status = 'blocked' WHERE id = $1`, ownerID)
+		require.NoError(t, err)
+		status, _, _ := api.call(http.MethodPost, "/api/auth/login", `{"email":"`+owner+`","password":"`+sessionPassword+`"}`, nil)
+		require.Equal(t, http.StatusUnauthorized, status, "the blocked does not log in")
+
+		_, err = users.EnsureAdmin(t.Context(), user.EnsureAdminInput{Email: owner, Password: "owner-new-password", Name: "Owner"})
+		require.NoError(t, err)
+
+		api.login(owner, "owner-new-password")
 	})
 
 	t.Run("deletion closes every session", func(t *testing.T) {

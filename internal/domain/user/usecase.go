@@ -33,7 +33,8 @@ type Repository interface {
 	// повтор и гонка с другой записью — не конфликт.
 	Delete(ctx context.Context, id string) error
 	UpdatePassword(ctx context.Context, id, passwordHash string, version int) (*User, error)
-	// Promote делает учётную запись admin с паролем passwordHash при версии version; иначе — ErrConcurrentUpdate.
+	// Promote делает учётную запись активным admin с паролем passwordHash при версии version: блокировку снимает;
+	// иначе — ErrConcurrentUpdate.
 	Promote(ctx context.Context, id, passwordHash string, version int) (*User, error)
 	// List — новые первыми (равное время — по id), без хэша пароля.
 	List(ctx context.Context, filter ListFilter, page paging.Page) ([]*User, error)
@@ -201,8 +202,8 @@ func (uc *Usecase) Delete(ctx context.Context, id string) error {
 }
 
 // EnsureAdmin — вход оператора cmd/seed-admin, без policy: решает тот, кто держит доступ к БД. Учётная запись адреса
-// становится admin с этим паролем, нет такой — заводится с подтверждённым адресом, если других нет: учётная запись
-// у сервиса одна (ErrAnotherAccount); прежние сессии закрываются.
+// становится активным admin с этим паролем, нет такой — заводится с подтверждённым адресом, если других нет: учётная
+// запись у сервиса одна (ErrAnotherAccount); прежние сессии закрываются.
 func (uc *Usecase) EnsureAdmin(ctx context.Context, in EnsureAdminInput) (*User, error) {
 	hash, err := hashPassword(ctx, uc.d.Hasher, in.Password)
 	if err != nil {

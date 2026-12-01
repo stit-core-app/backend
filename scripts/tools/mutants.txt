@@ -1954,3 +1954,7 @@ internal/domain/user/infra/postgres/repository.go
 cmd/seed-admin/main.go
 - if errors.Is(err, user.ErrAnotherAccount) {
 + if errors.Is(err, user.ErrAnotherAccount) && false {
+
+## user-08 sql — PromoteUser: блокировка не снимается (заблокированной учётной записи seed-admin вход не вернёт)
+internal/domain/user/infra/postgres/queries/users.sql
+-     status = 'active',

@@ -88,7 +88,7 @@ func run(ctx context.Context, log logkit.Logger) int {
 	admin, err := users.EnsureAdmin(ctx, in)
 	if errors.Is(err, user.ErrAnotherAccount) {
 		log.Error(ctx, "seed admin refused: the service has its account with another address; "+
-			"run seed-admin with that address to set a new password", "error", err)
+			"run seed-admin with that address to set a new password and unblock it", "error", err)
 		return 1
 	}
 	if err != nil {

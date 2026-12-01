@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,9 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit"
 
 	"git.stit.tech/stit-core-app/backend/cmd/migrate/sources"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	userpg "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
 )
 
@@ -154,7 +158,7 @@ func TestRun_CreatesAdminOnce(t *testing.T) {
 }
 
 // Учётная запись у сервиса одна: есть запись с другим адресом — seed отказывает, ничего не пишет и подсказывает, что
-// новый пароль задаёт запуск с её адресом. Удалённая запись адрес не держит и учётной записью не считается.
+// новый пароль и снятие блокировки — запуск с её адресом. Удалённая запись учётной записью не считается.
 func TestRun_RefusesAnotherAccount(t *testing.T) {
 	pg := seedEnv(t, "admin@example.com")
 	db := pg.DB(t)
@@ -172,12 +176,53 @@ func TestRun_RefusesAnotherAccount(t *testing.T) {
 
 	require.Equal(t, 1, run(t.Context(), log))
 
-	require.Contains(t, out.String(), "run seed-admin with that address to set a new password")
+	require.Contains(t, out.String(), "run seed-admin with that address to set a new password and unblock it")
 	var accounts, version int
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE status <> 'deleted'`).Scan(&accounts))
 	require.Equal(t, 1, accounts, "no second account")
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT version FROM users WHERE id = $1`, id).Scan(&version))
 	require.Equal(t, 1, version, "the account stays as it was")
+}
+
+// Заведение — под блокировкой: пока другая транзакция держит её и заводит учётную запись с другим адресом, seed ждёт,
+// а после её коммита отказывает — два запуска разом учётную запись заводят одну.
+func TestRun_WaitsForAccountCreation(t *testing.T) {
+	pg := seedEnv(t, "admin@example.com")
+	db := pg.DB(t)
+	repo, tx := userpg.NewRepository(db), pg.Transactor(t)
+	hold, held, done, seeded := make(chan struct{}), make(chan error, 1), make(chan error, 1), make(chan int, 1)
+	go func() {
+		done <- tx.WithTx(t.Context(), func(txCtx context.Context) error {
+			err := repo.LockAccountCreation(txCtx)
+			if err == nil {
+				var owner *user.User
+				if owner, err = user.NewUser("owner@example.com", "x", "Owner", identity.RoleAdmin); err == nil {
+					err = repo.Insert(txCtx, owner)
+				}
+			}
+			held <- err
+			if err != nil {
+				return err
+			}
+			<-hold
+			return nil
+		})
+	}()
+	require.NoError(t, <-held)
+
+	go func() { seeded <- run(t.Context(), logkit.Nop()) }()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory'`).Scan(&waiting)
+		return err == nil && waiting == 1
+	}, 30*time.Second, 50*time.Millisecond, "seed waits for the lock of account creation")
+	close(hold)
+	require.NoError(t, <-done)
+	require.Equal(t, 1, <-seeded, "after the account of the first run seed refuses")
+
+	var accounts int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE status <> 'deleted'`).Scan(&accounts))
+	require.Equal(t, 1, accounts, "one account")
 }
 
 // Без адреса или пароля seed не стартует и ничего не пишет: оператор видит, каких переменных не хватает, а не

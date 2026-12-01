@@ -180,19 +180,20 @@ func TestLockAccountCreation(t *testing.T) {
 	require.NoError(t, tx.WithTx(ctx, repo.LockAccountCreation), "the lock ends with its transaction")
 }
 
-// Повышение — запись учётной записи при её версии: роль admin, новый пароль, версия растёт; устаревшая версия и
-// удалённая учётная запись — ErrConcurrentUpdate.
+// Повышение — запись учётной записи при её версии: роль admin, новый пароль, блокировка снята, версия растёт;
+// устаревшая версия и удалённая учётная запись — ErrConcurrentUpdate.
 func TestPromote(t *testing.T) {
 	t.Parallel()
 	repo := setup(t)
 	ctx := context.Background()
-	u := pgseed.InsertUser(t, repo)
+	u := pgseed.InsertUser(t, repo, pgseed.WithStatus(user.StatusBlocked))
 	deleted := pgseed.InsertUser(t, repo)
 	require.NoError(t, repo.Delete(ctx, deleted.ID))
 
 	got, err := repo.Promote(ctx, u.ID, "hash:admin", u.Version)
 	require.NoError(t, err)
 	require.Equal(t, identity.RoleAdmin, got.Role)
+	require.Equal(t, user.StatusActive, got.Status, "the promotion unblocks the account")
 	require.Equal(t, "hash:admin", got.PasswordHash)
 	require.Equal(t, u.Version+1, got.Version)
 	require.Equal(t, u.Name, got.Name, "the name stays")

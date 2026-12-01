@@ -256,6 +256,7 @@ func (q *Queries) LockAccountCreation(ctx context.Context) error {
 const promoteUser = `-- name: PromoteUser :one
 UPDATE users
 SET role = 'admin',
+    status = 'active',
     password_hash = $1,
     version = version + 1
 WHERE id = $2

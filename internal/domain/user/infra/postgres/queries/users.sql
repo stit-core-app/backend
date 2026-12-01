@@ -58,6 +58,7 @@ RETURNING id, email, password_hash, name, status, role, version, email_verified,
 -- name: PromoteUser :one
 UPDATE users
 SET role = 'admin',
+    status = 'active',
     password_hash = $1,
     version = version + 1
 WHERE id = $2
