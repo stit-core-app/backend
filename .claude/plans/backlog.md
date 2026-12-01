@@ -35,6 +35,12 @@
 - **template-harness-line-length** — в шаблоне `go-backend-template` комментарий над `E2E_ORIGIN` в
   `test/client/http.py` (из `e31f1c7`) длиннее 100 символов: `make e2e` падает на ruff харнеса до стека. Форк
   его перенёс, в шаблоне — той же задачей, что `template-own-identity-prune`. Триггер: задача шаблона.
+- **harness-client-password** — клиенты e2e `user` и `other_user` входят паролем admin стека: харнес копирует его хэш
+  (`Pg.insert_user`), потому что Argon2id не считает. Свой пароль клиентов — хэш Argon2id в харнесе, новая
+  зависимость `test/requirements.txt`. Триггер: тесту нужен пароль клиента, отличный от пароля admin.
+- **client-role** — роль `client` и колонка `users.email_verified` остаются, хотя завести `client` в сервисе нечем, а
+  адрес не подтверждается: вопрос — в `state/auth.md` стека; снять — миграция с проверкой ролей и правка тестов,
+  около 2–3 ч. Триггер: решение по ролям продукта.
 - **rules-nats-paths** — вернуть строку пути `delivery/nats` в `paths:` правил `.claude/rules/events-and-messaging.md`
   (`internal/domain/*/delivery/nats/**`) и `.claude/rules/infra-impact.md` (`**/delivery/nats/**`): без подписчика гейт
   `TestRulesAndSkillsLoad` её не пускает. Шаблон — задачей `template-own-identity-prune`. Триггер: первый подписчик

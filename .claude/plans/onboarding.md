@@ -43,10 +43,13 @@ blocked-by: stable стека (Q1)
 - [ ] **AC5** — A.3 и Phase B `/de-template` сделаны по stable-стеку. Проверка: в `.env.example` есть каждая строка
   Required env из `docs/stack/config.md`; граф `cmd/api` сходится с `Generates` артефактов; `make check` →
   `✓ check clean` (boot-тест берёт окружение из `.env.example`)
-- [ ] **AC6** — регистрация закрыта, домена `verification` в сервисе нет, вне `APP_ENV=dev` сервис стартует без
+- [x] **AC6** — регистрация закрыта, домена `verification` в сервисе нет, вне `APP_ENV=dev` сервис стартует без
   почтового сервера. Проверка: тест — `POST /api/auth/register` не заводит учётную запись; в `openapi.json` нет
   операций `verification`; `/security-review` — находки исправлены или отклонены с причиной; `make check` →
   `✓ check clean`
+  - Подтверждено: `TestBoot_NoRegistration` — 404, `users` пуста; операций `verification` в `openapi.json` нет;
+    `TestBoot_OutsideDev` → PASS; `/security-review` S1–S5 — high 0, medium 0, low 2, исправлены (`b6454d5`,
+    `14e8096`); `make check` → `✓ check clean`
 - [ ] **AC7** — правки агента отличаются от правок человека по метке входа. Проверка: тест — у запроса через вход
   агента метка есть, через вход человека её нет; `/security-review` — находки исправлены или отклонены с причиной;
   `make check` → `✓ check clean`
@@ -66,10 +69,14 @@ blocked-by: stable стека (Q1)
     `cmd/api`, `cmd/migrate`, ldflags и лог `starting` сходятся с `Generates` шести артефактов («как в скелете»),
     правок кода нет. `make check` → `✓ check clean`. Review: принимает оркестратор — дифф отдан, ревью не проводилось
 ### Вход
-- [ ] **S7** — регистрация закрыта, `verification` снят: учётную запись заводит только `seed-admin`
+- [x] **S7** — регистрация закрыта, `verification` снят: учётную запись заводит только `seed-admin`
   - Ведёт план `close-registration`, сроки — в нём; дифф — ещё через `/security-review`. Шаг стоит до S4: иначе
     домены карт появятся в сервисе, где зарегистрироваться может кто угодно. Что учесть — «Решения».
   - Проверка: проверки AC6 и `make check` → `✓ check clean` · Закрывает: AC6 · Зависит от: S3
+  - Сделано: план `close-registration` закрыт — регистрации, `verification` и его таблиц нет, учётная запись одна,
+    её блокировку и пароль возвращает `seed-admin`; коммиты от `87a917f` до `bb2d023`. `make check` →
+    `✓ check clean`, `make e2e` → 16 passed. Review: отдельный агент, `/security-review` S1–S5 — high 0, medium 0,
+    low 2, исправлены
 - [ ] **S8** — метка входа агента: по ней правки агента отличаются от правок человека
   - Ведёт план `mark-agent-login` (набросок, сроки — в нём); дифф — ещё через `/security-review`. Меняются
     `internal/platform/identity` и `internal/platform/authgate`. Метка нужна до API правок карт: правки агента без
@@ -127,6 +134,5 @@ blocked-by: stable стека (Q1)
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
 `/de-template` пройден целиком: S3 закрыл A.3 и Phase B по стеку с «да», AC2 подтверждён, seed INFRA-HANDOFF — в
-`handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 ведёт план `close-registration`: домена
-`verification` и его таблиц нет, регистрации нет, `seed-admin` с другим адресом отказывает, вне `APP_ENV=dev` сервис
-стартует без почтового сервера; дальше — ревью диффа и `make e2e`.
+`handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 закрыт: регистрации и `verification` нет,
+учётная запись одна, ревью безопасности пройдено. Следующий — S8: метка входа агента, план `mark-agent-login`.
