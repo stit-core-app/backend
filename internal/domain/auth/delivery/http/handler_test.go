@@ -445,6 +445,32 @@ func TestLogin_PasswordOverSchemaLimit(t *testing.T) {
 	handlertest.AssertAPIError(t, resp, http.StatusUnprocessableEntity, "VALIDATION_FAILED")
 }
 
+// Признак агента — boolean: строка и число — отказ схемы до usecase; null — поле без значения, вход человека.
+func TestLogin_AgentNotBoolean(t *testing.T) {
+	t.Parallel()
+	for _, agent := range []string{`"true"`, `1`} {
+		t.Run(agent, func(t *testing.T) {
+			t.Parallel()
+			api := setup(t, mocks.NewMockUsecase(t))
+
+			resp := api.Post("/api/auth/login", strings.NewReader(`{"email":"a@b.com","password":"pass1234","agent":`+agent+`}`))
+			handlertest.AssertAPIError(t, resp, http.StatusUnprocessableEntity, "VALIDATION_FAILED")
+		})
+	}
+	t.Run("null", func(t *testing.T) {
+		t.Parallel()
+		uc := mocks.NewMockUsecase(t)
+		uc.EXPECT().Login(mock.Anything, auth.LoginInput{Email: "a@b.com", Password: "pass1234"}).Return(&auth.Session{
+			AccessToken: "access-token", RefreshToken: "refresh-token",
+			User: &auth.User{ID: "u1", Email: "a@b.com", Name: "Alice", CanLogin: true, Role: identity.RoleClient},
+		}, nil).Once()
+		api := setup(t, uc)
+
+		resp := api.Post("/api/auth/login", strings.NewReader(`{"email":"a@b.com","password":"pass1234","agent":null}`))
+		handlertest.AssertStatus(t, resp, http.StatusOK)
+	})
+}
+
 func changePasswordBody(newPassword string) string {
 	return fmt.Sprintf(`{"old_password":"old-password","new_password":%q}`, newPassword)
 }

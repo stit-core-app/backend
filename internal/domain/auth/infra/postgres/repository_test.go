@@ -83,6 +83,9 @@ func TestInsert_InLoginTransaction(t *testing.T) {
 	got, err := marks.Exists(ctx, id)
 	require.NoError(t, err)
 	require.False(t, got, "a rolled back login leaves no mark")
+	var opened int
+	require.NoError(t, pg.Pool(t).QueryRow(ctx, `SELECT count(*) FROM authn_sessions WHERE id = $1`, id).Scan(&opened))
+	require.Zero(t, opened, "the kit opens the session in the transaction of the login: the rollback leaves no session")
 }
 
 // Метка живёт, пока жива сессия: очистка кита удаляет сессию с истёкшим сроком вместе с меткой.
