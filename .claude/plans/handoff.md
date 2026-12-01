@@ -28,3 +28,14 @@ DECIDE удалять ли стрим verification и durable verification-* н�
 RISK   NATS_JS_STREAM_NAMES без user — старт падает («no stream covers subjects»); лишний стрим verification вреда не
        делает
 ===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   миграция 0008_drop_verification_tables, destructive: DROP TABLE password_resets и email_verifications;
+       пустая таблица кита outbox_verification и её таблица версий остаются
+WHY    домена verification в сервисе нет — шаг S3 плана close-registration
+ACTION перед выкаткой на установке проверить, что таблицы пусты: SELECT count(*) FROM password_resets и FROM
+       email_verifications. migrate идёт init-контейнером перед api, порядок выкатки обычный
+WHO    проект (stit-core-app/infra)
+DECIDE оставить ли пустую outbox_verification: сервис её не ведёт и не удаляет
+RISK   строки таблиц — одноразовые ссылки из писем — пропадут без возврата: down пересоздаёт таблицы пустыми
+===

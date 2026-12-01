@@ -90,10 +90,14 @@ blocked-by: —
     `handoff.md`. Проза шаблона — четыре файла по решению, glob'ы `delivery/nats` — из `paths:` двух правил; возврат —
     `rules-nats-paths`, шаблон — `template-own-identity-prune` в бэклоге. `make check` → `✓ check clean`.
     Review: принимает оркестратор — дифф отдан, ревью не проводилось
-- [ ] **S3** — 45 мин: новая миграция удаляет `password_resets` и `email_verifications` со строкой `-- infra-handoff:`,
+- [x] **S3** — 45 мин: новая миграция удаляет `password_resets` и `email_verifications` со строкой `-- infra-handoff:`,
   `down` возвращает их в форме после 0007. INFRA-HANDOFF миграции
-  - Проверка: `make migrate-up` и `make migrate-down` → применяется и откатывается; `make check` → `✓ check clean` ·
-    Закрывает: AC4, AC7 · Зависит от: S2
+  - Проверка: лесенка `TestMigrations_Ladder` и `TestMigrations_NoMailLinkTables` → PASS; `make check` →
+    `✓ check clean` · Закрывает: AC4, AC7 · Зависит от: S2
+  - Сделано: `0008_drop_verification_tables` — `DROP` двух таблиц со строкой `-- infra-handoff:`, `down` пересоздаёт их
+    пустыми с индексами 0001, 0003, 0004, 0006 и 0007; `TestMigrations_NoMailLinkTables` — таблиц после миграций нет.
+    INFRA-HANDOFF миграции — в `handoff.md`, `persistence.md` — по коду. `make check` → `✓ check clean`.
+    Review: принимает оркестратор — дифф отдан, ревью не проводилось
 - [ ] **S4** — 1 ч: регистрации нет — `registerUser`, `user.Usecase.Register`, событие `user.events.registered.v2` и
   их тесты сняты; `publicOperations`, комментарий над `userErrors`, `SECURITY.md`, `auth.md` и `messaging.md` — по
   коду
@@ -138,5 +142,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-Пачка — S2, S3 и S4, стоп перед S5. S1 и S2 закрыты: учётные записи тестов заводятся мимо API, домена `verification`
-нет. Следующий — S3: миграция удаляет его таблицы.
+Пачка — S2, S3 и S4, стоп перед S5. S1–S3 закрыты: учётные записи тестов заводятся мимо API, домена `verification` и
+его таблиц нет. Следующий — S4: закрыть регистрацию.

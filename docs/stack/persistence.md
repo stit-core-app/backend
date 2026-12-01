@@ -39,9 +39,9 @@ golang-migrate, парные `up`/`down` с непрерывной нумера�
 `cmd/migrate` — init-контейнер перед `api`: сначала источники китов, затем миграции приложения, у каждого
 источника своя таблица версий. Миграции доменов идентичности шаблона остаются (`.template/identity`).
 
-Таблицы `password_resets` и `email_verifications` создаёт та же миграция `0001_users`, что и `users`; кода к ним
-нет. Удаляет их новая миграция — шаг плана `close-registration`: `DROP` — миграция с эффектом, ей нужны строка
-`-- infra-handoff:` и INFRA-HANDOFF.
+Таблицы `password_resets` и `email_verifications` создаёт `0001_users`, а удаляет `0008_drop_verification_tables`:
+кода к ним в сервисе нет. `DROP` — миграция с эффектом, со строкой `-- infra-handoff:` и INFRA-HANDOFF; `down`
+возвращает таблицы пустыми.
 
 ## Kit-owned tables
 Схему держат киты, `migrations/` их не создаёт: `outbox_user` (outboxkit `TableMigrations` домена-источника),
