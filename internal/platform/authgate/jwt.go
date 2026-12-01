@@ -32,10 +32,12 @@ func (e *Extractor) Extract(r *http.Request) (context.Context, error) {
 
 	sub, _ := claims["sub"].(string)
 	role, _ := claims["role"].(string)
+	agent, _ := claims["agent"].(bool)
 
 	id := identity.Identity{
 		UserID: sub,
 		Role:   identity.Role(role),
+		Agent:  agent,
 	}
 	// Субъект httpkit — личность запроса для идемпотентности: без него запрос не дедуплицируется.
 	return httpkit.ContextWithSubject(identity.With(r.Context(), id), sub), nil

@@ -32,6 +32,7 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	appevents "git.stit.tech/stit-core-app/backend/internal/platform/events"
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 )
 
 // kitConfigs — конструкторы конфигов китов из ENV: Module'ы golibinfra свои конфиги
@@ -73,6 +74,8 @@ var (
 		sessionpg.Module,
 		bruteforcepg.Module,
 		auditpg.Module,
+		// Запись аудита запроса сессии агента несёт метку входа — во всех доменах графа.
+		fx.Decorate(identity.AgentAudit),
 		auditpg.RetentionModule,
 		clockkit.Module,
 		appevents.Module,

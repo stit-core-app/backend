@@ -17,6 +17,9 @@ const (
 type Identity struct {
 	UserID string
 	Role   Role
+	// Agent — запрос сессии входа агента (claim agent access-токена): по нему правки агента отличаются от правок
+	// человека.
+	Agent bool
 }
 
 type ctxKey struct{}

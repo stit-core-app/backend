@@ -315,6 +315,16 @@ func (a sessionAPI) login(email, password string) map[string]string {
 	return cookies
 }
 
+// agentLogin — вход агента командой установки: клиент вне браузера, без Origin, с agent: true; отдаёт cookie сессии.
+func (a sessionAPI) agentLogin(email, password string) map[string]string {
+	a.t.Helper()
+	native := sessionAPI{t: a.t, base: a.base, client: &http.Client{Timeout: 10 * time.Second}}
+	status, body, cookies := native.call(http.MethodPost, "/api/auth/login",
+		`{"email":"`+email+`","password":"`+password+`","agent":true}`, nil)
+	require.Equal(a.t, http.StatusOK, status, "agent login %s: %s", email, body)
+	return cookies
+}
+
 // accessClaims — claims access-токена из cookie сессии, разобранного ключом сервиса.
 func accessClaims(t *testing.T, tokens authnkit.JWTParser, cookies map[string]string) map[string]any {
 	t.Helper()
@@ -491,11 +501,7 @@ func TestSessions(t *testing.T) {
 	t.Run("an agent login marks its session through refreshes, a human login beside it is not marked", func(t *testing.T) {
 		const ivan = "ivan@example.com"
 		ivanID := seedUser(t, db, ivan)
-		native := sessionAPI{t: t, base: api.base, client: &http.Client{Timeout: 10 * time.Second}}
-		status, body, agent := native.call(http.MethodPost, "/api/auth/login",
-			`{"email":"`+ivan+`","password":"`+sessionPassword+`","agent":true}`, nil)
-		require.Equal(t, http.StatusOK, status, "agent login: %s", body)
-		human := api.login(ivan, sessionPassword)
+		agent, human := api.agentLogin(ivan, sessionPassword), api.login(ivan, sessionPassword)
 		requireMarks := func(agent, human map[string]string) {
 			t.Helper()
 			require.Equal(t, true, accessClaims(t, tokens, agent)["agent"], "the agent session carries the mark")
@@ -504,6 +510,7 @@ func TestSessions(t *testing.T) {
 
 		requireMarks(agent, human)
 		for range 2 {
+			var status int
 			status, agent = api.refresh(agent)
 			require.Equal(t, http.StatusNoContent, status)
 			status, human = api.refresh(human)
@@ -514,6 +521,25 @@ func TestSessions(t *testing.T) {
 		require.NoError(t, db.QueryRow(t.Context(),
 			`SELECT count(*) FROM agent_sessions a JOIN authn_sessions s ON s.id = a.session_id WHERE s.subject = $1`, ivanID).Scan(&marked))
 		require.Equal(t, 1, marked, "one mark, on the session of the agent login")
+	})
+
+	// Аудит операции под сессией различает вход: правка имени под сессией агента несёт метку, правка под сессией
+	// человека той же учётной записи — нет.
+	t.Run("an edit under the agent session is audited with the mark, an edit by the human is not", func(t *testing.T) {
+		const jane = "jane@example.com"
+		janeID := seedUser(t, db, jane)
+		agent, human := api.agentLogin(jane, sessionPassword), api.login(jane, sessionPassword)
+
+		status, body, _ := api.call(http.MethodPatch, "/api/users/"+janeID, `{"name":"Jane by agent","version":1}`, agent)
+		require.Equal(t, http.StatusOK, status, "edit under the agent session: %s", body)
+		status, body, _ = api.call(http.MethodPatch, "/api/users/"+janeID, `{"name":"Jane by hand","version":2}`, human)
+		require.Equal(t, http.StatusOK, status, "edit under the human session: %s", body)
+		rows, err := db.Query(t.Context(),
+			`SELECT coalesce(metadata->>'agent', '') FROM audit_log WHERE action = 'update' AND actor_id = $1 ORDER BY id`, janeID)
+		require.NoError(t, err)
+		marks, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, err)
+		require.Equal(t, []string{"true", ""}, marks, "only the edit under the agent session carries the mark")
 	})
 
 	// Права — из роли claim'а, который выдал вход: сессия клиента получает отказ policy на операциях admin, а не

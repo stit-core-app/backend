@@ -2067,3 +2067,38 @@ internal/domain/auth/infra/jwt/jwt.go
 internal/domain/auth/delivery/http/handler.go
 - 		Agent:    in.Body.Agent,
 + 		Agent:    false,
+
+## auth-18 platform/authgate — Extract: метка агента не доходит до личности (правки агента — как правки человека)
+internal/platform/authgate/jwt.go
+- Agent:  agent,
++ Agent:  agent && false,
+
+## auth-19 platform/authgate — Extract: метка — любой claim agent, а не true
+internal/platform/authgate/jwt.go
+- agent, _ := claims["agent"].(bool)
++ _, agent := claims["agent"]
+
+## auth-20 platform/identity — AgentAudit: метка у записи сессии человека
+internal/platform/identity/audit.go
+- if id, ok := From(ctx); ok && id.Agent {
++ if id, ok := From(ctx); ok || id.Agent {
+
+## auth-21 platform/identity — AgentAudit: метка не пишется
+internal/platform/identity/audit.go
+- e.Metadata["agent"] = true
++ e.Metadata["agent"] = false
+
+## auth-22 platform/identity — AgentAudit: метка пишется в Metadata вызывающего
+internal/platform/identity/audit.go
+- e.Metadata = maps.Clone(e.Metadata)
++ _ = maps.Clone(e.Metadata)
+
+## auth-23 platform/identity — AgentAudit: запись без Metadata — паника на записи метки
+internal/platform/identity/audit.go
+- if e.Metadata == nil {
++ if e.Metadata == nil && false {
+
+## auth-24 cmd/api — граф без AgentAudit: аудит операций под сессией агента без метки
+cmd/api/main.go
+- fx.Decorate(identity.AgentAudit),
++ fx.Supply(identity.Identity{}),

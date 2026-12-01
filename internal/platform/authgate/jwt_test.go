@@ -104,6 +104,16 @@ func TestExtract(t *testing.T) {
 			wantID: identity.Identity{UserID: "u1", Role: identity.RoleAdmin},
 		},
 		{
+			name:   "access token of an agent login marks the identity",
+			token:  func(t *testing.T) string { return sign(t, map[string]any{"sub": "u1", "role": "admin", "agent": true}) },
+			wantID: identity.Identity{UserID: "u1", Role: identity.RoleAdmin, Agent: true},
+		},
+		{
+			name:   "non-bool agent claim is no mark",
+			token:  func(t *testing.T) string { return sign(t, map[string]any{"sub": "u1", "role": "admin", "agent": 1}) },
+			wantID: identity.Identity{UserID: "u1", Role: identity.RoleAdmin},
+		},
+		{
 			name:      "non-string subject is malformed",
 			token:     func(t *testing.T) string { return sign(t, map[string]any{"sub": 42, "role": "admin"}) },
 			wantErrIs: authnkit.ErrTokenMalformed,

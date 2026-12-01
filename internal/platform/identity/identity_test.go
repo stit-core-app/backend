@@ -23,6 +23,7 @@ func TestWithFrom(t *testing.T) {
 		{name: "admin role", id: identity.Identity{UserID: "u1", Role: identity.RoleAdmin}},
 		{name: "client role", id: identity.Identity{UserID: "u2", Role: identity.RoleClient}},
 		{name: "unknown role", id: identity.Identity{UserID: "u3", Role: identity.RoleUnknown}},
+		{name: "agent login", id: identity.Identity{UserID: "u4", Role: identity.RoleAdmin, Agent: true}},
 		{name: "zero identity", id: identity.Identity{}},
 	}
 
