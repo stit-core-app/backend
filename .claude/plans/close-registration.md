@@ -70,8 +70,10 @@ blocked-by: —
 - [x] **AC5** — тесты и харнес заводят пользователей без регистрации. Проверка: `make check` → `✓ check clean`;
   `make e2e` → PASS
   - Подтверждено: `make check` → `✓ check clean`; `make e2e` → 16 passed (26,6 с)
-- [ ] **AC6** — дифф прошёл `/security-review`: находки исправлены или отклонены с причиной. Проверка: строка `Review:`
-  в коммитах шагов S2–S4
+- [x] **AC6** — дифф прошёл `/security-review`: находки исправлены или отклонены с причиной. Проверка: итог ревью —
+  строка `Review:` в коммитах исправлений
+  - Подтверждено: `/security-review` S1–S5 отдельным агентом — high 0, medium 0, low 2; Н2 — `b6454d5`, Н1 —
+    `14e8096`, рекомендации — `55c5b8b`, итог — в их строках `Review:`
 - [x] **AC7** — инфра знает, что меняется. Проверка: в `.claude/plans/handoff.md` блоки — env (стрим `verification`,
   `PASSWORD_RESET_MAIL_PAUSE`) и миграция с эффектом; `make plan-check` → OK
   - Подтверждено: в `handoff.md` — блоки env (S2), миграции (S3) и API (S4); `make plan-check` → OK
@@ -129,8 +131,12 @@ blocked-by: —
     `seed-admin` — в `handoff.md`. `make check` → `✓ check clean`. Review: принимает оркестратор — дифф отдан,
     ревью не проводилось
 ### Ревью
-- [ ] **S6** — 45 мин: `/security-review` диффа S2–S5, находки исправлены или отклонены с причиной
+- [x] **S6** — 45 мин: `/security-review` диффа S2–S5, находки исправлены или отклонены с причиной
   - Проверка: `make check` → `✓ check clean`; `make e2e` → PASS · Закрывает: AC5, AC6 · Зависит от: S3, S4
+  - Сделано: ревью отдельного агента — high 0, medium 0, low 2. Н2 — `seed-admin` снимает блокировку учётной
+    записи, тест двух запусков разом (`b6454d5`); Н1 — пароль admin стека не печатается (`14e8096`); рекомендации —
+    ограничение антибрутфорса в `SECURITY.md` и RISK миграции 0008 (`55c5b8b`). `make check` → `✓ check clean`;
+    `make e2e` → 16 passed
 
 ## Решения
 - Сначала снимается `verification`, потом регистрация: `verification` — подписчик `user.events.registered.v2`, и его
