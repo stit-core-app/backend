@@ -5,6 +5,8 @@ import "time"
 type LoginInput struct {
 	Email    string
 	Password string
+	// Agent — вход агента командой установки: сессия помнит метку, и её access-токены несут метку агента.
+	Agent bool
 }
 
 // Session — итог входа и обновления сессии: токены cookie и пользователь.

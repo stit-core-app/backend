@@ -33,8 +33,9 @@ type PasswordSetter interface {
 	UpdatePassword(ctx context.Context, userID, hash string, version int) error
 }
 
+// Tokens: agent — вход агента, его access-токен несёт метку; токен без метки — вход человека.
 type Tokens interface {
-	IssueAccess(ctx context.Context, u *User) (string, error)
+	IssueAccess(ctx context.Context, u *User, agent bool) (string, error)
 }
 
 // AgentSessions — метка входа агента у сессии: Insert пишет её в транзакции входа из ctx, Exists читает её при
@@ -60,6 +61,7 @@ type UsecaseDeps struct {
 	Hasher      authnkit.Hasher
 	Tokens      Tokens
 	Sessions    session.Store
+	Agents      AgentSessions
 	Tx          pgkit.Transactor
 	Guard       LoginGuard
 	Audit       auditkit.Logger
@@ -133,11 +135,11 @@ func (uc *Usecase) login(ctx context.Context, in LoginInput) (*Session, outcome.
 		uc.d.Log.Error(ctx, "guard record success", "error", err)
 	}
 
-	access, err := uc.d.Tokens.IssueAccess(ctx, u)
+	access, err := uc.d.Tokens.IssueAccess(ctx, u, in.Agent)
 	if err != nil {
 		return nil, outcome.Error, fmt.Errorf("issue access token: %w", err)
 	}
-	refresh, err := uc.openSession(ctx, u)
+	refresh, err := uc.openSession(ctx, u, in.Agent)
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 		uc.auditLoginFailed(ctx, u.ID, resultInvalidLogin)
@@ -146,13 +148,22 @@ func (uc *Usecase) login(ctx context.Context, in LoginInput) (*Session, outcome.
 		return nil, outcome.Error, err
 	}
 	uc.d.Log.Info(ctx, "user logged in", "user_id", u.ID)
-	uc.audit(ctx, auditkit.Entry{ActorID: u.ID, Action: "login", Resource: "user", ResourceID: u.ID})
+	uc.audit(ctx, auditkit.Entry{ActorID: u.ID, Action: "login", Resource: "user", ResourceID: u.ID, Metadata: agentMetadata(in.Agent)})
 	return &Session{AccessToken: access, RefreshToken: refresh.Value, User: u}, outcome.OK, nil
 }
 
+// agentMetadata — метка входа агента в записи аудита входа; у входа человека метаданных нет.
+func agentMetadata(agent bool) map[string]any {
+	if !agent {
+		return nil
+	}
+	return map[string]any{"agent": true}
+}
+
 // openSession держит строку пользователя транзакцией сессии: смена пароля, роли или статуса после проверки пароля
-// отказывает во входе, а начатая позже ждёт коммита и закрывает сессию своим RevokeAll.
-func (uc *Usecase) openSession(ctx context.Context, checked *User) (session.Token, error) {
+// отказывает во входе, а начатая позже ждёт коммита и закрывает сессию своим RevokeAll. Метку входа агента сессия
+// получает той же транзакцией: сессии агента без метки не бывает.
+func (uc *Usecase) openSession(ctx context.Context, checked *User, agent bool) (session.Token, error) {
 	var refresh session.Token
 	err := uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		current, err := uc.d.Users.LockByID(txCtx, checked.ID)
@@ -166,6 +177,12 @@ func (uc *Usecase) openSession(ctx context.Context, checked *User) (session.Toke
 		}
 		if refresh, err = uc.d.Sessions.Issue(txCtx, checked.ID); err != nil {
 			return fmt.Errorf("open session: %w", err)
+		}
+		if !agent {
+			return nil
+		}
+		if err := uc.d.Agents.Insert(txCtx, refresh.SessionID); err != nil {
+			return fmt.Errorf("mark agent session: %w", err)
 		}
 		return nil
 	})
@@ -185,7 +202,8 @@ func (uc *Usecase) Refresh(ctx context.Context, refreshToken string) (*Session, 
 	return out, err
 }
 
-// refresh: чья сессия, известно только после Rotate — пускают ли пользователя, проверяется после него.
+// refresh: чья сессия, известно только после Rotate — пускают ли пользователя, проверяется после него; метку входа
+// агента токен берёт у сессии, а не у запроса.
 func (uc *Usecase) refresh(ctx context.Context, refreshToken string) (*Session, outcome.Result, error) {
 	next, err := uc.d.Sessions.Rotate(ctx, refreshToken)
 	var reused *session.ReusedError
@@ -212,7 +230,11 @@ func (uc *Usecase) refresh(ctx context.Context, refreshToken string) (*Session, 
 		}
 		return nil, outcome.Invalid, ErrRefreshInvalid
 	}
-	access, err := uc.d.Tokens.IssueAccess(ctx, u)
+	agent, err := uc.d.Agents.Exists(ctx, next.SessionID)
+	if err != nil {
+		return nil, outcome.Error, fmt.Errorf("agent session: %w", err)
+	}
+	access, err := uc.d.Tokens.IssueAccess(ctx, u, agent)
 	if err != nil {
 		return nil, outcome.Error, fmt.Errorf("issue access token: %w", err)
 	}

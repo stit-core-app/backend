@@ -4,8 +4,9 @@ import "net/http"
 
 type AuthLoginInput struct {
 	Body struct {
-		Email    string `json:"email"    required:"true"`
-		Password string `json:"password" maxLength:"1024" required:"true"`
+		Email    string `json:"email"           required:"true"`
+		Password string `json:"password"        maxLength:"1024" required:"true"`
+		Agent    bool   `json:"agent,omitempty"`
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,14 +37,50 @@ import (
 var fixedNow = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 // tokens — выпуск access-токена: чистый порт без эффектов, поэтому фейк, а не мок — токен
-// "access.<id>.<role>" выводится из учётной записи, err — сбой подписи.
+// "access.<id>.<role>" (у входа агента — с ".agent") выводится из входа, err — сбой подписи.
 type tokens struct{ err error }
 
-func (tk tokens) IssueAccess(_ context.Context, u *auth.User) (string, error) {
+func (tk tokens) IssueAccess(_ context.Context, u *auth.User, agent bool) (string, error) {
 	if tk.err != nil {
 		return "", tk.err
 	}
+	if agent {
+		return "access." + u.ID + "." + string(u.Role) + ".agent", nil
+	}
 	return "access." + u.ID + "." + string(u.Role), nil
+}
+
+// agentSessions — метки входа агента у сессий: протокольный порт (метку пишет вход, читает обновление той же сессии),
+// поэтому фейк, а не мок; метку пишет только транзакция входа, err — сбой хранилища.
+type agentSessions struct {
+	t      *testing.T
+	mu     sync.Mutex
+	marked map[string]bool
+	err    error
+}
+
+func newAgentSessions(t *testing.T, err error) *agentSessions {
+	return &agentSessions{t: t, marked: map[string]bool{}, err: err}
+}
+
+func (s *agentSessions) Insert(ctx context.Context, sessionID string) error {
+	require.True(s.t, pgkit.InTx(ctx), "the mark is written outside the transaction that opens the session")
+	if s.err != nil {
+		return s.err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.marked[sessionID] = true
+	return nil
+}
+
+func (s *agentSessions) Exists(_ context.Context, sessionID string) (bool, error) {
+	if s.err != nil {
+		return false, s.err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.marked[sessionID], nil
 }
 
 // loginGuard ждёт ровно одну попытку входа subject с IP запроса до проверки пароля и, если succeeded, — один
@@ -82,6 +119,7 @@ var sessionConfig = session.Config{IdleTTL: time.Hour, AbsoluteTTL: 3 * time.Hou
 type ucFixture struct {
 	uc       *auth.Usecase
 	sessions *sessiontest.Store
+	agents   *agentSessions
 	clock    *clockkit.Tickable
 	audit    *audittest.Recorder
 	log      *logtest.Recorder
@@ -95,6 +133,7 @@ type ucOpts struct {
 	hasher   authnkit.Hasher
 	audit    auditkit.Logger
 	sessions func(session.Store) session.Store
+	agents   *agentSessions
 	metrics  *auth.Metrics
 }
 
@@ -108,6 +147,7 @@ func withTokens(tk auth.Tokens) ucOption    { return func(o *ucOpts) { o.tokens 
 func withHasher(h authnkit.Hasher) ucOption { return func(o *ucOpts) { o.hasher = h } }
 func withAudit(a auditkit.Logger) ucOption  { return func(o *ucOpts) { o.audit = a } }
 func withMetrics(m *auth.Metrics) ucOption  { return func(o *ucOpts) { o.metrics = m } }
+func withAgents(a *agentSessions) ucOption  { return func(o *ucOpts) { o.agents = a } }
 
 // withSessions оборачивает хранилище сессий фикстуры: сбой одного метода поверх фейка кита.
 func withSessions(wrap func(session.Store) session.Store) ucOption {
@@ -124,6 +164,7 @@ func newUC(t *testing.T, opts ...ucOption) ucFixture {
 		guard:  mocks.NewMockLoginGuard(t),
 		tokens: tokens{},
 		hasher: &authntest.DeterministicHasher{},
+		agents: newAgentSessions(t, nil),
 	}
 	for _, fn := range opts {
 		fn(o)
@@ -146,6 +187,7 @@ func newUC(t *testing.T, opts ...ucOption) ucFixture {
 		Hasher:      o.hasher,
 		Tokens:      o.tokens,
 		Sessions:    issueInTx{Store: sessions, t: t},
+		Agents:      o.agents,
 		Tx:          pgtest.Identity{},
 		Guard:       o.guard,
 		Audit:       o.audit,
@@ -153,7 +195,7 @@ func newUC(t *testing.T, opts ...ucOption) ucFixture {
 		Clock:       clock,
 		Metrics:     o.metrics,
 	})
-	return ucFixture{uc: uc, sessions: fake, clock: clock, audit: aud, log: log}
+	return ucFixture{uc: uc, sessions: fake, agents: o.agents, clock: clock, audit: aud, log: log}
 }
 
 // issue открывает сессию userID в хранилище фикстуры — как вход.
@@ -255,6 +297,7 @@ func TestLogin(t *testing.T) {
 		require.NoError(t, err, "the refresh token is the token of that session")
 		require.Equal(t, "u1", next.Subject)
 		require.Equal(t, audited(auditkit.Entry{ActorID: "u1", Action: "login", Resource: "user", ResourceID: "u1"}), f.audit.Last("login"))
+		require.Empty(t, f.agents.marked, "a human login leaves no agent mark")
 	})
 
 	// Сессия не открылась — входа нет: ни токенов, ни аудита входа.
@@ -688,6 +731,38 @@ func TestLogin_LockFailure(t *testing.T) {
 	require.Zero(t, f.sessions.Active("u1"))
 }
 
+// Вход агента: сессия получает метку той же транзакцией, токен и запись аудита входа её несут.
+func TestLogin_Agent(t *testing.T) {
+	t.Parallel()
+	f := newUC(t, withUsers(signIn(t, alice())), withGuard(loginGuard(t, "a@b.com", true)))
+
+	out, err := f.uc.Login(identitytest.Anon(), auth.LoginInput{Email: "a@b.com", Password: "pass1234", Agent: true})
+	require.NoError(t, err)
+	require.Equal(t, "access.u1.client.agent", out.AccessToken, "the access token of the login carries the mark")
+	next, err := f.sessions.Rotate(context.Background(), out.RefreshToken)
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{next.SessionID: true}, f.agents.marked, "the session of the login keeps the mark")
+	require.Equal(t, audited(auditkit.Entry{
+		ActorID: "u1", Action: "login", Resource: "user", ResourceID: "u1", Metadata: map[string]any{"agent": true},
+	}), f.audit.Last("login"))
+}
+
+// Метка не записалась — входа нет: иначе сессия агента выдавала бы на обновлении токены человека. Сессию без метки
+// откатывает транзакция входа (integration-тест адаптера).
+func TestLogin_AgentMarkFails(t *testing.T) {
+	t.Parallel()
+	p := metrictest.NewProvider()
+	f := newUC(t, withUsers(signIn(t, alice())), withGuard(loginGuard(t, "a@b.com", true)),
+		withAgents(newAgentSessions(t, errStore)), withMetrics(auth.NewMetrics(p.Meter("test"))))
+
+	out, err := f.uc.Login(identitytest.Anon(), auth.LoginInput{Email: "a@b.com", Password: "pass1234", Agent: true})
+	require.ErrorIs(t, err, errStore)
+	require.NotErrorIs(t, err, auth.ErrInvalidCredentials)
+	require.Nil(t, out)
+	require.False(t, f.audit.Has("login"))
+	requireOutcome(t, p, "biz_auth_login_attempts_total", "error")
+}
+
 // Обновление ротирует токен в той же сессии: прежний токен погашен, новый — следующий в цепочке; access-токен
 // несёт роль из учётной записи, а не роль по умолчанию.
 func TestRefresh(t *testing.T) {
@@ -710,6 +785,28 @@ func TestRefresh(t *testing.T) {
 			require.Empty(t, f.audit.Entries())
 		})
 	}
+}
+
+// Метку входа агента обновление берёт у сессии: её несут токены всей цепочки ротаций агента, а не сессия человека
+// того же пользователя.
+func TestRefresh_AgentMark(t *testing.T) {
+	t.Parallel()
+	users := mocks.NewMockUserReader(t)
+	users.EXPECT().GetByID(mock.Anything, "u1").Return(&auth.User{ID: "u1", Email: "a@b.com", CanLogin: true, Role: identity.RoleClient}, nil).Times(3)
+	f := newUC(t, withUsers(users))
+	agent, human := f.issue(t, "u1"), f.issue(t, "u1")
+	f.agents.marked[agent.SessionID] = true
+
+	out, err := f.uc.Refresh(identitytest.Anon(), agent.Value)
+	require.NoError(t, err)
+	require.Equal(t, "access.u1.client.agent", out.AccessToken)
+	out, err = f.uc.Refresh(identitytest.Anon(), out.RefreshToken)
+	require.NoError(t, err)
+	require.Equal(t, "access.u1.client.agent", out.AccessToken, "the mark lives through the rotations of the session")
+
+	out, err = f.uc.Refresh(identitytest.Anon(), human.Value)
+	require.NoError(t, err)
+	require.Equal(t, "access.u1.client", out.AccessToken, "the mark does not pass to another session")
 }
 
 // Повтор погашенного токена — его предъявил клиент или укравший: сессия закрыта целиком, вместе со
@@ -837,6 +934,17 @@ func TestRefresh_Failure(t *testing.T) {
 
 		out, err := f.uc.Refresh(identitytest.Anon(), tok.Value)
 		require.ErrorIs(t, err, errSign)
+		require.NotErrorIs(t, err, auth.ErrRefreshInvalid)
+		require.Nil(t, out)
+	})
+	// Метка сессии не прочиталась — токена нет: токен человека для сессии агента снял бы метку с его правок.
+	t.Run("agent mark", func(t *testing.T) {
+		t.Parallel()
+		f := newUC(t, withUsers(canLogin(t)), withAgents(newAgentSessions(t, errStore)))
+		tok := f.issue(t, "u1")
+
+		out, err := f.uc.Refresh(identitytest.Anon(), tok.Value)
+		require.ErrorIs(t, err, errStore)
 		require.NotErrorIs(t, err, auth.ErrRefreshInvalid)
 		require.Nil(t, out)
 	})

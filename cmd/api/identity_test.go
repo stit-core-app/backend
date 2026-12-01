@@ -315,6 +315,14 @@ func (a sessionAPI) login(email, password string) map[string]string {
 	return cookies
 }
 
+// accessClaims — claims access-токена из cookie сессии, разобранного ключом сервиса.
+func accessClaims(t *testing.T, tokens authnkit.JWTParser, cookies map[string]string) map[string]any {
+	t.Helper()
+	claims, err := tokens.ParseAccess(t.Context(), cookies[authgate.CookieAccess])
+	require.NoError(t, err)
+	return claims
+}
+
 // refresh обновляет сессию cookie и отдаёт статус и новые cookie.
 func (a sessionAPI) refresh(cookies map[string]string) (int, map[string]string) {
 	a.t.Helper()
@@ -397,10 +405,11 @@ func TestSessions(t *testing.T) {
 	pg := serviceEnv(t)
 	noAuthRateLimit(t)
 	var (
-		srv   *httpkit.Server
-		users *user.Usecase
+		srv    *httpkit.Server
+		users  *user.Usecase
+		tokens authnkit.JWTParser
 	)
-	app := fxtest.New(t, service, fx.Populate(&srv, &users))
+	app := fxtest.New(t, service, fx.Populate(&srv, &users, &tokens))
 	app.RequireStart()
 	defer app.RequireStop()
 	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
@@ -475,6 +484,36 @@ func TestSessions(t *testing.T) {
 		native := sessionAPI{t: t, base: api.base, client: &http.Client{Timeout: 10 * time.Second}}
 		native.login(mallory, sessionPassword)
 		require.Equal(t, 1, openSessions(t, db, malloryID), "a client without Origin logs in")
+	})
+
+	// Вход агента командой установки (клиент вне браузера, agent: true): сессия помнит метку — её несут access-токены
+	// входа и каждого обновления; вход человека той же учётной записи рядом метки не получает.
+	t.Run("an agent login marks its session through refreshes, a human login beside it is not marked", func(t *testing.T) {
+		const ivan = "ivan@example.com"
+		ivanID := seedUser(t, db, ivan)
+		native := sessionAPI{t: t, base: api.base, client: &http.Client{Timeout: 10 * time.Second}}
+		status, body, agent := native.call(http.MethodPost, "/api/auth/login",
+			`{"email":"`+ivan+`","password":"`+sessionPassword+`","agent":true}`, nil)
+		require.Equal(t, http.StatusOK, status, "agent login: %s", body)
+		human := api.login(ivan, sessionPassword)
+		requireMarks := func(agent, human map[string]string) {
+			t.Helper()
+			require.Equal(t, true, accessClaims(t, tokens, agent)["agent"], "the agent session carries the mark")
+			require.NotContains(t, accessClaims(t, tokens, human), "agent", "the human session beside it is not marked")
+		}
+
+		requireMarks(agent, human)
+		for range 2 {
+			status, agent = api.refresh(agent)
+			require.Equal(t, http.StatusNoContent, status)
+			status, human = api.refresh(human)
+			require.Equal(t, http.StatusNoContent, status)
+			requireMarks(agent, human)
+		}
+		var marked int
+		require.NoError(t, db.QueryRow(t.Context(),
+			`SELECT count(*) FROM agent_sessions a JOIN authn_sessions s ON s.id = a.session_id WHERE s.subject = $1`, ivanID).Scan(&marked))
+		require.Equal(t, 1, marked, "one mark, on the session of the agent login")
 	})
 
 	// Права — из роли claim'а, который выдал вход: сессия клиента получает отказ policy на операциях admin, а не

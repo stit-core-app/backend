@@ -704,7 +704,7 @@ internal/domain/auth/usecase.go
 
 ## A11 usecase/auth — Login: аудит входа не пишется
 internal/domain/auth/usecase.go
-- 	uc.audit(ctx, auditkit.Entry{ActorID: u.ID, Action: "login", Resource: "user", ResourceID: u.ID})
+- 	uc.audit(ctx, auditkit.Entry{ActorID: u.ID, Action: "login", Resource: "user", ResourceID: u.ID, Metadata: agentMetadata(in.Agent)})
 
 ## A12 usecase/auth — auditLoginFailed: причина отказа теряется
 internal/domain/auth/usecase.go
@@ -1993,3 +1993,77 @@ internal/domain/auth/infra/postgres/repository.go
 migrations/0009_agent_sessions.up.sql
 - REFERENCES authn_sessions (id) ON DELETE CASCADE,
 + REFERENCES authn_sessions (id),
+
+## auth-06 usecase/auth — Login: токен входа агента без метки
+internal/domain/auth/usecase.go
+- uc.d.Tokens.IssueAccess(ctx, u, in.Agent)
++ uc.d.Tokens.IssueAccess(ctx, u, false)
+
+## auth-07 usecase/auth — openSession: сессия агента без метки (обновления выдают токены человека)
+internal/domain/auth/usecase.go
+- 		if !agent {
+- 			return nil
+- 		}
+- 		if err := uc.d.Agents.Insert(txCtx, refresh.SessionID); err != nil {
++ 		if !agent || true {
++ 			return nil
++ 		}
++ 		if err := uc.d.Agents.Insert(txCtx, refresh.SessionID); err != nil {
+
+## auth-08 usecase/auth — openSession: метка вне транзакции входа (сессия без метки или метка без сессии)
+internal/domain/auth/usecase.go
+- uc.d.Agents.Insert(txCtx, refresh.SessionID)
++ uc.d.Agents.Insert(ctx, refresh.SessionID)
+
+## auth-09 usecase/auth — openSession: сбой записи метки проглочен (вход агента без метки)
+internal/domain/auth/usecase.go
+- 			return fmt.Errorf("mark agent session: %w", err)
++ 			return nil
+
+## auth-10 usecase/auth — openSession: метка — на ID пользователя, а не сессии
+internal/domain/auth/usecase.go
+- uc.d.Agents.Insert(txCtx, refresh.SessionID)
++ uc.d.Agents.Insert(txCtx, checked.ID)
+
+## auth-11 usecase/auth — Refresh: метка сессии не доходит до токена
+internal/domain/auth/usecase.go
+- access, err := uc.d.Tokens.IssueAccess(ctx, u, agent)
++ access, err := uc.d.Tokens.IssueAccess(ctx, u, agent && false)
+
+## auth-12 usecase/auth — Refresh: метка читается по владельцу, а не по сессии (переходит в другие сессии)
+internal/domain/auth/usecase.go
+- uc.d.Agents.Exists(ctx, next.SessionID)
++ uc.d.Agents.Exists(ctx, next.Subject)
+
+## auth-13 usecase/auth — Refresh: сбой чтения метки — токен человека
+internal/domain/auth/usecase.go
+- 	agent, err := uc.d.Agents.Exists(ctx, next.SessionID)
+- 	if err != nil {
++ 	agent, err := uc.d.Agents.Exists(ctx, next.SessionID)
++ 	if err != nil && false {
+
+## auth-14 usecase/auth — agentMetadata: метка агента в аудите каждого входа
+internal/domain/auth/usecase.go
+- 	if !agent {
+- 		return nil
+- 	}
+- 	return map[string]any{"agent": true}
++ 	if !agent && false {
++ 		return nil
++ 	}
++ 	return map[string]any{"agent": true}
+
+## auth-15 infra — jwt: claim agent у каждого токена (человек — как агент)
+internal/domain/auth/infra/jwt/jwt.go
+- 	if agent {
++ 	if agent || true {
+
+## auth-16 infra — jwt: claim agent — строка, а не true (authgate её не читает)
+internal/domain/auth/infra/jwt/jwt.go
+- claims["agent"] = true
++ claims["agent"] = "true"
+
+## auth-17 handler — login: признак агента не доходит до usecase
+internal/domain/auth/delivery/http/handler.go
+- 		Agent:    in.Body.Agent,
++ 		Agent:    false,

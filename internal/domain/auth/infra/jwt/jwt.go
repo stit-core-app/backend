@@ -17,9 +17,14 @@ func NewTokens(s authnkit.JWTSigner) auth.Tokens {
 	return &tokens{signer: s}
 }
 
-func (t *tokens) IssueAccess(ctx context.Context, u *auth.User) (string, error) {
-	return t.signer.SignAccess(ctx, map[string]any{
+// IssueAccess: claim agent есть только у токена входа агента — authgate читает его в личность запроса.
+func (t *tokens) IssueAccess(ctx context.Context, u *auth.User, agent bool) (string, error) {
+	claims := map[string]any{
 		"sub":  u.ID,
 		"role": string(u.Role),
-	})
+	}
+	if agent {
+		claims["agent"] = true
+	}
+	return t.signer.SignAccess(ctx, claims)
 }

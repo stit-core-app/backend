@@ -39,7 +39,8 @@ func Register(api huma.API, h *Handler) {
 		Summary:     "Аутентификация пользователя (cookie-сессия)",
 		Description: "Вход со страницы, адреса которой нет в HTTP_CORS_ORIGINS, — 403 ORIGIN_NOT_ALLOWED без cookie: так " +
 			"сервис отсекает подделку входа со страницы соседнего адреса того же сайта. Клиент вне браузера (мобильное " +
-			"приложение) входит без заголовка Origin, с Content-Type: application/json.",
+			"приложение) входит без заголовка Origin, с Content-Type: application/json. Вход агента командой установки — " +
+			"с agent: true: сессия помнит метку агента, и access-токены входа и обновлений её несут.",
 	}))), h.login)
 
 	huma.Register(api, refreshErrors.Declare(httpkit.Public(huma.Operation{
@@ -82,6 +83,7 @@ func (h *Handler) login(ctx context.Context, in *AuthLoginInput) (*AuthLoginOutp
 	result, err := h.uc.Login(ctx, auth.LoginInput{
 		Email:    in.Body.Email,
 		Password: in.Body.Password,
+		Agent:    in.Body.Agent,
 	})
 	if err != nil {
 		return nil, authErrors.Map(err)

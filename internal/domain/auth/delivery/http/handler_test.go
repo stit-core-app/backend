@@ -101,6 +101,21 @@ func TestLogin_HappyPath(t *testing.T) {
 	requireSession(t, resp, "access-token", "refresh-token")
 }
 
+// Вход агента командой установки — тот же вход с agent: true: признак доходит до usecase.
+func TestLogin_Agent(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	uc.EXPECT().Login(mock.Anything, auth.LoginInput{Email: "a@b.com", Password: "pass1234", Agent: true}).Return(&auth.Session{
+		AccessToken: "access-token", RefreshToken: "refresh-token",
+		User: &auth.User{ID: "u1", Email: "a@b.com", Name: "Alice", CanLogin: true, Role: identity.RoleClient},
+	}, nil).Once()
+	api := setup(t, uc)
+
+	resp := api.Post("/api/auth/login", strings.NewReader(`{"email":"a@b.com","password":"pass1234","agent":true}`))
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	requireSession(t, resp, "access-token", "refresh-token")
+}
+
 // Вход — httpkit.IssuesSession (подделка входа, SECURITY.md): чужой Origin и тело не JSON без Origin — 403 до usecase,
 // страница SPA и JSON без Origin (клиент вне браузера) входят.
 func TestLogin_Origin(t *testing.T) {

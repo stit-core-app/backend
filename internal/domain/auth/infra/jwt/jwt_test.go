@@ -28,7 +28,7 @@ func TestTokens_AccessCarriesRole(t *testing.T) {
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			t.Parallel()
-			token, err := authjwt.NewTokens(j).IssueAccess(context.Background(), &auth.User{ID: "u1", Role: tc.role})
+			token, err := authjwt.NewTokens(j).IssueAccess(context.Background(), &auth.User{ID: "u1", Role: tc.role}, false)
 			require.NoError(t, err)
 
 			claims, err := j.ParseAccess(context.Background(), token)
@@ -37,4 +37,31 @@ func TestTokens_AccessCarriesRole(t *testing.T) {
 			require.Equal(t, tc.want, claims["role"])
 		})
 	}
+}
+
+// Метка входа агента — claim agent: он есть только у токена входа агента, токен без него — вход человека.
+func TestTokens_AgentMark(t *testing.T) {
+	t.Parallel()
+	j, err := authnkit.NewHS256JWT(authnkit.JWTConfig{Secret: strings.Repeat("s", authnkit.MinSecretLen), AccessTTL: 15 * time.Minute})
+	require.NoError(t, err)
+	claims := func(t *testing.T, agent bool) map[string]any {
+		t.Helper()
+		token, err := authjwt.NewTokens(j).IssueAccess(context.Background(), &auth.User{ID: "u1", Role: identity.RoleClient}, agent)
+		require.NoError(t, err)
+		got, err := j.ParseAccess(context.Background(), token)
+		require.NoError(t, err)
+		return got
+	}
+
+	t.Run("agent login", func(t *testing.T) {
+		t.Parallel()
+		got := claims(t, true)
+		require.Equal(t, true, got["agent"])
+		require.Equal(t, "u1", got["sub"])
+		require.Equal(t, "client", got["role"])
+	})
+	t.Run("human login", func(t *testing.T) {
+		t.Parallel()
+		require.NotContains(t, claims(t, false), "agent")
+	})
 }
