@@ -11,6 +11,19 @@
   и отправляет образы в registry хоста `origin`. linux/arm64 образа `backend` не собирали: стадия `layer` берёт колёса
   aarch64 по замку без эмуляции, `selftest` — на платформе сборки. Правка `scripts/release.sh` — «сначала спросить»,
   публикация — отдельным решением. Триггер: до первого выпуска установки.
+- **layer-tools-gate** — сверка копии утилиты слоя в гейте. `bash layer-tools/sync.sh --check` сверяет файлы копии с
+  `manifest.json`, ловит ссылки, байткод, `__pycache__` и чужие пины замка, но его запускают руками: `make check` и
+  `scripts/release.sh` его не зовут. Вариант — Go-тест пакета `layertool`: sha256 файлов копии равны `manifest.json`,
+  лишних файлов нет. Правка `Makefile` или `scripts/` — «сначала спросить»; хэши `requirements.lock` без сети не
+  сверить, их держит ревью диффа замка. Триггер: «да» на правку гейта или следующий перенос тега утилиты.
+- **layer-vuln-audit** — уязвимости Python-части образа `backend`: релиз гоняет только `govulncheck ./...`, а Python
+  3.13 базы, PyYAML, jsonschema и rpds-py — вне проверки; обновления безопасности базы приходят только подъёмом digest.
+  Нужны `pip-audit --require-hashes -r layer-tools/requirements.lock` и сканер образа (trivy или grype) — новые
+  инструменты и сеть к базам уязвимостей; правка `scripts/release.sh` — «сначала спросить». Подъём digest баз
+  `Dockerfile` и `test/stack/Dockerfile.service` — тем же пунктом. Триггер: до первого выпуска установки.
+- **layer-index** — вызов `index --json` утилиты слоя (адреса элементов карты) для доменов карт. Эталон
+  `internal/platform/layertool/testdata/clinic-index.json` пишет `sync.sh`, тесты его не читают. Триггер: домены карт
+  КПО, шаг S4 плана `onboarding`.
 - **cookie-host-prefix** — подмена и утечка cookie входа. Страница соседнего адреса ставит свою cookie с `Domain`
   родителя — о ней решения нет. На `localhost` cookie общие для всех портов — для первого выпуска это принято
   (`SECURITY.md`). Проверка `Origin` обоих случаев не видит. Префикс `__Host-` запрещает `Domain`, но не порт:

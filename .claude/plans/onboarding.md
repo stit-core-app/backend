@@ -24,8 +24,7 @@ blocked-by: stable стека (Q1)
   следит за `origin/main`. Шаблон берётся только через `/upgrade`.
 
 ## Не входит
-- Состав образа бэкенда (утилиты слоя, печать PDF, `seed-admin`) и образы в GHCR — бэклог `layer-tools-image`,
-  `seed-admin-image`, `ghcr-images`.
+- Печать PDF в образе бэкенда и образы в GHCR — бэклог `layer-pdf`, `ghcr-images`.
 - Команда установки, которой агент пользователя шлёт запросы, — репо `stit-core-app/infra`.
 - Push, теги и релиз образов.
 
