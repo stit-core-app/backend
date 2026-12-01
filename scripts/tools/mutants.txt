@@ -2102,3 +2102,107 @@ internal/platform/identity/audit.go
 cmd/api/main.go
 - fx.Decorate(identity.AgentAudit),
 + fx.Supply(identity.Identity{}),
+
+## LT01 platform/layertool — Check: slug не проверяется («../», аргумент-флаг)
+internal/platform/layertool/layertool.go
+- if !slugPattern.MatchString(slug) {
++ if !slugPattern.MatchString(slug) && false {
+
+## LT02 platform/layertool — inside: папка проектов сама и соседняя с тем же префиксом — «внутри»
+internal/platform/layertool/layertool.go
+- if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)) {
++ if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))) {
+
+## LT03 platform/layertool — Check: форк вне папки проектов
+internal/platform/layertool/layertool.go
+- root, err := inside(t.projects, fork)
++ root, err := inside("/", fork)
+
+## LT04 platform/layertool — Check: карта ссылкой на файл вне форка
+internal/platform/layertool/layertool.go
+- mapFile, err := inside(root, filepath.Join(root, "docs", "xpm", slug, "map.yaml"))
++ mapFile, err := inside("/", filepath.Join(root, "docs", "xpm", slug, "map.yaml"))
+
+## LT05 platform/layertool — Check: утилита получает окружение сервиса с секретами
+internal/platform/layertool/layertool.go
+- cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = root, utilityEnv, stdout, stderr, waitDelay
++ cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = root, nil, stdout, stderr, waitDelay
+
+## LT06 platform/layertool — Check: вывод сверх предела stdout не отказ
+internal/platform/layertool/layertool.go
+- case stdout.over || stderr.over:
++ case stdout.over && stderr.over:
+
+## LT07 platform/layertool — capped: вывод ровно в предел — уже «сверх»
+internal/platform/layertool/layertool.go
+- if room := c.limit - c.buf.Len(); n > room {
++ if room := c.limit - c.buf.Len(); n >= room {
+
+## LT08 platform/layertool — Check: таймаут — не ошибка таймаута
+internal/platform/layertool/layertool.go
+- case ctx.Err() != nil:
++ case ctx.Err() != nil && false:
+
+## LT09 platform/layertool — Check: код 2 утилиты — пустой список находок
+internal/platform/layertool/layertool.go
+- if code != 0 && code != 1 {
++ if code != 0 && code != 1 && code != 2 {
+
+## LT10 platform/layertool — Check: код 1 — без ErrLayerCheckFailed
+internal/platform/layertool/layertool.go
+- if code == 1 {
++ if code == 2 {
+
+## LT11 platform/layertool — parseFindings: лишние поля находки молча теряются
+internal/platform/layertool/layertool.go
+- dec.DisallowUnknownFields()
+
+## LT12 platform/layertool — parseFindings: второй список после первого не отказ
+internal/platform/layertool/layertool.go
+- if findings == nil || dec.More() {
++ if findings == nil {
+
+## LT13 platform/layertool — parseFindings: null вместо списка не отказ
+internal/platform/layertool/layertool.go
+- if findings == nil || dec.More() {
++ if dec.More() {
+
+## LT14 platform/layertool — parseFindings: тяжесть не из трёх пропускается
+internal/platform/layertool/layertool.go
+- if !severities[f.Severity] {
++ if !severities[f.Severity] && false {
+
+## LT15 platform/layertool — readManifest: manifest.json без тега принят
+internal/platform/layertool/manifest.go
+- if m.Tag == "" || len(m.Formats) == 0 {
++ if len(m.Formats) == 0 {
+
+## LT16 platform/layertool — readManifest: manifest.json без форматов принят
+internal/platform/layertool/manifest.go
+- if m.Tag == "" || len(m.Formats) == 0 {
++ if m.Tag == "" {
+
+## LT17 platform/layertool — VerifyFork: форк вне папки проектов
+internal/platform/layertool/manifest.go
+- root, err := inside(t.projects, fork)
++ root, err := inside("/", fork)
+
+## LT18 platform/layertool — VerifyFork: схема ссылкой на файл вне форка
+internal/platform/layertool/manifest.go
+- schema, err := inside(root, filepath.Join(root, f.Schema))
++ schema, err := inside("/", filepath.Join(root, f.Schema))
+
+## LT19 platform/layertool — VerifyFork: номер формата не сверяется
+internal/platform/layertool/manifest.go
+- if v := schemaVersion(data, key); v != f.Version {
++ if v := schemaVersion(data, key); v != f.Version && false {
+
+## LT20 platform/layertool — VerifyFork: правленая схема того же номера принята
+internal/platform/layertool/manifest.go
+- if !slices.Contains(slices.Collect(maps.Values(f.SHA256)), hex.EncodeToString(sum[:])) {
++ if !slices.Contains(slices.Collect(maps.Values(f.SHA256)), hex.EncodeToString(sum[:])) && false {
+
+## LT21 platform/layertool — schemaVersion: номер не того ключа
+internal/platform/layertool/manifest.go
+- return property.Const
++ return property.Const + 1
