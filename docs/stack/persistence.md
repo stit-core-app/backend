@@ -43,6 +43,11 @@ golang-migrate, парные `up`/`down` с непрерывной нумера�
 кода к ним в сервисе нет. `DROP` — миграция с эффектом, со строкой `-- infra-handoff:` и INFRA-HANDOFF; `down`
 возвращает таблицы пустыми.
 
+Таблица метки входа агента `agent_sessions` (`0009_agent_sessions`) ссылается на `authn_sessions` кита с
+`ON DELETE CASCADE`: строку метки удаляет очистка сессий кита. Поэтому источники китов идут раньше миграций
+приложения, а миграция кита, которая пересоздаёт `authn_sessions`, упадёт на этом ключе. Накат и откат `0009` на миг
+блокируют `authn_sessions` — порядок выкатки в INFRA-HANDOFF.
+
 ## Kit-owned tables
 Схему держат киты, `migrations/` их не создаёт: `outbox_user` (outboxkit `TableMigrations` домена-источника),
 `audit_log` (auditkit), `bruteforce_attempts` (bruteforcekit), `authn_sessions` и `authn_session_tokens`

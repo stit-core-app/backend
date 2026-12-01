@@ -58,8 +58,13 @@ blocked-by: —
     запроса сессии агента несёт `metadata.agent` (`identity.AgentAudit` в графе `cmd/api`); boot-тест `TestSessions` —
     правка под сессией агента с меткой, под сессией человека без неё → PASS; мутации `auth-18`…`auth-24` убиты;
     `make check` → `✓ check clean`
-- [ ] **S4** — 45 мин: `SECURITY.md` и `auth.md` по коду, INFRA-HANDOFF о входе команды установки, `/security-review`
+- [x] **S4** — 45 мин: `SECURITY.md` и `auth.md` по коду, INFRA-HANDOFF о входе команды установки, `/security-review`
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC3 · Зависит от: S3
+  - Сделано: `SECURITY.md` § Известные ограничения — метка входа агента; `auth.md` и `persistence.md` — по коду; в
+    `handoff.md` — вход команды установки с `agent: true` и блокировка `authn_sessions` при накате и откате 0009;
+    тесты по ревью — откат входа без сессии кита, `agent` не boolean; `make e2e` → 16 passed; `make check` →
+    `✓ check clean`. Review: отдельный агент, `/security-review` S8 — high 0, medium 0, low 1 (L1 — выкатка, закрыт
+    блоком INFRA-HANDOFF)
 
 ## Решения
 - Метка ставится при входе и живёт в сессии, а не в заголовке каждого запроса: заголовок ставит или убирает любой
@@ -93,7 +98,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-S1–S3 закрыты: вход с `agent: true` ставит метку сессии, claim `agent` несут access-токены входа и обновлений,
-`identity.Identity.Agent` видят домены, запись аудита под сессией агента несёт метку. Проверки AC1 и AC2 — boot-тесты
-`TestSessions` — проходят. Следующий — ревью безопасности диффа S1–S3 отдельным агентом, затем S4: `SECURITY.md` и
-`auth.md` по коду, INFRA-HANDOFF о входе команды установки.
+S1–S4 закрыты: метка входа агента в коде и документах, INFRA-HANDOFF — в накопителе, ревью безопасности пройдено.
+Проверки AC1–AC3 проходят. Следующий — закрытие плана: хвосты в бэклог, S8 и AC7 плана `onboarding`.

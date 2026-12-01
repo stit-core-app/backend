@@ -66,3 +66,31 @@ DECIDE запускать ли seed-admin на каждом make up устано
 RISK   другой SEED_ADMIN_EMAIL в окружении — seed-admin с кодом 1; повторный запуск с тем же адресом задаёт пароль
        заново, снимает блокировку учётной записи и закрывает все сессии
 ===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   вход агента: необязательное поле agent (boolean) тела POST /api/auth/login. Вход с agent: true ставит метку
+       сессии, её несут access-токены входа и обновлений, записи аудита под сессией. Без поля — вход человека. env не
+       меняется, API не breaking
+WHY    правки агента отличаются от правок человека по метке входа — план mark-agent-login (S8 онбординга)
+ACTION команда установки входит телом {"email", "password", "agent": true}: без Origin, с Content-Type:
+       application/json. После выкатки агент входит заново: сессии, открытые до неё, метки не несут
+WHO    проект (stit-core-app/infra: команда установки)
+DECIDE как команда установки хранит вход и не даёт агенту читать файл входа (docs/stack/auth.md § Вход агента)
+RISK   вход без agent: true — сессия человека: правки агента в аудите не отличить от правок человека
+===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   миграция 0009_agent_sessions: таблица agent_sessions, session_id ссылается на authn_sessions кита с ON DELETE
+       CASCADE. Накат ставит на authn_sessions триггеры внешнего ключа, откат их снимает — оба на миг берут её
+       блокировку SHARE ROW EXCLUSIVE
+WHY    метка входа агента у сессии — план mark-agent-login (S8 онбординга)
+ACTION катить в тихое время: миграция ждёт пишущие транзакции authn_sessions (вход, обновление, выход, очистка
+       сессий) не дольше PG_MIGRATE_LOCK_TIMEOUT. Порядок — migrate, потом api; откат — сначала api, потом migrate
+       down. Версия app dirty на 9 — ремонт: UPDATE schema_migrations_app SET version = 8, dirty = false и повторный
+       migrate up
+WHO    проект (stit-core-app/infra: выкатка)
+DECIDE окно выкатки 0009
+RISK   блокировку не взяли за PG_MIGRATE_LOCK_TIMEOUT — версия app остаётся dirty, init migrate падает, api не
+       стартует до ремонта. api новее схемы (нет agent_sessions) — обновление сессии отвечает 500 всем. Откат 0009
+       стирает метки: живые сессии агента выдают токены без метки, пока агент не войдёт заново
+===
