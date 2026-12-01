@@ -8,8 +8,9 @@ status: draft
 # Observability — логирование
 
 Сервис эмитит структурные логи в stdout через `golibinfra/logkit`; сбор и хранение — зона установки (log-driver
-Docker). Коллектор OTLP — решение хаба: без него на установке `OTEL_SDK_DISABLED=true`, метрики и трейсы не
-уходят, trace-context соседей идёт дальше как пришёл. Бизнес-метрики доменов (`biz_*`, `metrics.go`) — только под алерт.
+Docker). Коллектор OTLP — решение хаба. Телеметрия включена по умолчанию, и без `OTEL_SERVICE_NAME` сервис с ней не
+стартует. Поэтому на установке без коллектора обязательна `OTEL_SDK_DISABLED=true`: метрики и трейсы не уходят,
+trace-context соседей идёт дальше как пришёл. Бизнес-метрики доменов (`biz_*`, `metrics.go`) — только под алерт.
 
 ## Log sink
 Structured slog → stdout (`docker compose logs backend`). `LOG_FORMAT=json` и `LOG_LEVEL=info` — дефолты кита;

@@ -3,10 +3,9 @@ kind: config
 ref: docs/stack/config.md
 ---
 
-## Открытые вопросы
-- Какое значение `JWT_AUDIENCE` вне `APP_ENV=dev`? Предложение — имя сервиса, `backend`. (**blocker**)
-- Сколько доверенных прокси перед сервисом на установке (`HTTP_TRUST_PROXY_HOPS`)? Предложение — `1`, вход Traefik:
-  лишний прокси в счёте даёт клиенту подделать свой IP для лимита входа. (**blocker**)
-
 ## Что копать дальше
-- Сверить `.env.example` с таблицами артефакта (de-template A.3).
+- A.3 `/de-template`: сверить `.env.example` с таблицами артефакта. Обязательны все строки Required env, и те, у
+  которых нет метки `required` (`AUDIT_RETENTION_DAYS`, `NATS_JETSTREAM_ENABLED`, `OTEL_*`). Их
+  `TestEnvExampleHasRequired` не ловит, а boot-тест берёт окружение из `.env.example`.
+- `PROJECTS_DIR`, `HOME` и `GIT_*` сервису задаёт compose установки на компьютере, в коде их нет. Строка в таблице
+  появится у переменной, которую начнёт читать код.

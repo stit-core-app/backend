@@ -8,43 +8,95 @@ identity: own
 
 # Auth — аутентификация и авторизация
 
-`identity: own` — учётная запись живёт в этом сервисе: домены идентичности шаблона (`auth`, `user`,
-`verification`; механика — в китах authnkit, bruteforcekit, httpkit) остаются и растут по артефактам strategy.
-Пользователь установки один: вход по логину и паролю, одна роль с полными правами, совместной работы нет.
+`identity: own` — учётная запись живёт в этом сервисе: домены идентичности шаблона остаются и растут по артефактам
+strategy, механика — в китах authnkit, bruteforcekit, httpkit. Продукт и код расходятся, переход — шаги плана
+`onboarding`: S7 — до доменов карт, S8 (метка входа агента) — до API правок карт:
+
+| | Решено или в плане продукта | В коде |
+|---|---|---|
+| Учётная запись | решено: одна, регистрация закрыта; её заводит первый `make up` через `seed-admin` | регистрация открыта и заводит `client` |
+| Почта | решено: домен `verification` снять, почтовый сервер не нужен — нет ни подтверждения адреса, ни сброса пароля по почте | домен `verification` в графе, его заглушка писем вне `APP_ENV=dev` не стартует |
+| Вход | решено: адресом почты | адресом почты; подтверждён ли он, вход не проверяет |
+| Роли | в плане: одна, с полными правами; совместной работы нет | две: `admin` и `client` |
+| Правки агента | решено: отличаются по метке входа | метки нет |
 
 ## Authn
-Cookie-сессия шаблона: вход по адресу и паролю (хэш Argon2id) ставит cookie `access_token` (JWT) и
-`refresh_token` с `SameSite=Strict`; refresh ротируется (`POST /api/auth/refresh`, authnkit/session).
-Изменяющий запрос с cookie сессии проходит только с `Origin` из `HTTP_CORS_ORIGINS`, иначе — 403
-`ORIGIN_NOT_ALLOWED`; клиент вне браузера с cookie сессии шлёт `Origin` из списка. Вне `APP_ENV=dev` cookie —
-только с `Secure` (`config.Guard`). Сроки — дефолты китов: `JWT_ACCESS_TTL=15m`, `JWT_LEEWAY=60s`, окно повтора
-refresh `SESSION_RETRY_WINDOW=30s`. Регистрация (`POST /api/auth/register`) публична, на занятый адрес отвечает
-409 (`SECURITY.md` § Принятые компромиссы).
+**Вход.** Cookie-сессия шаблона: вход адресом почты и паролем (хэш Argon2id) ставит cookie `access_token` (JWT) и
+`refresh_token` с `HttpOnly`, `SameSite=Strict` и `Path=/`; refresh ротируется (`POST /api/auth/refresh`,
+authnkit/session).
+
+**Проверка `Origin`.**
+- Изменяющий запрос с cookie сессии проходит только с `Origin` из `HTTP_CORS_ORIGINS`, иначе — 403
+  `ORIGIN_NOT_ALLOWED`.
+- Вход (`POST /api/auth/login`) проверяется и без cookie: с чужим `Origin` и с `null` — 403. Без `Origin` проходит
+  только тело JSON (`Content-Type: application/json`); пустой тип, `text/plain` и формы — 403.
+- Клиент вне браузера входит без `Origin` и с JSON. Каждый следующий изменяющий запрос с cookie — обновление сессии,
+  выход, вход с прежней cookie — он шлёт с `Origin` из списка.
+
+**Сроки.** Access-токен — `JWT_ACCESS_TTL=15m` и запас `JWT_LEEWAY=60s`. Вход живёт до 30 дней
+(`SESSION_ABSOLUTE_TTL=720h`), без обновления — 7 (`SESSION_IDLE_TTL=168h`). Refresh одноразовый, поэтому клиент
+обновляет сессию последовательно и хранит токен последнего ответа. Все сроки — дефолты китов.
+
+**Решено:**
+- выданный access-токен работает до 16 минут после выхода или смены пароля: сервис проверяет сам токен, без базы. Окно
+  повтора refresh — `SESSION_RETRY_WINDOW=30s`;
+- `JWT_AUDIENCE=backend`, `HTTP_TRUST_PROXY_HOPS=1`;
+- cookie — с `Secure` и на `http://localhost`. Режима `local` без `Secure` нет, вне `APP_ENV=dev` cookie без `Secure`
+  не пускает `config.Guard`. Первая версия обещает Chrome и Firefox, Safari не проверен;
+- общие cookie на `localhost` — ограничение, принятое для первого выпуска. Cookie общие для всех портов, поэтому
+  другая программа на том же компьютере, открытая в том же браузере, может увидеть или подменить вход. В браузерах
+  это не проверено. О подмене cookie с соседнего адреса решения нет (`SECURITY.md` § Известные ограничения).
+
+**Вход агента.** Решено, в коде этого нет:
+- пароль учётной записи в файлах не хранится. Человек один раз вводит его в терминале, а установка хранит не пароль, а
+  вход — в файле, доступном только человеку. Вход действует до 30 дней, без работы — 7, потом нужен пароль;
+- запросы агент шлёт командой установки, а читать файл входа ему запретят настройки. Полной защиты это не даст:
+  запрет можно обойти. Более надёжную защиту решат после первого выпуска;
+- правки агента отличаются по метке входа. Для неё изменятся `internal/platform/identity` и
+  `internal/platform/authgate` — отдельный шаг плана `onboarding`. Если агент войдёт как человек, метки не будет.
+
+Отдельного входа для агента в коде нет: те же API и cookie-сессия, что у кабинета.
 
 ## Authgate
 `internal/platform/authgate` — как в скелете: операция под сессией (`authgate.Secured`) получает principal из
-контекста (`identity.From`). Публичные операции — с пометкой `httpkit.Public`: вход, выход, refresh, регистрация,
-подтверждение адреса, запрос и подтверждение сброса пароля.
+контекста (`identity.From`). Публичные операции доменов — с пометкой `httpkit.Public`: вход, выход, refresh,
+регистрация, подтверждение адреса, запрос и подтверждение сброса пароля. Публичны ещё `GET /health` и `GET /ready`:
+их регистрирует `httpkit`.
+
+`POST /api/auth/register` открыта, и у запроса без cookie сессии `Origin` не проверяется. На занятый адрес она
+отвечает 409 (`SECURITY.md` § Известные ограничения). Список публичных операций сверяет тест — `publicOperations` в
+`cmd/api/api_test.go`.
 
 ## Roles
-Роли шаблона — `admin` и `client` (`internal/platform/identity`): `seed-admin` заводит `admin`, регистрация —
-`client`. Проверка — policy-слой доменов (`policy.go`).
+В коде две роли — `admin` и `client` (`internal/platform/identity`, их же держит проверка таблицы `users`):
+`seed-admin` заводит `admin`, регистрация — `client`. Права проверяет policy-слой каждого домена (`policy.go`), и
+домены карт — тоже: одного входа (`authgate.Secured`) для доступа к данным мало. Нужна ли `client`, когда регистрация
+закрыта, — вопрос в `state/auth.md`.
 
 ## Seed-admin
 `cmd/seed-admin` — `user.Usecase.EnsureAdmin` из `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` и `SEED_ADMIN_NAME`
-(по умолчанию `Admin`). Логин и пароль задаёт первый запуск установки. Публичного пути сделать admin нет.
+(по умолчанию `Admin`). Решено: учётную запись им заводит первый запуск `make up`, адрес почты и пароль вводит
+человек. Публичного пути сделать admin нет.
+
+- Повторный запуск с тем же адресом задаёт новый пароль и закрывает все сессии. Когда `verification` снимут, это
+  единственный готовый способ вернуть забытый пароль.
+- С другим адресом команда заводит ещё одного `admin`, а прежний продолжает входить — вопрос в `state/auth.md`.
+- Решено выпускать команду в образе `backend`. В коде этого нет: `make release` собирает только `api` и `migrate` —
+  бэклог `seed-admin-image`. Когда регистрацию закроют, в установке из готовых образов без неё нечем завести учётную
+  запись.
 
 ## Brute-force
 bruteforcekit стоит на входе и смене пароля и считает неудачи в двух разрезах. Пара «субъект и адрес»:
 `BRUTEFORCE_MAX_FAILURES=5` неудач в окне блокируют её на `BRUTEFORCE_LOCK_DURATION=15m`. Субъект по всем адресам:
 `BRUTEFORCE_SUBJECT_MAX_FAILURES=20` попыток блокируют его на `BRUTEFORCE_SUBJECT_LOCK_DURATION=1m`. Сбой guard'а
 на входе — fail-closed, очистка — джоб кита. Лимит клиента на `/api/auth/*` — `HTTP_AUTH_RATE_LIMIT_RPS=5` и
-`HTTP_AUTH_RATE_LIMIT_BURST=10` (`internal/platform/authlimit`), клиент — IP по `HTTP_TRUST_PROXY_HOPS`. Письма
-сброса в один ящик — не чаще `PASSWORD_RESET_MAIL_PAUSE=5m`. Полная очередь Argon2id — 503 `<ДОМЕН>_BUSY` с
-`Retry-After`. Все значения — дефолты.
+`HTTP_AUTH_RATE_LIMIT_BURST=10` (`internal/platform/authlimit`), клиент — IP по `HTTP_TRUST_PROXY_HOPS`. Сброс
+пароля guard не считает: его держат этот лимит и пауза писем в один ящик `PASSWORD_RESET_MAIL_PAUSE=5m`. Полная
+очередь Argon2id — 503 `<ДОМЕН>_BUSY` с `Retry-After`. Все значения — дефолты.
 
 ## Generates
 - authgate-wiring и middleware (`internal/platform/authgate`), authnkit-провайдеры (Argon2id, JWT, сессии) — как
   в скелете.
-- `own`: домены `auth`, `user`, `verification`, `cmd/seed-admin`, bruteforce guard и cleanup-джоб остаются в
-  графе `cmd/api`.
+- `own`: домены `auth`, `user` и `verification`, bruteforce guard и cleanup-джоб остаются в графе `cmd/api`,
+  `cmd/seed-admin` — отдельной командой. Снимают `verification` и добавляют метку входа агента шаги плана
+  `onboarding`, а не `/de-template`.
