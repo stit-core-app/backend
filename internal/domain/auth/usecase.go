@@ -37,6 +37,13 @@ type Tokens interface {
 	IssueAccess(ctx context.Context, u *User) (string, error)
 }
 
+// AgentSessions — метка входа агента у сессии: Insert пишет её в транзакции входа из ctx, Exists читает её при
+// обновлении — SessionID у всех токенов цепочки ротаций один.
+type AgentSessions interface {
+	Insert(ctx context.Context, sessionID string) error
+	Exists(ctx context.Context, sessionID string) (bool, error)
+}
+
 // LoginGuard: Attempt учитывает попытку до проверки пароля (неудача отдельной записи не требует), Refund возвращает
 // только не проверенную хэшером (ErrBusy); ключ, который guard не учитывает (пустой, с NUL, не UTF-8), — ErrInvalidCredentials.
 type LoginGuard interface {

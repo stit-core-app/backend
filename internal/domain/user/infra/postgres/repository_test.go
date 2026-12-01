@@ -18,13 +18,15 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/testkit/pgseed"
 	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
 	"git.stit.tech/stit-core-app/backend/pkg/paging"
+	sessionpg "git.stit.tech/stit-core/golibinfra/authnkit/session/pgstore"
 	"git.stit.tech/stit-core/golibinfra/ptrkit"
 	"git.stit.tech/stit-core/golibinfra/testkit"
 )
 
+// Сессии кита накатываются раньше миграций приложения, как в cmd/migrate: на них ссылается метка входа агента.
 func setup(t *testing.T) user.Repository {
 	t.Helper()
-	fx := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	fx := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	return userpg.NewRepository(fx.DB(t))
 }
 
@@ -78,7 +80,7 @@ func TestGetByID(t *testing.T) {
 // строку: чужая запись в неё ждёт (здесь — упирается в lock_timeout), после коммита — проходит.
 func TestGetByIDForShare(t *testing.T) {
 	t.Parallel()
-	pg := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	repo := userpg.NewRepository(pg.DB(t))
 	ctx := context.Background()
 	u := pgseed.InsertUser(t, repo)
@@ -133,7 +135,7 @@ func TestGetByEmail(t *testing.T) {
 // чужая запись в неё ждёт (здесь — упирается в lock_timeout).
 func TestGetByEmailForUpdate(t *testing.T) {
 	t.Parallel()
-	pg := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	repo := userpg.NewRepository(pg.DB(t))
 	ctx := context.Background()
 	u := pgseed.InsertUser(t, repo, pgseed.WithEmail("Alice@Example.com"))
@@ -164,7 +166,7 @@ func TestGetByEmailForUpdate(t *testing.T) {
 // коммита — берёт блокировку сама.
 func TestLockAccountCreation(t *testing.T) {
 	t.Parallel()
-	pg := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	repo := userpg.NewRepository(pg.DB(t))
 	tx := pg.Transactor(t)
 	ctx := context.Background()
@@ -255,7 +257,7 @@ func TestList(t *testing.T) {
 // Страницы не плывут: у записей одной транзакции created_at равен, их порядок — по id.
 func TestList_SameCreatedAt(t *testing.T) {
 	t.Parallel()
-	pg := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	repo := userpg.NewRepository(pg.DB(t))
 	ctx := context.Background()
 	var want []string
@@ -392,7 +394,7 @@ func TestDelete(t *testing.T) {
 // Удалённый пользователь снаружи не существует: чтение его не находит, запись не трогает.
 func TestDeletedUserIsUntouched(t *testing.T) {
 	t.Parallel()
-	pg := testkit.StartPostgres(t, testkit.WithMigrationsDir(repopath.Migrations()))
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	repo := userpg.NewRepository(pg.DB(t))
 	ctx := context.Background()
 

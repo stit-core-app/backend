@@ -1958,3 +1958,38 @@ cmd/seed-admin/main.go
 ## user-08 sql — PromoteUser: блокировка не снимается (заблокированной учётной записи seed-admin вход не вернёт)
 internal/domain/user/infra/postgres/queries/users.sql
 -     status = 'active',
+
+## auth-01 sql — AgentSessionExists: метка одной сессии — у всех сессий
+internal/domain/auth/infra/postgres/queries/agent_sessions.sql
+-     WHERE session_id = $1
++     WHERE session_id = $1 OR TRUE
+
+## auth-02 repo — Insert: сбой записи метки — успех (вход агента без метки)
+internal/domain/auth/infra/postgres/repository.go
+- if err := r.q.InsertAgentSession(ctx, id); err != nil {
++ if err := r.q.InsertAgentSession(ctx, id); err != nil && false {
+
+## auth-03 repo — Exists: сбой чтения — «метки нет» (обновление сессии агента выдаёт токен без метки)
+internal/domain/auth/infra/postgres/repository.go
+- 	exists, err := r.q.AgentSessionExists(ctx, id)
+- 	if err != nil {
+- 		return false, fmt.Errorf("auth repo: agent session exists: %w", err)
++ 	exists, err := r.q.AgentSessionExists(ctx, id)
++ 	if err != nil {
++ 		return false, nil
+
+## auth-04 repo — Exists: битый ID сессии — «метки нет», а не ошибка
+internal/domain/auth/infra/postgres/repository.go
+- 	if err != nil {
+- 		return false, fmt.Errorf("auth repo: agent session exists: %w", err)
+- 	}
+- 	exists, err := r.q.AgentSessionExists(ctx, id)
++ 	if err != nil && false {
++ 		return false, fmt.Errorf("auth repo: agent session exists: %w", err)
++ 	}
++ 	exists, err := r.q.AgentSessionExists(ctx, id)
+
+## auth-05 sql — 0009: метка без каскада (очистка кита не удаляет сессию агента)
+migrations/0009_agent_sessions.up.sql
+- REFERENCES authn_sessions (id) ON DELETE CASCADE,
++ REFERENCES authn_sessions (id),
