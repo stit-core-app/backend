@@ -77,12 +77,19 @@ blocked-by: —
     `ruff check` харнеса — без новых находок. `make e2e` не запускался: venv харнеса нет, а его установка качает
     пакеты — прогон в S6, AC5 ждёт его. Review: принимает оркестратор — дифф отдан, ревью не проводилось
 ### Снять verification и регистрацию
-- [ ] **S2** — 1 ч 30 мин: `verification` снят — код, граф, маршруты, источник outbox, env, `.mockery.yml`,
+- [x] **S2** — 1 ч 30 мин: `verification` снят — код, граф, маршруты, источник outbox, env, `.mockery.yml`,
   `sqlc.yaml`, мутанты (`make mutate A=--anchors` → OK), строки `.template/identity`, `SECURITY.md`,
   `test/README.md`, артефакты стека и проза по ответу на Q2; e2e потока `user.events.registered.v2` → `verification`
   снят. INFRA-HANDOFF env
   - Проверка: `make check` → `✓ check clean`; `make gen-check` → без дрейфа · Закрывает: AC2, AC3, AC7 · Зависит от:
     S1
+  - Сделано: домена `verification` нет — граф `cmd/api`, маршруты, источник outbox `cmd/migrate`, генерация, мутанты
+    (`make mutate A=--anchors` → OK); у `user` снят `MarkEmailVerified` без потребителя; `PASSWORD_RESET_MAIL_PAUSE`
+    снята с проверкой и тестом. `TestIdentity` и e2e проверяют поток `user.events.updated` → outbox → JetStream,
+    `TestBoot_OutsideDev` — старт с `APP_ENV=prod`. Стрим — `NATS_JS_STREAM_NAMES=user`, INFRA-HANDOFF env — в
+    `handoff.md`. Проза шаблона — четыре файла по решению, glob'ы `delivery/nats` — из `paths:` двух правил; возврат —
+    `rules-nats-paths`, шаблон — `template-own-identity-prune` в бэклоге. `make check` → `✓ check clean`.
+    Review: принимает оркестратор — дифф отдан, ревью не проводилось
 - [ ] **S3** — 45 мин: новая миграция удаляет `password_resets` и `email_verifications` со строкой `-- infra-handoff:`,
   `down` возвращает их в форме после 0007. INFRA-HANDOFF миграции
   - Проверка: `make migrate-up` и `make migrate-down` → применяется и откатывается; `make check` → `✓ check clean` ·
@@ -110,6 +117,12 @@ blocked-by: —
   и `TestContracts` в `event.md`; `proseAllowlist` не трогаем. Та же правка в шаблоне — пункт бэклога, перенос
   обвязки после неё даст один конфликт в этих файлах.
 - Учётная запись одна: `seed-admin` с другим адресом отказывает (S5).
+- Без подписчиков NATS glob `delivery/nats` в `paths:` правил `events-and-messaging` и `infra-impact` не ложится ни на
+  один файл, и гейт `TestRulesAndSkillsLoad` отвергает правило. Из обоих правил форка уходит только эта строка пути,
+  тест гейта не меняется; вернуть её — с первым подписчиком (бэклог `rules-nats-paths`).
+- `PASSWORD_RESET_MAIL_PAUSE` снимается целиком: поле `config.App`, проверка в `Load`, тест, строки `.env.example` и
+  `docs/stack/`. В `init-service/references/prune.md` шаблона из прозы уходят только упоминания этой настройки и её
+  теста — четвёртый файл прозы шаблона, правка в форке; `proseAllowlist` не трогаем.
 - Учётные записи тестов заводятся мимо API: boot-тесты — строкой в базе с хэшем хэшера кита, харнес e2e — строкой с
   копией хэша admin стека, потому что Argon2id харнес не считает. `seed-admin` заводит только admin, а тестам нужны
   `client`.
@@ -125,4 +138,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-Пачка 1 — S1, S2 и S3. S1 закрыт: учётные записи тестов заводятся мимо API. Следующий — S2: снять `verification`.
+Пачка — S2, S3 и S4, стоп перед S5. S1 и S2 закрыты: учётные записи тестов заводятся мимо API, домена `verification`
+нет. Следующий — S3: миграция удаляет его таблицы.

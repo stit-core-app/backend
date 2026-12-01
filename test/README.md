@@ -11,7 +11,7 @@
 | Стек | `stack/` | docker-compose + креды seed-admin (bash). `up.sh`/`down.sh`, `lib.sh`, `compose.yml`, `Dockerfile.local`; env сервиса — из `.env.example`. Зависимость кита графа (`scripts/tools/kits.sh`: NATS у `natskit`, Redis у `cachekit`, MinIO у `storagekit`) — сервис-профиль `compose.yml` с именем кита, его включает `lib.sh`; своя зависимость сервиса (поисковый движок, заглушка внешнего API) — второй compose-файл сервиса stack/compose.service.yml: путь шаблона `compose.yml` сервис не правит. |
 | Транспорт+модели | `client/` | типизированная httpx-обёртка + pydantic-DTO (строгое зеркало huma: лишнее поле или тип — ошибка разбора). |
 | Сценарии | `scenarios/` | переиспользуемые step-функции над `client` (без ассертов). |
-| Infra-интроспекция | `infra/` | типизированный доступ к side-effects: `pg.py` (psycopg, users/сессии refresh/bruteforce/email_verifications), `outbox.py` (per-domain `outbox_<domain>`), `nats.py` (core-NATS collector). |
+| Infra-интроспекция | `infra/` | типизированный доступ к side-effects: `pg.py` (psycopg, users/сессии refresh/bruteforce, заводка client теста), `outbox.py` (per-domain `outbox_<domain>`), `nats.py` (core-NATS collector). |
 | Smoke-тесты | `smoke/` и помеченные в `e2e/` | boot, вход и сессии, права, событие между доменами — `@pytest.mark.smoke` (шаг `make release`). |
 | E2E-тесты | `e2e/` | сценарии по доменам, `@pytest.mark.e2e`. |
 | Фикстуры | `conftest.py` | session-стек, `endpoints` (резолвнутые адреса), `api`, `user`, `admin`, `other_user`, `pg`, `nats_collector`. |
@@ -52,17 +52,10 @@ cross-user 403) — учётные записи client, которые харн�
 - **authz** (`user/policy.go`): list и смена статуса = admin-only (свой статус
   клиент не меняет → 403); get/update/delete = selfOrAdmin; cross-user → 403.
 - **negatives**: huma schema-валидация (4xx, у v2 — 422), 404, 401-без-cookie.
-- **cross-domain**: register → outbox → JetStream → verification consume →
-  `email_verifications` (`e2e/test_event_flow.py`).
+- **события**: PATCH своего имени → outbox `user.events.updated` → дрен →
+  core-NATS доставка (`e2e/test_event_flow.py`). Подписчиков событий у сервиса нет.
 
-Сознательно вне e2e: **погашение ссылок из писем** (email-verify /
-password-reset confirm). У шаблона нет канала доставки: dev-заглушка
-`verification/infra/logmail` письмо не отправляет и токен не пишет никуда, в
-outbox и NATS токена тоже нет. Путь писем целиком — запрос сброса, оба письма,
-погашение обеих ссылок — проходит `TestIdentity` (`cmd/api`, шаг `make check`) с
-перехватом mailer графа; правила погашения держат usecase- и
-integration-тесты verification. Реальный Mailer + mail-capture (Mailpit) —
-extension point форка.
+Писем сервис не шлёт: подтверждения адреса и сброса пароля по почте нет.
 
 ## Изоляция
 

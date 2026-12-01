@@ -110,8 +110,8 @@ Generic-примитив, нужный не только этому сервис
   имена (huma registry, см. ниже). Response-envelope — `Body.Data` (`json:"data"`); списки —
   `data` + `total`.
 - **OperationID**: lowerCamel `<verb><Noun>` (`loginUser`, `listUsers`), уникален глобально.
-  Path-префикс и `Tags` роута могут не совпадать с доменом-владельцем (регистрация живёт в
-  `user`, но путь `/api/auth/register`): владелец = тот, чей usecase вызывается.
+  Path-префикс и `Tags` роута могут не совпадать с доменом-владельцем: владелец = тот, чей usecase
+  вызывается.
 - **Метрики** (`metrics.go`): первый аргумент bizmetric — имя домена = имени пакета
   (`biz_<domain>_<event>_total`); struct `Metrics`, конструктор `NewMetrics(m metric.Meter) *Metrics`,
   все `Record*` — nil-safe. Исход (метка `result`) — `outcome.Result`: общие исходы — `pkg/outcome`,

@@ -24,22 +24,16 @@ status: draft
 | `JWT_SECRET` | string от 32 байт, sensitive | ключ подписи access-JWT | `authnkit` |
 | `JWT_AUDIENCE` | список | `aud` access-токенов, обязателен вне dev; решено: `backend` | `authnkit` |
 | `HTTP_CORS_ORIGINS` | список адресов | адреса кабинета, как в заголовке `Origin` его страницы; `*` и `null` адресами не считаются. Что по ним проверяется — `auth.md` § Authn | `httpkit` |
-| `NATS_JETSTREAM_ENABLED` | bool, нужен `true` | JetStream по умолчанию выключен (`false`), тогда подписки `verification` и проверка outbox роняют старт: `ErrJetStreamDisabled` | `natskit` |
-| `NATS_JS_STREAM_NAMES` | список | стримы доменов, которые публикуют события: `user,verification`. Если таких стримов нет и на самой шине, старт падает: «no stream covers subjects» | `natskit` |
+| `NATS_JETSTREAM_ENABLED` | bool, нужен `true` | JetStream по умолчанию выключен (`false`), тогда проверка outbox роняет старт: `ErrJetStreamDisabled` | `natskit` |
+| `NATS_JS_STREAM_NAMES` | список | стримы доменов, которые публикуют события: `user`. Если таких стримов нет и на самой шине, старт падает: «no stream covers subjects» | `natskit` |
 | `AUDIT_RETENTION_DAYS` | целое, 1–36500 | сколько дней хранить журнал аудита; значения по умолчанию нет. Решено: `30`, журнал хранится месяц | `auditkit/pgstore` |
 | `OTEL_SDK_DISABLED=true` или `OTEL_SERVICE_NAME` | bool или string | телеметрия включена по умолчанию и без имени сервиса не стартует: без коллектора её выключают, с ним задают имя | `telemetry` |
 
 Значения задаёт установка, репо `stit-core-app/infra`: `JWT_SECRET`, `AUDIT_RETENTION_DAYS` и пароль базы, из которого
-собирается `PG_DSN`, — в её `.env`, остальное — в compose. На компьютере она запускает сервис с `APP_ENV=prod`, а вне
-dev не стартует dev-заглушка писем домена `verification`. Поэтому, пока этот домен в графе, сервис на установке не
-поднимется: домен снимает шаг плана `onboarding`.
+собирается `PG_DSN`, — в её `.env`, остальное — в compose. На компьютере она запускает сервис с `APP_ENV=prod`:
+почтового сервера и dev-заглушки писем у сервиса нет.
 
 ## Optional env
-### App
-| Env | Default | Назначение |
-|---|---|---|
-| `PASSWORD_RESET_MAIL_PAUSE` | `5m` | пауза между письмами сброса пароля (домен `verification`) |
-
 ### HTTP
 | Env | Default | Назначение |
 |---|---|---|
@@ -119,7 +113,7 @@ Fail-fast до приёма запросов:
 
 Вне `APP_ENV=dev` `config.Guard` по группе `config.ProvideUnsafe` не пускает cookie без `Secure`, логи без
 маскирования, открытую документацию API (`HTTP_DOCS_ENABLED`), access-токены без `JWT_AUDIENCE` и ключ подписи из
-примеров окружения. Dev-заглушка писем (`verification/infra/logmail`) вне dev не стартует сама.
+примеров окружения.
 
 ### Release-checklist
 - новые `envconfig` дописаны в таблицы выше и в `.env.example`;

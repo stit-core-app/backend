@@ -279,21 +279,6 @@ func (q *Queries) PromoteUser(ctx context.Context, arg PromoteUserParams) (User,
 	return i, err
 }
 
-const setUserEmailVerified = `-- name: SetUserEmailVerified :execrows
-UPDATE users
-SET email_verified = true
-WHERE id = $1
-  AND status != 'deleted'
-`
-
-func (q *Queries) SetUserEmailVerified(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserEmailVerified, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET name = $1,

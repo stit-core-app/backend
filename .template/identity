@@ -5,7 +5,6 @@
 # миграции шаблона свой номер (skill upgrade), правит его строку здесь.
 internal/domain/auth
 internal/domain/user
-internal/domain/verification
 internal/platform/authlimit
 internal/testkit/pgseed
 cmd/seed-admin

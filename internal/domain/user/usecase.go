@@ -35,8 +35,6 @@ type Repository interface {
 	UpdatePassword(ctx context.Context, id, passwordHash string, version int) (*User, error)
 	// Promote делает учётную запись admin с паролем passwordHash при версии version; иначе — ErrConcurrentUpdate.
 	Promote(ctx context.Context, id, passwordHash string, version int) (*User, error)
-	// SetEmailVerified: нет пользователя или удалён — ErrNotFound.
-	SetEmailVerified(ctx context.Context, id string) error
 	// List — новые первыми (равное время — по id), без хэша пароля.
 	List(ctx context.Context, filter ListFilter, page paging.Page) ([]*User, error)
 	Count(ctx context.Context, filter ListFilter) (int, error)

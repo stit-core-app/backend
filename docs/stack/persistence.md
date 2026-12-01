@@ -39,15 +39,15 @@ golang-migrate, парные `up`/`down` с непрерывной нумера�
 `cmd/migrate` — init-контейнер перед `api`: сначала источники китов, затем миграции приложения, у каждого
 источника своя таблица версий. Миграции доменов идентичности шаблона остаются (`.template/identity`).
 
-Таблицы `verification` (`password_resets`, `email_verifications`) создаёт та же миграция `0001_users`, что и `users`.
-Снимать их вместе с доменом — новой миграцией: `DROP` — миграция с эффектом, ей нужны строка `-- infra-handoff:` и
-INFRA-HANDOFF.
+Таблицы `password_resets` и `email_verifications` создаёт та же миграция `0001_users`, что и `users`; кода к ним
+нет. Удаляет их новая миграция — шаг плана `close-registration`: `DROP` — миграция с эффектом, ей нужны строка
+`-- infra-handoff:` и INFRA-HANDOFF.
 
 ## Kit-owned tables
-Схему держат киты, `migrations/` их не создаёт: `outbox_user`, `outbox_verification` (outboxkit
-`TableMigrations` доменов-источников), `audit_log` (auditkit), `bruteforce_attempts` (bruteforcekit),
-`authn_sessions` и `authn_session_tokens` (authnkit/session). Источники — `pgstore.Migrations` китов в
-`cmd/migrate/sources`.
+Схему держат киты, `migrations/` их не создаёт: `outbox_user` (outboxkit `TableMigrations` домена-источника),
+`audit_log` (auditkit), `bruteforce_attempts` (bruteforcekit), `authn_sessions` и `authn_session_tokens`
+(authnkit/session). Источники — `pgstore.Migrations` китов в `cmd/migrate/sources`. В базе установки может быть пустая
+таблица `outbox_verification`: `cmd/migrate` её не ведёт и не удаляет.
 
 Решено: события outbox хранятся всегда (`OUTBOX_RETENTION_MONTHS=0`, дефолт кита), партиции не удаляются. База и её
 копия на сервере растут, насколько — не измерено. Журнал аудита хранится 30 дней (`AUDIT_RETENTION_DAYS=30`), старые

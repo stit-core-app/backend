@@ -17,9 +17,9 @@ golibinfra `v1.9.0`. Граф `cmd/api` — набор шаблона целик
 | `pgkit` | пул Postgres, транзакции, проба `/ready`, миграции |
 | `natskit` | JetStream: публикация из outbox, подписчики, проба `/ready` |
 | `httpkit` | HTTP-сервер huma + chi, контракт ошибок, проверка `Origin`, `/health` и `/ready` |
-| `timerkit` | периодические джобы: дренаж и партиции outbox, очистка сессий, brute-force, ссылок и аудита |
+| `timerkit` | периодические джобы: дренаж и партиции outbox, очистка сессий, brute-force и аудита |
 | `authnkit` (с `session`) | Argon2id, JWT доступа, cookie-сессии с ротацией refresh |
-| `bruteforcekit` | защита входа и смены пароля от перебора (сброс пароля она не считает) |
+| `bruteforcekit` | защита входа и смены пароля от перебора |
 | `auditkit` | журнал security-значимых операций |
 | `clockkit` | часы для доменов и тестов |
 | `outboxkit` | outbox доменов в Postgres → NATS |

@@ -65,12 +65,6 @@ WHERE id = $2
   AND status != 'deleted'
 RETURNING id, email, password_hash, name, status, role, version, email_verified, created_at, updated_at;
 
--- name: SetUserEmailVerified :execrows
-UPDATE users
-SET email_verified = true
-WHERE id = $1
-  AND status != 'deleted';
-
 -- name: ListUsers :many
 SELECT id, email, name, status, role, version, email_verified, created_at, updated_at
 FROM users

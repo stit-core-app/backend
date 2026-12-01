@@ -3,7 +3,6 @@ name: events-and-messaging
 description: Outbox-события, in-domain NATS-subscribers и background jobs — единый набор инвариантов. Отдельного worker-процесса нет. Terse; «как и почему» — docs/reference/architecture.md § События и messaging. Грузится при правке events.go, delivery/nats/ или infra/outbox/.
 paths:
   - "internal/domain/*/events.go"
-  - "internal/domain/*/delivery/nats/**"
   - "internal/domain/*/infra/outbox/**"
 ---
 

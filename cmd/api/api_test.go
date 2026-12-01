@@ -77,11 +77,8 @@ func unsetHTTPEnv(t *testing.T) {
 var httpkitPaths = []string{"/health", "/ready"}
 
 // publicOperations — операции доменов без Security (httpkit.Public): открыть операцию — правка этого
-// списка, а не одной пометки в хендлере. Здесь — вход, сессия, регистрация и ссылки из писем доменов
-// идентичности.
-var publicOperations = []string{
-	"registerUser", "loginUser", "logoutUser", "refreshToken", "requestPasswordReset", "confirmPasswordReset", "confirmEmail",
-}
+// списка, а не одной пометки в хендлере. Здесь — вход, сессия и регистрация доменов идентичности.
+var publicOperations = []string{"registerUser", "loginUser", "logoutUser", "refreshToken"}
 
 // TestHTTPOperations: API сервиса проходит проверку старта httpkit (Server.CheckRoutes) — у каждой
 // операции Security или пометка httpkit.Public, METHOD+path не повторяются, — пути операций доменов

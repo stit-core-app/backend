@@ -2,7 +2,7 @@
 
 === INFRA HANDOFF · stit-core-app/backend ===
 WHAT   env сервиса backend (docs/stack/config.md, .env.example). Required: APP_ENV, PG_DSN (секрет), JWT_SECRET
-       (секрет, от 32 байт), HTTP_CORS_ORIGINS, NATS_JETSTREAM_ENABLED=true, NATS_JS_STREAM_NAMES=user,verification,
+       (секрет, от 32 байт), HTTP_CORS_ORIGINS, NATS_JETSTREAM_ENABLED=true, NATS_JS_STREAM_NAMES=user,
        AUDIT_RETENTION_DAYS=30, OTEL_SDK_DISABLED=true (или OTEL_SERVICE_NAME), вне dev — JWT_AUDIENCE=backend.
        Optional с решённым значением: HTTP_TRUST_PROXY_HOPS=1 (дефолт 0), OUTBOX_RETENTION_MONTHS=0 (дефолт).
        cmd/seed-admin: SEED_ADMIN_EMAIL и SEED_ADMIN_PASSWORD (секрет) — required, SEED_ADMIN_NAME — дефолт Admin
@@ -12,6 +12,19 @@ ACTION сверить environment сервиса backend в compose устано
 WHO    проект (stit-core-app/infra: compose env / .env)
 DECIDE дефолты остальных переменных (Optional env в docs/stack/config.md) ок?
 RISK   без required-переменной сервис не стартует; без HTTP_TRUST_PROXY_HOPS=1 за Traefik все клиенты делят один
-       лимит входа и антибрутфорс по адресу прокси; стрим verification и PASSWORD_RESET_MAIL_PAUSE уходят шагом S7
-       плана onboarding — отдельным блоком
+       лимит входа и антибрутфорс по адресу прокси
+===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   env сервиса backend: NATS_JS_STREAM_NAMES=user (required, стрима verification нет); PASSWORD_RESET_MAIL_PAUSE
+       снята — сервис её не читает; почтового сервера и dev-заглушки писем у сервиса нет. Операции API confirmEmail,
+       requestPasswordReset и confirmPasswordReset сняты — breaking для клиента, который их зовёт
+WHY    домен verification снят (подтверждение адреса и сброс пароля по почте): шаг S2 плана close-registration
+ACTION в compose установки — NATS_JS_STREAM_NAMES=user; PASSWORD_RESET_MAIL_PAUSE из окружения убрать; сервис
+       стартует с APP_ENV=prod. На шине установки остаются стрим verification и durable verification-* на стриме
+       user — их можно удалить
+WHO    проект (stit-core-app/infra: compose env)
+DECIDE удалять ли стрим verification и durable verification-* на шине установки: подписчика у них нет
+RISK   NATS_JS_STREAM_NAMES без user — старт падает («no stream covers subjects»); лишний стрим verification вреда не
+       делает
 ===

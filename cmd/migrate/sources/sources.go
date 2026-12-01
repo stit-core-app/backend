@@ -9,7 +9,6 @@ import (
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 
 	useroutbox "git.stit.tech/stit-core-app/backend/internal/domain/user/infra/outbox"
-	verifoutbox "git.stit.tech/stit-core-app/backend/internal/domain/verification/infra/outbox"
 )
 
 // Kits — таблицы китов и outbox доменов, у каждого своя schema_migrations_<source>; накатываются раньше миграций
@@ -19,5 +18,4 @@ var Kits = []pgkit.Source{
 	bruteforcepg.Migrations,
 	auditpg.Migrations,
 	useroutbox.Migrations,
-	verifoutbox.Migrations,
 }

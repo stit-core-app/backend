@@ -33,9 +33,7 @@ import (
 	"git.stit.tech/stit-core/golibinfra/natskit"
 	"git.stit.tech/stit-core/golibinfra/telemetry"
 	"git.stit.tech/stit-core/golibinfra/testkit/metrictest"
-	"git.stit.tech/stit-core/golibinfra/timerkit"
 
-	"git.stit.tech/stit-core-app/backend/internal/domain/verification"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 )
 
@@ -97,54 +95,16 @@ func teeLog(h slog.Handler) fx.Option {
 	return fx.Decorate(func(l *slog.Logger) *slog.Logger { return slog.New(slog.NewMultiHandler(l.Handler(), h)) })
 }
 
-// mailTap — токены писем сервиса: тест гасит их, как получатель письма, и ищет в логе и таблицах.
-type mailTap struct {
-	verification.Mailer
-	mu            sync.Mutex
-	reset, verify []string
-}
-
-func (m *mailTap) SendPasswordReset(ctx context.Context, email, token string) error {
-	m.mu.Lock()
-	m.reset = append(m.reset, token)
-	m.mu.Unlock()
-	return m.Mailer.SendPasswordReset(ctx, email, token)
-}
-
-func (m *mailTap) SendEmailVerification(ctx context.Context, email, token string) error {
-	m.mu.Lock()
-	m.verify = append(m.verify, token)
-	m.mu.Unlock()
-	return m.Mailer.SendEmailVerification(ctx, email, token)
-}
-
-// sent — токены писем сброса и подтверждения адреса.
-func (m *mailTap) sent() ([]string, []string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Clone(m.reset), slices.Clone(m.verify)
-}
-
 // TestIdentity — потоки доменов идентичности на графе main поверх Postgres и NATS в контейнерах:
-// регистрация, вход и сессия, антибрутфорс, письма через outbox и подписчика, 5xx, секреты вне лога и
-// таблиц, метрики доменов.
+// вход и сессия, антибрутфорс, событие через outbox и JetStream, 5xx, секреты вне лога и таблиц, метрики доменов.
 func TestIdentity(t *testing.T) {
 	pg := serviceEnv(t)
 	noAuthRateLimit(t)
 
-	logs, mail, metrics := &requestLog{}, &mailTap{}, metrictest.NewProvider()
-	var (
-		srv  *httpkit.Server
-		jobs []string
-	)
+	logs, metrics := &requestLog{}, metrictest.NewProvider()
+	var srv *httpkit.Server
 	app := fxtest.New(t, service,
 		teeLog(logs),
-		fx.Invoke(fx.Annotate(func(js []timerkit.Job) {
-			for _, j := range js {
-				jobs = append(jobs, j.Name)
-			}
-		}, fx.ParamTags(`group:"`+timerkit.JobsGroup+`"`))),
-		fx.Decorate(func(m verification.Mailer) verification.Mailer { mail.Mailer = m; return mail }),
 		// Провайдер метрик telemetry — провайдер теста: метрики доменов доходят до metrics, только если
 		// домены пишут в провайдер, который экспортирует сигналы.
 		fx.Decorate(func(p *telemetry.Providers) *telemetry.Providers {
@@ -155,22 +115,27 @@ func TestIdentity(t *testing.T) {
 		fx.Populate(&srv))
 	app.RequireStart()
 	defer app.RequireStop()
-	require.Contains(t, jobs, "verification.purge_links", "the links of the mails are kept for a term, not forever")
 
 	base := "http://" + srv.Addr().String()
 	jar, err := cookiejar.New(nil)
 	require.NoError(t, err)
 	user := browser(t, jar, 10*time.Second)
 	anon := &http.Client{Timeout: 10 * time.Second}
+	db := pg.Pool(t)
 
-	const email, password, wrongPassword = "boot@example.com", "password123", "wrong-password"
-	require.Equal(t, http.StatusCreated, call(t, user, http.MethodPost, base+"/api/auth/register",
-		`{"email":"`+email+`","password":"`+password+`","name":"Boot"}`), "register")
+	const email, wrongPassword = "boot@example.com", "wrong-password"
+	id := seedUser(t, db, email)
 	require.Equal(t, http.StatusOK, call(t, user, http.MethodPost, base+"/api/auth/login",
-		`{"email":"`+email+`","password":"`+password+`"}`), "login")
+		`{"email":"`+email+`","password":"`+sessionPassword+`"}`), "login")
 	require.Equal(t, http.StatusOK, call(t, user, http.MethodGet, base+"/api/users/me", ""), "/me with the session cookie")
-	require.Equal(t, http.StatusNoContent, call(t, anon, http.MethodPost, base+"/api/auth/password-reset/request",
-		`{"email":"`+email+`"}`), "password reset request")
+	require.Equal(t, http.StatusOK, call(t, user, http.MethodPatch, base+"/api/users/"+id,
+		`{"name":"Boot","version":1}`), "update own name")
+	require.Eventually(t, func() bool {
+		var n int
+		err := db.QueryRow(t.Context(), `SELECT count(*) FROM outbox_user
+			WHERE subject = 'user.events.updated' AND published_at IS NOT NULL`).Scan(&n)
+		return err == nil && n == 1
+	}, 15*time.Second, 100*time.Millisecond, "user.updated goes outbox → JetStream")
 	// Ключ антибрутфорса — адрес соединения: без HTTP_TRUST_PROXY_HOPS X-Forwarded-For его не меняет, и
 	// клиент, подставляющий в каждый запрос свою цепочку адресов (длиннее любого разумного числа прокси),
 	// получает блокировку, как все.
@@ -190,25 +155,6 @@ func TestIdentity(t *testing.T) {
 	}
 	require.Equal(t, http.StatusTooManyRequests, status, "the brute-force guard locks the account after repeated failures, whatever X-Forwarded-For says")
 	require.Equal(t, "AUTH_ACCOUNT_LOCKED", code)
-
-	// Оба письма — до правки users и до второй регистрации: подписчики читают users, а письмо второй учётной
-	// записи — третье; токены теста — эти два, сколько бы ни шли подписчики.
-	require.Eventually(t, func() bool { resets, verifies := mail.sent(); return len(resets) == 1 && len(verifies) == 1 },
-		15*time.Second, 100*time.Millisecond, "the service mails the email verification and the password reset")
-	resets, verifies := mail.sent()
-	db := pg.Pool(t)
-	require.Eventually(t, func() bool {
-		var n int
-		err := db.QueryRow(t.Context(), `SELECT count(*) FROM email_verifications ev
-			JOIN users u ON u.id = ev.user_id WHERE u.email = $1`, email).Scan(&n)
-		return err == nil && n == 1
-	}, 15*time.Second, 100*time.Millisecond, "user.registered goes outbox → JetStream → verification subscriber")
-	require.Eventually(t, func() bool {
-		var n int
-		err := db.QueryRow(t.Context(), `SELECT count(*) FROM outbox_verification
-			WHERE subject LIKE 'verification.%' AND published_at IS NOT NULL`).Scan(&n)
-		return err == nil && n > 0
-	}, 15*time.Second, 100*time.Millisecond, "verification publishes through its own outbox into its stream")
 
 	// 5xx — без причины и с request_id, причина — в лог сервиса с тем же request_id.
 	_, err = db.Exec(t.Context(), `ALTER TABLE users RENAME TO users_offline`)
@@ -230,12 +176,11 @@ func TestIdentity(t *testing.T) {
 
 	// Нечитаемый хэш пароля — сбой сервиса, а не неверный пароль: 500 с причиной в логе, записи login_failed нет.
 	const broken = "broken-hash@example.com"
-	require.Equal(t, http.StatusCreated, call(t, anon, http.MethodPost, base+"/api/auth/register",
-		`{"email":"`+broken+`","password":"`+password+`","name":"Broken"}`), "register")
-	var brokenID string
-	require.NoError(t, db.QueryRow(t.Context(), `UPDATE users SET password_hash = 'not-a-phc-string' WHERE email = $1 RETURNING id`, broken).Scan(&brokenID))
+	brokenID := seedUser(t, db, broken)
+	_, err = db.Exec(t.Context(), `UPDATE users SET password_hash = 'not-a-phc-string' WHERE id = $1`, brokenID)
+	require.NoError(t, err)
 	req, err = http.NewRequestWithContext(t.Context(), http.MethodPost, base+"/api/auth/login",
-		strings.NewReader(`{"email":"`+broken+`","password":"`+password+`"}`))
+		strings.NewReader(`{"email":"`+broken+`","password":"`+sessionPassword+`"}`))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err = anon.Do(req)
@@ -249,32 +194,23 @@ func TestIdentity(t *testing.T) {
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'login_failed' AND resource_id = $1`, brokenID).Scan(&loginFailed))
 	require.Zero(t, loginFailed, "a failure of the service is not a failed login")
 
-	// Получатель гасит обе ссылки: подтверждения пишут свой аудит.
-	const newPassword = "new-password123"
-	require.Equal(t, http.StatusNoContent, call(t, anon, http.MethodPost, base+"/api/auth/email-verify",
-		`{"token":"`+verifies[0]+`"}`), "email verification")
-	require.Equal(t, http.StatusNoContent, call(t, anon, http.MethodPost, base+"/api/auth/password-reset/confirm",
-		`{"token":"`+resets[0]+`","password":"`+newPassword+`"}`), "password reset confirmation")
-
-	// Адрес, пароли, cookie сессии и токены писем не попадают в лог даже до маскирования.
+	// Адрес, пароли и cookie сессии не попадают в лог даже до маскирования.
 	baseURL, err := url.Parse(base)
 	require.NoError(t, err)
-	secrets := []string{resets[0], verifies[0], email, password, wrongPassword, newPassword}
+	secrets := []string{email, sessionPassword, wrongPassword}
 	for _, c := range jar.Cookies(baseURL) {
 		secrets = append(secrets, c.Value)
 	}
-	require.Len(t, secrets, 8, "two mail tokens, the address, three passwords, two session cookies")
+	require.Len(t, secrets, 5, "the address, two passwords, two session cookies")
 	require.Empty(t, logs.leaked(secrets), "a secret reached the service log")
 	// Их нет и в таблицах, которые хранят дольше лога и читают шире: аудит и outbox.
-	for _, table := range []string{"audit_log", "outbox_user", "outbox_verification"} {
+	for _, table := range []string{"audit_log", "outbox_user"} {
 		require.Empty(t, storedLeaks(t, db, table, secrets), "a secret is stored in %s", table)
 	}
 
 	snap := metrics.Collect(t)
 	require.InDelta(t, 1, snap.Get(t, "biz_auth_login_attempts_total", "result", "ok").Value, 0,
 		"the auth domain writes its metrics to the meter provider of telemetry")
-	require.InDelta(t, 1, snap.Get(t, "biz_verification_password_reset_requested_total", "result", "ok").Value, 0,
-		"the verification domain writes its metrics to the meter provider of telemetry")
 }
 
 // call шлёт запрос и отдаёт статус ответа.
@@ -291,93 +227,16 @@ func noAuthRateLimit(t *testing.T) {
 	t.Setenv("HTTP_AUTH_RATE_LIMIT_RPS", "0")
 }
 
-// Письма сброса в один ящик — не чаще паузы на учётную запись, с каких бы адресов ни шли запросы: лимит адреса
-// клиента её не заменяет.
-func TestIdentity_ResetMailPause(t *testing.T) {
-	pg := serviceEnv(t)
-	noAuthRateLimit(t)
-	t.Setenv("HTTP_TRUST_PROXY_HOPS", "1")
-	logs, mail := &requestLog{}, &mailTap{}
-	var srv *httpkit.Server
-	app := fxtest.New(t, service, teeLog(logs),
-		fx.Decorate(func(m verification.Mailer) verification.Mailer { mail.Mailer = m; return mail }),
-		fx.Populate(&srv))
-	app.RequireStart()
-	defer app.RequireStop()
-	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
-	const victim = "victim@example.com"
-	seedUser(t, pg.Pool(t), victim)
-
-	for i := range 3 {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, api.base+"/api/auth/password-reset/request",
-			strings.NewReader(`{"email":"`+victim+`"}`))
-		require.NoError(t, err)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", i+1))
-		resp, err := api.client.Do(req)
-		require.NoError(t, err)
-		require.NoError(t, resp.Body.Close())
-		require.Equal(t, http.StatusNoContent, resp.StatusCode)
-	}
-	handled := func() int { resets, _ := mail.sent(); return len(resets) + logs.count("password reset not issued") }
-	require.Eventually(t, func() bool { return handled() == 3 }, 15*time.Second, 100*time.Millisecond,
-		"the subscriber mails or skips each of the three requests")
-	resets, _ := mail.sent()
-	require.Len(t, resets, 1, "one reset mail per pause into the mailbox, whatever the client addresses")
-}
-
-// Выпуск ссылки, когда выпуски пользователя занял соседний, — пауза писем, а не очередь: поток запросов в один ящик
-// не держит соединения пула в ожидании блокировки и не задерживает письма сброса других.
-func TestIdentity_ResetIssueBusyIsPause(t *testing.T) {
-	pg := serviceEnv(t)
-	logs, mail := &requestLog{}, &mailTap{}
-	var srv *httpkit.Server
-	app := fxtest.New(t, service, teeLog(logs),
-		fx.Decorate(func(m verification.Mailer) verification.Mailer { mail.Mailer = m; return mail }),
-		fx.Populate(&srv))
-	app.RequireStart()
-	defer app.RequireStop()
-	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
-	const victim = "busy@example.com"
-	id := seedUser(t, pg.Pool(t), victim)
-
-	neighbour, err := pg.Pool(t).Begin(t.Context())
-	require.NoError(t, err)
-	defer func() { require.NoError(t, neighbour.Rollback(context.Background())) }()
-	_, err = neighbour.Exec(t.Context(),
-		`SELECT pg_advisory_xact_lock(hashtext('verification.password_resets'), hashtext($1))`, id)
-	require.NoError(t, err)
-	status, _ := send(t, api.client, http.MethodPost, api.base+"/api/auth/password-reset/request", `{"email":"`+victim+`"}`)
-	require.Equal(t, http.StatusNoContent, status)
-	require.Eventually(t, func() bool { return logs.count("password reset not issued") == 1 }, 10*time.Second,
-		50*time.Millisecond, "the issue does not wait for the neighbour")
-	resets, _ := mail.sent()
-	require.Empty(t, resets, "a busy issue is a pause: no mail")
-}
-
-// count — записи лога, текст которых начинается с prefix.
-func (h *requestLog) count(prefix string) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	n := 0
-	for _, line := range h.text {
-		if strings.HasPrefix(line, prefix) {
-			n++
-		}
-	}
-	return n
-}
-
 // Стрим домена-публикатора — условие старта: без него строки его outbox копились бы, не получая PubAck.
 func TestIdentity_PublisherStreamRequired(t *testing.T) {
 	serviceEnv(t)
-	t.Setenv("NATS_JS_STREAM_NAMES", "user")
+	t.Setenv("NATS_JS_STREAM_NAMES", "spare")
 	app := fx.New(service)
 	require.NoError(t, app.Err())
 
 	err := app.Start(t.Context())
 	require.ErrorIs(t, err, natskit.ErrNoStream)
-	require.ErrorContains(t, err, "instance verification")
+	require.ErrorContains(t, err, "instance user")
 }
 
 // storedLeaks — секреты, которые встречаются в строках таблицы table (строка целиком, как текст).
@@ -531,16 +390,13 @@ func refreshReused(t *testing.T, db *pgxpool.Pool, userID string) int {
 }
 
 // TestSessions — сессии refresh сквозь HTTP на графе сервиса и хранилище кита: ротация, повтор в окне
-// SESSION_RETRY_WINDOW выдаёт новый токен, прочий повтор закрывает сессию, выход закрывает свою, а смена и сброс
-// пароля, блокировка и удаление — все сессии пользователя.
+// SESSION_RETRY_WINDOW выдаёт новый токен, прочий повтор закрывает сессию, выход закрывает свою, а смена пароля,
+// блокировка и удаление — все сессии пользователя.
 func TestSessions(t *testing.T) {
 	pg := serviceEnv(t)
 	noAuthRateLimit(t)
-	mail := &mailTap{}
 	var srv *httpkit.Server
-	app := fxtest.New(t, service,
-		fx.Decorate(func(m verification.Mailer) verification.Mailer { mail.Mailer = m; return mail }),
-		fx.Populate(&srv))
+	app := fxtest.New(t, service, fx.Populate(&srv))
 	app.RequireStart()
 	defer app.RequireStop()
 	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
@@ -770,46 +626,6 @@ func TestSessions(t *testing.T) {
 			require.Equal(t, http.StatusUnauthorized, status)
 		}
 		require.Zero(t, openSessions(t, db, aliceID))
-	})
-
-	t.Run("password reset closes every session", func(t *testing.T) {
-		c := api.login(alice, newPassword)
-		status, _, _ := api.call(http.MethodPost, "/api/auth/password-reset/request", `{"email":"`+alice+`"}`, nil)
-		require.Equal(t, http.StatusNoContent, status)
-		var resets []string
-		require.Eventually(t, func() bool { resets, _ = mail.sent(); return len(resets) == 1 },
-			15*time.Second, 100*time.Millisecond, "the subscriber of the request mails the reset")
-		status, body, _ := api.call(http.MethodPost, "/api/auth/password-reset/confirm", `{"token":"`+resets[0]+`","password":"`+overLimit+`"}`, nil)
-		require.Equal(t, http.StatusUnprocessableEntity, status, "confirm reset over the hasher limit: %s", body)
-		require.Equal(t, "VERIFICATION_PASSWORD_TOO_LONG", errorCode(t, body))
-		status, body, _ = api.call(http.MethodPost, "/api/auth/password-reset/confirm", `{"token":"`+resets[0]+`","password":"reset-password123"}`, nil)
-		require.Equal(t, http.StatusNoContent, status, "the refused password did not spend the token: %s", body)
-
-		status, _ = api.refresh(c)
-		require.Equal(t, http.StatusUnauthorized, status)
-		require.Zero(t, openSessions(t, db, aliceID))
-	})
-
-	// Ссылка сброса действует, пока учётная запись не менялась после письма: смена пароля её гасит.
-	t.Run("a reset link mailed before a password change does not change the password", func(t *testing.T) {
-		const grace = "grace@example.com"
-		seedUser(t, db, grace)
-		mailed, _ := mail.sent()
-		status, _, _ := api.call(http.MethodPost, "/api/auth/password-reset/request", `{"email":"`+grace+`"}`, nil)
-		require.Equal(t, http.StatusNoContent, status)
-		var resets []string
-		require.Eventually(t, func() bool { resets, _ = mail.sent(); return len(resets) == len(mailed)+1 },
-			15*time.Second, 100*time.Millisecond, "the subscriber of the request mails the reset")
-		c := api.login(grace, sessionPassword)
-		status, body, _ := api.call(http.MethodPost, "/api/auth/change-password",
-			`{"old_password":"`+sessionPassword+`","new_password":"`+newPassword+`"}`, c)
-		require.Equal(t, http.StatusNoContent, status, "change password: %s", body)
-
-		status, body, _ = api.call(http.MethodPost, "/api/auth/password-reset/confirm",
-			`{"token":"`+resets[len(resets)-1]+`","password":"reset-password123"}`, nil)
-		require.Equal(t, http.StatusBadRequest, status, "the link of the earlier password: %s", body)
-		require.Equal(t, "VERIFICATION_INVALID_RESET_TOKEN", errorCode(t, body))
-		api.login(grace, newPassword)
 	})
 
 	t.Run("blocking closes every session, the blocked does not log in", func(t *testing.T) {

@@ -29,7 +29,6 @@ import (
 
 	authmod "git.stit.tech/stit-core-app/backend/internal/domain/auth/module"
 	usermod "git.stit.tech/stit-core-app/backend/internal/domain/user/module"
-	verifmod "git.stit.tech/stit-core-app/backend/internal/domain/verification/module"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	appevents "git.stit.tech/stit-core-app/backend/internal/platform/events"
@@ -85,7 +84,6 @@ var (
 	domainModules = fx.Options(
 		usermod.Module,
 		authmod.Module,
-		verifmod.Module,
 	)
 )
 

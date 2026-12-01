@@ -367,20 +367,6 @@ func TestDelete(t *testing.T) {
 	require.Equal(t, 1, deleted, "exactly one of the concurrent deletes deletes")
 }
 
-func TestSetEmailVerified(t *testing.T) {
-	t.Parallel()
-	repo := setup(t)
-	ctx := context.Background()
-
-	u := pgseed.InsertUser(t, repo)
-	require.NoError(t, repo.SetEmailVerified(ctx, u.ID))
-	got, err := repo.GetByID(ctx, u.ID)
-	require.NoError(t, err)
-	require.True(t, got.EmailVerified)
-
-	require.ErrorIs(t, repo.SetEmailVerified(ctx, "00000000-0000-0000-0000-000000000000"), user.ErrNotFound)
-}
-
 // Удалённый пользователь снаружи не существует: чтение его не находит, запись не трогает.
 func TestDeletedUserIsUntouched(t *testing.T) {
 	t.Parallel()
@@ -404,7 +390,6 @@ func TestDeletedUserIsUntouched(t *testing.T) {
 	require.ErrorIs(t, err, user.ErrConcurrentUpdate)
 	_, err = repo.UpdatePassword(ctx, u.ID, "new-hash", deletedVersion)
 	require.ErrorIs(t, err, user.ErrConcurrentUpdate)
-	require.ErrorIs(t, repo.SetEmailVerified(ctx, u.ID), user.ErrNotFound)
 
 	var (
 		name, status, hash string
@@ -433,7 +418,6 @@ func TestRepository_Failures(t *testing.T) {
 		require.ErrorIs(t, err, user.ErrNotFound, "UpdatePassword")
 		_, err = repo.Promote(ctx, "not-a-uuid", "hash", 1)
 		require.ErrorIs(t, err, user.ErrNotFound, "Promote")
-		require.ErrorIs(t, repo.SetEmailVerified(ctx, "not-a-uuid"), user.ErrNotFound, "SetEmailVerified")
 	})
 
 	t.Run("database failure keeps its cause", func(t *testing.T) {
@@ -451,9 +435,8 @@ func TestRepository_Failures(t *testing.T) {
 				_, err := repo.Update(ctx, &user.User{ID: id, Name: "x", Status: user.StatusActive, Version: 1})
 				return err
 			},
-			"Delete":           func() error { return repo.Delete(ctx, id) },
-			"UpdatePassword":   func() error { _, err := repo.UpdatePassword(ctx, id, "hash", 1); return err },
-			"SetEmailVerified": func() error { return repo.SetEmailVerified(ctx, id) },
+			"Delete":         func() error { return repo.Delete(ctx, id) },
+			"UpdatePassword": func() error { _, err := repo.UpdatePassword(ctx, id, "hash", 1); return err },
 			"List": func() error {
 				_, err := repo.List(ctx, user.ListFilter{}, paging.Page{Number: 1, Size: paging.DefaultSize})
 				return err

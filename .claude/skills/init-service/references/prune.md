@@ -24,9 +24,8 @@
    - `cmd/api/http.go` — `userhttp`, `authhttp`, `verifhttp` (импорты, поля `httpHandlers`, вызовы в
      `registerHTTP`), `authlimit.Middleware` в `middlewares` (и её параметр `app`), тест лимита в
      `cmd/api/boot_test.go` — `TestBoot_AuthRateLimit`;
-   - `internal/platform/config/config.go` — поля `App.AuthRateLimit` и `App.PasswordResetMailPause` (и их проверки
-     в `Load`), их тесты в `internal/platform/config/config_test.go` — `TestLoad_AuthRateLimit`,
-     `TestLoad_PasswordResetMailPause`;
+   - `internal/platform/config/config.go` — поле `App.AuthRateLimit` (и его проверка в `Load`), его тест в
+     `internal/platform/config/config_test.go` — `TestLoad_AuthRateLimit`;
    - `cmd/migrate/sources/sources.go` — `useroutbox`, `verifoutbox`, `sessionpg`, `bruteforcepg`;
    - `cmd/api/api_test.go` — их открытые операции из `publicOperations`, проверка 429 лимита (`authlimit`) в
      `TestHTTPOperations`.
@@ -58,7 +57,7 @@
 6. **Окружение** — `.env.example`: в `NATS_JS_STREAM_NAMES` — стримы своих доменов-публикаторов (без
    `user` и `verification`; публикаторов нет — `NATS_JS_STREAM_NAMES=`), комментарий над ним — про них;
    у `JWT_SECRET` — ключ проверки токенов внешней идентичности; строки `SESSION_*`, `BRUTEFORCE_SUBJECT_*`,
-   `HTTP_AUTH_RATE_LIMIT_*` и `PASSWORD_RESET_MAIL_PAUSE` (и `AUDIT_RETENTION_DAYS`, если аудит ушёл шагом 3) с их
+   `HTTP_AUTH_RATE_LIMIT_*` (и `AUDIT_RETENTION_DAYS`, если аудит ушёл шагом 3) с их
    комментариями удали, у e2e-стека `test/stack/compose.yml` — `HTTP_AUTH_RATE_LIMIT_RPS`.
 7. **Раскладка** — `internal/archtest/layout_settings_test.go`: строку `"internal/platform/identity"` списка
    `uncheckedPackages` убери, если корень ни одного своего домена не берёт `internal/platform/identity` (сам

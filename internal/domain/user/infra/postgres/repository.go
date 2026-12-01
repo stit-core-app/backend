@@ -170,21 +170,6 @@ func (r *Repository) Promote(ctx context.Context, id, passwordHash string, versi
 	return rowToEntity(row), nil
 }
 
-func (r *Repository) SetEmailVerified(ctx context.Context, id string) error {
-	uid, err := pgkit.ParseUUID(id)
-	if err != nil {
-		return user.ErrNotFound
-	}
-	rows, err := r.q.SetUserEmailVerified(ctx, uid)
-	if err != nil {
-		return fmt.Errorf("user repo: set email verified: %w", err)
-	}
-	if rows == 0 {
-		return user.ErrNotFound
-	}
-	return nil
-}
-
 func (r *Repository) List(ctx context.Context, filter user.ListFilter, page paging.Page) ([]*user.User, error) {
 	rows, err := r.q.ListUsers(ctx, db.ListUsersParams{
 		Limit:  int32(page.Size),

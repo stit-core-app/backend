@@ -17,22 +17,9 @@ packages:
       UserReader:
       PasswordSetter:
       LoginGuard:
-  git.stit.tech/stit-core-app/backend/internal/domain/verification:
-    interfaces:
-      UserReader:
-      PasswordSetter:
-      EmailVerificationSetter:
-      Repository:
-      Mailer:
   git.stit.tech/stit-core-app/backend/internal/domain/user/delivery/http:
     interfaces:
       Usecase:
   git.stit.tech/stit-core-app/backend/internal/domain/auth/delivery/http:
-    interfaces:
-      Usecase:
-  git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/http:
-    interfaces:
-      Usecase:
-  git.stit.tech/stit-core-app/backend/internal/domain/verification/delivery/nats:
     interfaces:
       Usecase:

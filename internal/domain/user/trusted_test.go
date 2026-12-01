@@ -136,17 +136,6 @@ func TestTrusted_UpdatePassword_Rejected(t *testing.T) {
 	require.ErrorIs(t, tr.UpdatePassword(context.Background(), "u1", "hash:new", 3), errRevoke)
 }
 
-func TestTrusted_MarkEmailVerified(t *testing.T) {
-	t.Parallel()
-	repo := mocks.NewMockRepository(t)
-	repo.EXPECT().SetEmailVerified(mock.Anything, "u1").Return(nil).Once()
-	repo.EXPECT().SetEmailVerified(mock.Anything, "gone").Return(user.ErrNotFound).Once()
-	tr := newTrusted(t, repo, nil)
-
-	require.NoError(t, tr.MarkEmailVerified(context.Background(), "u1"))
-	require.ErrorIs(t, tr.MarkEmailVerified(context.Background(), "gone"), user.ErrNotFound)
-}
-
 // На каждом исходе своего порта метод Trusted отдаёт ровно ошибки своей строки TrustedErrors и сбои
 // инфраструктуры (свои return — archtest): их переводят адаптеры потребителей, ошибка вне строки ушла бы им 500, а
 // строка про запас заставила бы переводить невозможное. Новый метод без строки в calls роняет этот тест.
@@ -198,10 +187,6 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				sessions.EXPECT().RevokeAll(mock.Anything, "u1").Return(nil).Once()
 			}
 			return tr.UpdatePassword(context.Background(), "u1", "hash:new", 3)
-		}},
-		"MarkEmailVerified": {[]error{user.ErrNotFound}, func(tr *user.Trusted, repo *mocks.MockRepository, _ *mocks.MockSessions, repoErr error) error {
-			repo.EXPECT().SetEmailVerified(mock.Anything, "u1").Return(repoErr).Once()
-			return tr.MarkEmailVerified(context.Background(), "u1")
 		}},
 	}
 	var methods []string

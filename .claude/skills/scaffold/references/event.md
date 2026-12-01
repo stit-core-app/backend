@@ -5,7 +5,7 @@
 
 Эвент-флоу: usecase домена-источника пишет событие в **per-domain outbox** (`outbox_<source>`) в той же транзакции, что и основное изменение → drain этого инстанса (поднимается fx.Lifecycle того же `cmd/api`) публикует в **JetStream** через `natskit.StreamBus` → durable-subscriber потребляющего домена (`internal/domain/<consumer>/delivery/nats/`) обрабатывает. Отдельного worker-процесса нет — всё в одном бинаре.
 
-Как и почему — `docs/reference/architecture.md § События и messaging`. Живой образец потока — `user.events.registered.v2`: публикация в `internal/domain/user/usecase.go`, потребление в `internal/domain/verification/delivery/nats/` (адрес потребитель берёт портом `UserReader` по ID из события). Поля payload — по правилу «ID и факты» (rule `domain-architecture`).
+Как и почему — `docs/reference/architecture.md § События и messaging`. Образец публикации — `user.events.updated` в `internal/domain/user/usecase.go`. Подписчиков событий у сервиса нет: образец потребителя — `delivery/nats` домена `verification` в теге шаблона из `.template/version` (адрес потребитель берёт портом `UserReader` по ID из события). Поля payload — по правилу «ID и факты» (rule `domain-architecture`).
 
 > `<module-path>` в импортах ниже — module path из `go.mod` (после `/de-template` — свой
 > `git.stit.tech/<org>/backend`). Подставляй фактический, не копируй буквально.
@@ -214,7 +214,7 @@ JetStream доставляет at-least-once, поэтому идемпотен�
 
 - В домене-публикаторе: `usecase_test.go` с фейком `golibinfra/testkit/outboxtest.Recorder` в `UsecaseDeps.Events` и `pgtest.Identity{}` (`golibinfra/testkit/pgtest`) в `Tx` — payload по subject — `Recorder.Last(subject)`, лишних событий нет — `Count()`. Публикация мимо транзакции даёт `outboxkit.ErrNoTx`, как в проде.
 - Subscriber: unit-тест на handler-метод с моком `Usecase`-порта (добавь `delivery/nats` в `.mockery.yml` → `make gen`): happy path, error path (usecase вернул err → handler вернул err, сообщение уйдёт на redelivery) и дубль-доставка.
-- Контракт (у потребителя, `delivery/nats/contract_test.go`, один тест `TestContracts`): сценарий поставщика — его настоящий usecase публикует событие в `outboxtest.Recorder` (JSON, как его отдаёт outbox) и ставит ожидание usecase-порта потребителя с ID из события; события всех сценариев доставь подпискам `Register` через `natstest`, затем каждая подписка (`bus.Subscriptions()`) должна получить событие поставщика — подписка без него роняет тест. Новая подписка — новый сценарий. Переименование поля или subject на одной стороне роняет его, даже если каждая сторона поправила свои тесты. `delivery/nats` с подпиской без такого теста — отказ archtest `TestSubscriptionsHaveContractTest`. Образец — `internal/domain/verification/delivery/nats/contract_test.go`.
+- Контракт (у потребителя, `delivery/nats/contract_test.go`, один тест TestContracts): сценарий поставщика — его настоящий usecase публикует событие в `outboxtest.Recorder` (JSON, как его отдаёт outbox) и ставит ожидание usecase-порта потребителя с ID из события; события всех сценариев доставь подпискам `Register` через `natstest`, затем каждая подписка (`bus.Subscriptions()`) должна получить событие поставщика — подписка без него роняет тест. Новая подписка — новый сценарий. Переименование поля или subject на одной стороне роняет его, даже если каждая сторона поправила свои тесты. `delivery/nats` с подпиской без такого теста — отказ archtest `TestSubscriptionsHaveContractTest`. Образец — `delivery/nats/contract_test.go` домена `verification` в теге шаблона из `.template/version`.
 - Источник события в сценарии: поставщик из этого репо — только его usecase; payload, записанный рукой (`outboxtest.Event{…}`) с его subject, archtest пускает лишь в функции с «снять в релизе …» в комментарии (прежняя версия, § Versioning). Поставщик — другой сервис: его usecase в репо нет, сценарий — payload из его контракта (артефакт strategy или файл `testdata/`), источник — в комментарии сценария. Схема подписки — ключ в ключ с этим payload, с регистром: `encoding/json` читает ключи без учёта регистра, и тег не того регистра виден только обратной записью — тест разбирает payload схемой подписки, пишет её обратно и сверяет с ним (`require.JSONEq`).
 - Поставщик события — домен идентичности (`user`, `auth`, `verification`): контракт-тест потребителя берёт его
   usecase, и в шаблоне и у форка без решения `TestPruneNamesIdentityDependents` требует назвать
@@ -243,7 +243,7 @@ JetStream доставляет at-least-once, поэтому идемпотен�
 новым durable, а старый subject ещё один релиз — прежним durable тем же обработчиком (локальный DTO
 без убранного поля читает обе версии): так доходят события, записанные в outbox до выкатки, и
 недоставленные прежнему консьюмеру. Следующий релиз снимает эту подписку, durable удаляет инфра
-(INFRA-HANDOFF). Прежнюю версию поставщик уже не публикует: её подписку в `TestContracts` сверяет сценарий —
+(INFRA-HANDOFF). Прежнюю версию поставщик уже не публикует: её подписку в контракт-тесте сверяет сценарий —
 функция с записанным payload прежней схемы и «снять в релизе <версия>» в комментарии; его снимают вместе с
 подпиской. Не правь существующий тип события без breaking-version-bump.
 

@@ -426,6 +426,24 @@ func TestBoot_AuthRateLimit(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, "a path outside /api/auth/ is not limited: %s", code)
 }
 
+// Вне dev сервис стартует с окружением установки: почтового сервера и dev-заглушки писем у него нет, а Guard
+// пускает только безопасную конфигурацию.
+func TestBoot_OutsideDev(t *testing.T) {
+	serviceEnv(t)
+	for k, v := range map[string]string{
+		"APP_ENV": "prod", "JWT_SECRET": "boot-outside-dev-secret-of-at-least-32-bytes", "JWT_AUDIENCE": "backend",
+		"COOKIE_SECURE": "true", "HTTP_DOCS_ENABLED": "false",
+	} {
+		t.Setenv(k, v)
+	}
+	var srv *httpkit.Server
+	app := fxtest.New(t, service, fx.Populate(&srv))
+	app.RequireStart()
+	defer app.RequireStop()
+	status, _ := send(t, &http.Client{Timeout: 10 * time.Second}, http.MethodGet, "http://"+srv.Addr().String()+"/ready", "")
+	require.Equal(t, http.StatusOK, status, "the service outside dev is ready without a mail server")
+}
+
 // Задача домена (timerkit.ProvideJob в модуле-владельце) идёт на графе main: её гоняет timerkit.Module сервиса, а не
 // модуль домена.
 func TestBoot_Jobs(t *testing.T) {

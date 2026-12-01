@@ -27,12 +27,11 @@ type Trusted struct {
 // TrustedErrors — ошибки каждого метода Trusted, кроме сбоев инфраструктуры: адаптер потребителя переводит ошибки
 // методов, которые зовёт; перечень держат тест Trusted и archtest.
 var TrustedErrors = map[string][]error{
-	"LookupByID":        {ErrNotFound},
-	"LockByID":          {ErrNotFound},
-	"LookupByEmail":     {ErrNotFound},
-	"HashPassword":      {ErrWeakPassword, ErrPasswordTooLong, ErrBusy},
-	"UpdatePassword":    {ErrNotFound, ErrConcurrentUpdate},
-	"MarkEmailVerified": {ErrNotFound},
+	"LookupByID":     {ErrNotFound},
+	"LockByID":       {ErrNotFound},
+	"LookupByEmail":  {ErrNotFound},
+	"HashPassword":   {ErrWeakPassword, ErrPasswordTooLong, ErrBusy},
+	"UpdatePassword": {ErrNotFound, ErrConcurrentUpdate},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -66,8 +65,4 @@ func (t *Trusted) UpdatePassword(ctx context.Context, userID, hash string, versi
 		}
 		return t.d.Sessions.RevokeAll(txCtx, userID)
 	})
-}
-
-func (t *Trusted) MarkEmailVerified(ctx context.Context, userID string) error {
-	return t.d.Repo.SetEmailVerified(ctx, userID)
 }

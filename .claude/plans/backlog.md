@@ -26,3 +26,13 @@
   Без `FROM` базой молча станет `template/v1.6.0`, и перенос повторит правки, которые в форке уже есть. После первого
   переноса `.template/version` — новый тег, дальше `FROM` не нужен. Триггер: первый тег шаблона новее
   `template/v1.6.0`.
+- **template-own-identity-prune** — в шаблоне `go-backend-template` гейт и проза для своей идентичности без
+  `verification` и регистрации: проза не называет `/api/auth/register`, пути и тесты `verification` как живые образцы
+  (`plan-template.md`, `architecture.md`, `event.md`, `init-service/references/prune.md`), а glob'ы `delivery/nats` в
+  `paths:` правил `events-and-messaging` и `infra-impact` не требуют подписчика; либо гейт сверяет их, как у
+  `identity: external`. Форк правит эти файлы у себя, перенос обвязки даст в них один конфликт. Триггер: задача
+  шаблона.
+- **rules-nats-paths** — вернуть строку пути `delivery/nats` в `paths:` правил `.claude/rules/events-and-messaging.md`
+  (`internal/domain/*/delivery/nats/**`) и `.claude/rules/infra-impact.md` (`**/delivery/nats/**`): без подписчика гейт
+  `TestRulesAndSkillsLoad` её не пускает. Шаблон — задачей `template-own-identity-prune`. Триггер: первый подписчик
+  NATS.

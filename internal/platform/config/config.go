@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"time"
 
 	"go.uber.org/fx"
 
@@ -23,14 +22,12 @@ type App struct {
 	Env           Env `envconfig:"APP_ENV" required:"true"`
 	Cookie        authgate.CookieConfig
 	AuthRateLimit authlimit.Config
-	// PasswordResetMailPause — после ссылки сброса учётная запись столько новых писем сброса не получает; 0 — без паузы.
-	PasswordResetMailPause time.Duration `default:"5m" envconfig:"PASSWORD_RESET_MAIL_PAUSE"`
 }
 
 // Env — окружение сервиса (APP_ENV): вне Dev старт не пускает небезопасную конфигурацию (Guard).
 type Env string
 
-// Dev — локальная разработка: cookie без Secure, лог-mailer, docs, логи без маскирования и токены без aud.
+// Dev — локальная разработка: cookie без Secure, docs, логи без маскирования и токены без aud.
 const Dev Env = "dev"
 
 // ErrUnsafe — настройка, допустимая только в dev, вне dev.
@@ -79,9 +76,6 @@ func Load() (*App, error) {
 	}
 	if cfg.AuthRateLimit.RPS < 0 || cfg.AuthRateLimit.Burst < 0 {
 		return nil, errors.New("app config: HTTP_AUTH_RATE_LIMIT_RPS and HTTP_AUTH_RATE_LIMIT_BURST must be >= 0")
-	}
-	if cfg.PasswordResetMailPause < 0 {
-		return nil, errors.New("app config: PASSWORD_RESET_MAIL_PAUSE must be >= 0")
 	}
 	return &cfg, nil
 }

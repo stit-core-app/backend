@@ -93,10 +93,3 @@ class Pg:
         return self.rows(
             "SELECT * FROM bruteforce_attempts WHERE subject = %s", [subject]
         )
-
-    def email_verifications_for(self, user_id: str) -> list[dict[str, Any]]:
-        return self.rows(
-            "SELECT * FROM email_verifications WHERE user_id = %s "
-            "ORDER BY created_at",
-            [user_id],
-        )
