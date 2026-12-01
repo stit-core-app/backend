@@ -68,9 +68,10 @@ blocked-by: —
   - Подтверждено: `make e2e` → `16 passed in 32.73s`, ruff и mypy харнеса — OK; `docker compose config` стека: migrate
     собирает `test/stack/Dockerfile.service`, у api — `PROJECTS_DIR=/projects` и `test/fixtures/strategy` только на
     чтение в `/projects/strategy`
-- [ ] **AC5** — документы и передача — по коду. Проверка: `make status` → Infra-touch не `none`; блок INFRA-HANDOFF о
-  контракте образа — в `handoff.md`; `/code-review` и `/security-review` — находки исправлены или отклонены с причиной;
-  `make check` → `✓ check clean`
+- [ ] **AC5** — документы и передача — по коду. Проверка: блок INFRA-HANDOFF о контракте образа — в `handoff.md` тем
+  же коммитом, что `Dockerfile` (`git show --stat bb3b8c9` → `Dockerfile` и `.claude/plans/handoff.md`; Infra-touch
+  `make status` смотрит только незакоммиченное); `docs/stack/`, `docs/reference/` и бэклог — по коду; `/code-review` и
+  `/security-review` — находки исправлены или отклонены с причиной; `make check` → `✓ check clean`
 
 ## Шаги
 ### Копия утилиты и образ
@@ -169,6 +170,7 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов (S1–S3).
-S1–S5 закрыты: копия утилиты — в `layer-tools/`, образ с утилитой и `/seed-admin` проверен на linux/amd64, пакет
-`internal/platform/layertool` — с тестами и мутациями, стек e2e — на базе релиза с учебным форком; AC1–AC4
-подтверждены. linux/arm64 не собран (бэклог `ghcr-images`). Следующий — S6: документы, бэклог, INFRA-HANDOFF, ревью.
+S1–S5 закрыты, AC1–AC4 подтверждены. S6 без ревью сделан: `docs/stack/{service,dependencies,auth}.md`,
+`state/service.md`, `docs/reference/{release,architecture}.md` — по коду; бэклог — `layer-pdf` вместо
+`layer-tools-image` и `seed-admin-image`, в `ghcr-images` — linux/arm64; блок INFRA-HANDOFF шага S3 дополнен. Ждёт
+`/code-review` и `/security-review` отдельным агентом, затем исправления и push. linux/arm64 не собран.

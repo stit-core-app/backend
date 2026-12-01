@@ -23,7 +23,9 @@ semver-тег, и он — запрошенный) → `docker buildx --push --s
 Подтверждение — `y` в TTY оператора; агент без TTY запускает релиз только с OK юзера: `RELEASE_YES=1`, путь образов
 сверив до старта (`DRY_RUN=1`).
 
-Оба образа — distroless без shell и `wget`, процесс — UID 65532. Проверка здоровья контейнера api —
+Оба образа — distroless без shell и `wget`, процесс — UID 65532. Образ api — на distroless python3: в нём ещё
+бинарь seed-admin и утилита слоя КПО в `/opt/layer-tools` (копия `layer-tools/`, пакеты Python — по хэшам замка), образ
+migrate — на distroless static. Проверка здоровья контейнера api —
 сам бинарь, подкоманда `healthcheck` (`GET /health` по `HTTP_ADDR`, код выхода 0 — здоров); e2e-стек
 ждёт `healthy` по ней же.
 
