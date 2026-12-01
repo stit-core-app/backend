@@ -50,9 +50,13 @@ blocked-by: stable стека (Q1)
   - Подтверждено: `TestBoot_NoRegistration` — 404, `users` пуста; операций `verification` в `openapi.json` нет;
     `TestBoot_OutsideDev` → PASS; `/security-review` S1–S5 — high 0, medium 0, low 2, исправлены (`b6454d5`,
     `14e8096`); `make check` → `✓ check clean`
-- [ ] **AC7** — правки агента отличаются от правок человека по метке входа. Проверка: тест — у запроса через вход
+- [x] **AC7** — правки агента отличаются от правок человека по метке входа. Проверка: тест — у запроса через вход
   агента метка есть, через вход человека её нет; `/security-review` — находки исправлены или отклонены с причиной;
   `make check` → `✓ check clean`
+  - Подтверждено: `TestSessions` → PASS — запись аудита правки под сессией агента несёт `metadata.agent`, под сессией
+    человека той же учётной записи — нет, claim `agent` несут access-токены входа агента и его обновлений;
+    `/security-review` S8 — high 0, medium 0, low 1 (L1 — выкатка, закрыт блоком INFRA-HANDOFF); `make check` →
+    `✓ check clean`
 
 ## Шаги
 ### Стек и платформа
