@@ -13,8 +13,8 @@ blocked-by: stable стека (Q1)
 
 ## Контекст
 - Карта проекта — `../CLAUDE.md`; продукт и домены — strategy, `../strategy/docs/projects/xpm-app/`.
-- Стек — `docs/stack/`, 8 черновиков (`draft`): `identity: own`, платформа — как в шаблоне, метку входа агента добавит
-  S8. Где решение ещё не в коде, артефакт так и пишет. Открытые вопросы и дела —
+- Стек — `docs/stack/`, 8 черновиков (`draft`): `identity: own`, платформа — как в шаблоне, с меткой входа агента
+  (S8). Где решение ещё не в коде, артефакт так и пишет. Открытые вопросы и дела —
   `.claude/skills/stack-deep-dive/state/`.
 - Инфраструктура — `stit-core-app/infra`: на компьютере — Traefik на 127.0.0.1, кабинет, бэкенд, Postgres и NATS.
   Сервер открывают по домену с HTTPS или без домена, через SSH.
@@ -77,11 +77,17 @@ blocked-by: stable стека (Q1)
     её блокировку и пароль возвращает `seed-admin`; коммиты от `87a917f` до `bb2d023`. `make check` →
     `✓ check clean`, `make e2e` → 16 passed. Review: отдельный агент, `/security-review` S1–S5 — high 0, medium 0,
     low 2, исправлены
-- [ ] **S8** — метка входа агента: по ней правки агента отличаются от правок человека
-  - Ведёт план `mark-agent-login` (набросок, сроки — в нём); дифф — ещё через `/security-review`. Меняются
+- [x] **S8** — метка входа агента: по ней правки агента отличаются от правок человека
+  - Ведёт план `mark-agent-login`, сроки — в нём; дифф — ещё через `/security-review`. Меняются
     `internal/platform/identity` и `internal/platform/authgate`. Метка нужна до API правок карт: правки агента без
-    неё не отличить. S4 от шага не зависит: он только читает карты. Что учесть — «Решения».
+    неё не отличить. S4 от шага не зависит: он только читает карты.
   - Проверка: проверки AC7 и `make check` → `✓ check clean` · Закрывает: AC7 · Зависит от: S7
+  - Сделано: план `mark-agent-login` закрыт — вход с `agent: true` ставит метку сессии (`agent_sessions`), claim
+    `agent` несут access-токены входа и обновлений, `identity.Identity.Agent` видят домены, запись аудита под сессией
+    агента несёт `metadata.agent`; документы и INFRA-HANDOFF — по коду; коммиты от `8f0dbf6`. Проверки AC7:
+    `TestSessions` → PASS, `/security-review` S8 → high 0, medium 0, low 1, `make check` → `✓ check clean`,
+    `make e2e` → 16 passed. Review: отдельный агент, `/security-review` S8 — high 0, medium 0, low 1 (L1 — выкатка,
+    закрыт блоком INFRA-HANDOFF)
 ### Домены и финал
 - [ ] **S4** — 1 ч 30 мин: домены карт КПО по черновику доменов strategy — карта из файлов в базе, чтение по API
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC3 · Зависит от: S3, S7
@@ -119,12 +125,6 @@ blocked-by: stable стека (Q1)
   - `PASSWORD_RESET_MAIL_PAUSE` и стрим `verification` уходят из env — INFRA-HANDOFF для `stit-core-app/infra`;
   - права домена карт проверяет его `policy.go`, одного входа мало;
   - вопросы без блокера в `state/auth.md`: роль `client` и `seed-admin` с другим адресом.
-- S8, что учесть:
-  - в коде метки нет: в `identity.Identity` только `UserID` и `Role`, их заполняет
-    `internal/platform/authgate/jwt.go`;
-  - как устроена метка и как вход агента её получает, решает план шага;
-  - если агент войдёт как человек, метки не будет — назвать это в `SECURITY.md` вместе с кодом метки;
-  - `internal/platform/authgate/` — в «Сначала спросить» `CLAUDE.md`.
 - `project-slug` — `xpm-app`: каталог проекта в strategy; переименование проекта в strategy правит
   `docs/stack/service.md` тем же шагом.
 
@@ -134,5 +134,6 @@ blocked-by: stable стека (Q1)
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
 `/de-template` пройден целиком: S3 закрыл A.3 и Phase B по стеку с «да», AC2 подтверждён, seed INFRA-HANDOFF — в
-`handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 закрыт: регистрации и `verification` нет,
-учётная запись одна, ревью безопасности пройдено. Следующий — S8: метка входа агента, план `mark-agent-login`.
+`handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 и S8 закрыты: регистрации и `verification` нет,
+учётная запись одна; правки агента отличаются по метке входа; ревью безопасности обоих шагов пройдено, проверки AC7
+прошли — в «Сделано» S8. Следующий — S4: домены карт КПО; ждёт «да» на миграции и библиотеку YAML.
