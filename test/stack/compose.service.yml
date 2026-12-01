@@ -1,0 +1,12 @@
+# Стек e2e сервиса поверх compose.yml (lib.sh): образ — на базе образа релиза с утилитой слоя (Dockerfile.service),
+# папка проектов api — учебный форк стратегии только на чтение.
+services:
+  migrate:
+    build:
+      dockerfile: test/stack/Dockerfile.service
+
+  api:
+    environment:
+      PROJECTS_DIR: /projects
+    volumes:
+      - ../fixtures/strategy:/projects/strategy:ro

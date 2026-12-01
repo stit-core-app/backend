@@ -17,8 +17,9 @@
 
 ## Обновить копию
 
-1. `bash layer-tools/sync.sh <клон шаблона> <тег>` — файлы тега, `manifest.json` и эталоны `check --json` и
-   `index --json` примера клиники в `internal/platform/layertool/testdata/`. Утилите нужен Python с PyYAML и
-   jsonschema: `python3`, окружение утилиты из шаблона или `PYTHON=<путь>`.
+1. `bash layer-tools/sync.sh <клон шаблона> <тег>` — файлы тега, `manifest.json`, учебный форк стека e2e
+   `test/fixtures/strategy/` (пример клиники и схемы слоя) и эталоны `check --json` и `index --json` по нему в
+   `internal/platform/layertool/testdata/`. Утилите нужен Python с PyYAML и jsonschema: `python3`, окружение утилиты
+   из шаблона или `PYTHON=<путь>`.
 2. Изменился `requirements.txt` утилиты — `bash layer-tools/sync.sh --lock` (сеть: PyPI).
 3. `bash layer-tools/sync.sh --check` → OK, дифф копии и эталонов, `make check`, пробная сборка образа.

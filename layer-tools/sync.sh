@@ -2,13 +2,15 @@
 # sync.sh — копия утилиты слоя КПО из тега шаблона стратегии business-strategy-template (README.md рядом).
 #
 # Использование:
-#   sync.sh <клон шаблона> <тег>   файлы тега (git show), manifest.json и эталоны check --json и index --json
-#                                  примера клиники в internal/platform/layertool/testdata/; утилите нужен Python с
-#                                  PyYAML и jsonschema — python3, окружение скилла или PYTHON=<путь>
+#   sync.sh <клон шаблона> <тег>   файлы тега (git show), manifest.json, учебный форк стека e2e test/fixtures/strategy/
+#                                  (пример клиники и схемы слоя) и эталоны check --json и index --json по нему в
+#                                  internal/platform/layertool/testdata/; утилите нужен Python с PyYAML и jsonschema —
+#                                  python3, окружение скилла или PYTHON=<путь>
 #   sync.sh --lock                 requirements.lock по requirements.txt утилиты: хэши колёс PyPI (сеть) — cp313
 #                                  manylinux x86_64 и aarch64 и чистые колёса
 #   sync.sh --check [<клон>]       без сети: файлы копии — те, что в manifest.json, номера форматов — в её схемах,
-#                                  замок — те же пины, что requirements.txt; с клоном — ещё файлы тега шаблона
+#                                  замок — те же пины, что requirements.txt, учебный форк — из копии; с клоном — ещё
+#                                  файлы тега шаблона
 #
 # Коды выхода: 0 — OK; 1 — расхождение (--check); 2 — ошибка вызова или окружения.
 
@@ -24,7 +26,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -55,6 +56,7 @@ REQUIREMENTS = HERE / "xpm-deep-dive" / "scripts" / "requirements.txt"
 LOCK = HERE / "requirements.lock"
 MANIFEST = HERE / "manifest.json"
 TESTDATA = REPO / "internal" / "platform" / "layertool" / "testdata"
+FIXTURE = REPO / "test" / "fixtures" / "strategy"
 EXAMPLE = "clinic"
 WHEEL_ARCHES = ("x86_64", "aarch64")
 
@@ -129,36 +131,39 @@ def fingerprints(clone, tag) -> dict:
     return formats
 
 
+def fixture_files() -> dict:
+    """Учебный форк стека e2e: путь в форке → файл копии — пример клиники в docs/xpm, его подготовка в state и схемы."""
+    example = f"xpm-deep-dive/examples/{EXAMPLE}"
+    files = {f"docs/xpm/{EXAMPLE}/map.yaml": f"{example}/map.yaml", f"docs/xpm/{EXAMPLE}/map.md": f"{example}/map.md",
+             f".claude/skills/entrypoint/state/xpm/{EXAMPLE}/prep.yaml": f"{example}/prep.yaml"}
+    files.update({SKILLS + rel: rel for rel in FORMATS.values()})
+    return files
+
+
 def snap_examples():
-    """Эталоны check --json и index --json примера: карта в docs/xpm/<пример>/ учебного форка, подготовка — в его
-    state, как у форка стратегии; пути в выводе — от корня форка."""
+    """Учебный форк из копии и эталоны check --json и index --json по нему: пути в выводе — от корня форка."""
     python = os.environ.get("PYTHON", "python3")
     xpm = HERE / "xpm-deep-dive" / "scripts" / "xpm.py"
-    src = HERE / "xpm-deep-dive" / "examples" / EXAMPLE
-    with tempfile.TemporaryDirectory(prefix="layer-tools-") as td:
-        fork = Path(td).resolve()
-        maps = fork / "docs" / "xpm" / EXAMPLE
-        state = fork / ".claude" / "skills" / "entrypoint" / "state" / "xpm" / EXAMPLE
-        maps.mkdir(parents=True)
-        state.mkdir(parents=True)
-        shutil.copy(src / "map.yaml", maps / "map.yaml")
-        shutil.copy(src / "map.md", maps / "map.md")
-        shutil.copy(src / "prep.yaml", state / "prep.yaml")
-        TESTDATA.mkdir(parents=True, exist_ok=True)
-        for cmd in ("check", "index"):
-            argv = [python, "-I", "-B", str(xpm), cmd, "--json", "--repo", str(fork), str(maps / "map.yaml")]
-            r = subprocess.run(argv, cwd=fork, capture_output=True)
-            if r.returncode not in (0, 1):
-                die(f"xpm.py {cmd} примера: код {r.returncode}: {r.stderr.decode(errors='replace').strip()}")
-            try:
-                json.loads(r.stdout)
-            except ValueError:
-                die(f"xpm.py {cmd} примера: не JSON: {r.stdout[:200]!r}")
-            if str(fork).encode() in r.stdout:
-                die(f"xpm.py {cmd} примера: в выводе путь временной папки — эталон зависел бы от машины")
-            out = TESTDATA / f"{EXAMPLE}-{cmd}.json"
-            out.write_bytes(r.stdout)
-            print(f"эталон {out.relative_to(REPO)}: код {r.returncode}")
+    for dst, src in fixture_files().items():
+        (FIXTURE / dst).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(HERE / src, FIXTURE / dst)
+    fork = FIXTURE.resolve()
+    TESTDATA.mkdir(parents=True, exist_ok=True)
+    for cmd in ("check", "index"):
+        argv = [python, "-I", "-B", str(xpm), cmd, "--json", "--repo", str(fork),
+                str(fork / "docs" / "xpm" / EXAMPLE / "map.yaml")]
+        r = subprocess.run(argv, cwd=fork, capture_output=True)
+        if r.returncode not in (0, 1):
+            die(f"xpm.py {cmd} примера: код {r.returncode}: {r.stderr.decode(errors='replace').strip()}")
+        try:
+            json.loads(r.stdout)
+        except ValueError:
+            die(f"xpm.py {cmd} примера: не JSON: {r.stdout[:200]!r}")
+        if str(fork).encode() in r.stdout:
+            die(f"xpm.py {cmd} примера: в выводе путь учебного форка — эталон зависел бы от машины")
+        out = TESTDATA / f"{EXAMPLE}-{cmd}.json"
+        out.write_bytes(r.stdout)
+        print(f"эталон {out.relative_to(REPO)}: код {r.returncode}")
 
 
 def sync(clone, tag):
@@ -314,6 +319,10 @@ def check(clone=None):
         if (f.get("sha256") or {}).get(tag) != sha256(data):
             problems.append(f"{rel}: отпечаток тега {tag} в manifest.json не совпадает со схемой копии")
     problems += lock_problems()
+    for dst, src in fixture_files().items():
+        p = FIXTURE / dst
+        if not p.is_file() or p.read_bytes() != files.get(src):
+            problems.append(f"{p.relative_to(REPO)}: не как {src} копии — sync.sh <клон шаблона> <тег>")
     if clone is not None:
         got = git(clone, "rev-parse", "--verify", f"{tag}^{{commit}}").decode().strip()
         if got != commit:

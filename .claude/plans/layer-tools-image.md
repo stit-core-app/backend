@@ -64,7 +64,10 @@ blocked-by: —
     чужая тяжесть, предел stdout и stderr, таймаут, нет Python; форк и карта вне папки проектов и по ссылке наружу;
     схемы `v2.1.3` и `v2.0.0` приняты, другой номер, правка, нет схемы — `ErrFormatVersionMismatch`; покрытие пакета
     100 %; мутации LT01–LT21 убиты; `make check` → `✓ check clean`
-- [ ] **AC4** — стек e2e — на базе образа релиза с утилитой и учебным форком. Проверка: `make e2e` → 16 passed
+- [x] **AC4** — стек e2e — на базе образа релиза с утилитой и учебным форком. Проверка: `make e2e` → 16 passed
+  - Подтверждено: `make e2e` → `16 passed in 32.73s`, ruff и mypy харнеса — OK; `docker compose config` стека: migrate
+    собирает `test/stack/Dockerfile.service`, у api — `PROJECTS_DIR=/projects` и `test/fixtures/strategy` только на
+    чтение в `/projects/strategy`
 - [ ] **AC5** — документы и передача — по коду. Проверка: `make status` → Infra-touch не `none`; блок INFRA-HANDOFF о
   контракте образа — в `handoff.md`; `/code-review` и `/security-review` — находки исправлены или отклонены с причиной;
   `make check` → `✓ check clean`
@@ -102,10 +105,14 @@ blocked-by: —
     64 КиБ, строгий JSON; код 1 — находки и `ErrLayerCheckFailed`, иначе `ErrLayerUtilityFailed`; `VerifyFork` —
     номера и отпечатки схем форка; `//nolint:gosec` G204 с причиной — линтер сработал; мутации LT01–LT21 убиты;
     `make check` → `✓ check clean`
-- [ ] **S5** — 45 мин: стек e2e на базе релиза — `test/stack/compose.service.yml` и `test/stack/Dockerfile.service`,
+- [x] **S5** — 45 мин: стек e2e на базе релиза — `test/stack/compose.service.yml` и `test/stack/Dockerfile.service`,
   учебный форк смонтирован как `PROJECTS_DIR`
   - Проверка: `make e2e` → 16 passed; бинари и проверка здоровья на новой базе работают · Закрывает: AC4 · Зависит
     от: S3
+  - Сделано: `Dockerfile.service` — база и стадия `layer` образа релиза, бинари с хоста; `compose.service.yml` —
+    сборка migrate по нему, `PROJECTS_DIR` и учебный форк у api; форк `test/fixtures/strategy/` (пример клиники,
+    подготовка, схемы) пишет и сверяет `sync.sh`, эталоны `testdata` сняты по нему; `make e2e` → 16 passed;
+    `make check` → `✓ check clean`
 - [ ] **S6** — 45 мин: документы, бэклог и передача — `docs/stack/{service,dependencies,auth}.md`, `state/service.md`,
   `docs/reference/{release,architecture}.md`; бэклог — снять `layer-tools-image` и `seed-admin-image`, завести
   `layer-pdf`; блок INFRA-HANDOFF шага S3 — дополнить по коду вызова (`PROJECTS_DIR`); `/code-review` и
@@ -162,6 +169,6 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов (S1–S3).
-S1–S3 закрыты: копия утилиты из тега `v2.1.3` — в `layer-tools/`, образ с утилитой и `/seed-admin` собран и проверен
-на linux/amd64, AC1 и AC2 подтверждены, блок INFRA-HANDOFF — в `handoff.md`. linux/arm64 не собран (бэклог
-`ghcr-images`). Следующий — S4: пакет `internal/platform/layertool`.
+S1–S5 закрыты: копия утилиты — в `layer-tools/`, образ с утилитой и `/seed-admin` проверен на linux/amd64, пакет
+`internal/platform/layertool` — с тестами и мутациями, стек e2e — на базе релиза с учебным форком; AC1–AC4
+подтверждены. linux/arm64 не собран (бэклог `ghcr-images`). Следующий — S6: документы, бэклог, INFRA-HANDOFF, ревью.
