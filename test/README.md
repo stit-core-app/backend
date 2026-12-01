@@ -33,7 +33,7 @@ Showcase полного async-пути — `e2e/test_event_flow.py`. Bruteforce-
 
 ## Admin-принципал
 
-Публичного пути сделать admin нет (`register` → `client`). Стек при старте
+Регистрации у сервиса нет. Стек при старте
 гоняет one-off `cmd/seed-admin`, если он есть (своя идентичность; креды
 `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` из `.env.local`, дефолты в `up.sh`), `api`
 ждёт его completed. Фикстура
@@ -46,12 +46,12 @@ cross-user 403) — учётные записи client, которые харн�
 Покрыто (side-effects сверяются в Postgres/outbox/NATS):
 - **auth**: login/refresh-rotation/reuse-detect/logout, change-password,
   bruteforce-LOCK (429 + `locked_until`).
-- **user**: register, /me, get-by-id, list (пагинация/`status`/границы),
+- **user**: /me, get-by-id, list (пагинация/`status`/границы),
   PATCH (поля одной записью, `version` из ответа; устаревшая → 409, неизвестный
   статус → 422, нет такого id → 404), DELETE (soft → `status=deleted`).
 - **authz** (`user/policy.go`): list и смена статуса = admin-only (свой статус
   клиент не меняет → 403); get/update/delete = selfOrAdmin; cross-user → 403.
-- **negatives**: huma schema-валидация (4xx, у v2 — 422), 404, 401-без-cookie.
+- **negatives**: регистрации нет (404), 404 по id, 401-без-cookie.
 - **события**: PATCH своего имени → outbox `user.events.updated` → дрен →
   core-NATS доставка (`e2e/test_event_flow.py`). Подписчиков событий у сервиса нет.
 

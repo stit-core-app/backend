@@ -39,3 +39,14 @@ WHO    проект (stit-core-app/infra)
 DECIDE оставить ли пустую outbox_verification: сервис её не ведёт и не удаляет
 RISK   строки таблиц — одноразовые ссылки из писем — пропадут без возврата: down пересоздаёт таблицы пустыми
 ===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   операция API registerUser (POST /api/auth/register) снята — breaking для клиента, который её зовёт: ответ
+       404; событие user.events.registered.v2 сервис не публикует, подписчиков у него нет. env не меняется
+WHY    регистрации в сервисе нет, учётную запись заводит только seed-admin — шаг S4 плана close-registration
+ACTION учётную запись установки завести командой seed-admin (SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD): в образе
+       backend её нет (бэклог seed-admin-image), запуск — из исходников репо; клиент API регистрацию не зовёт
+WHO    проект (stit-core-app/infra) и клиенты API (кабинет stit-core-app/frontend)
+DECIDE как установка из образов релиза заводит учётную запись, пока seed-admin нет в образе
+RISK   установка из образов релиза без seed-admin остаётся без учётной записи: войти в сервис нечем
+===

@@ -1,11 +1,5 @@
 package user
 
-type RegisterInput struct {
-	Email    string
-	Password string
-	Name     string
-}
-
 type EnsureAdminInput struct {
 	Email    string
 	Password string

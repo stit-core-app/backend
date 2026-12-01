@@ -33,9 +33,8 @@ import (
 var fixedNow = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 const (
-	subjectRegistered = "user.events.registered.v2"
-	subjectUpdated    = "user.events.updated"
-	subjectDeleted    = "user.events.deleted"
+	subjectUpdated = "user.events.updated"
+	subjectDeleted = "user.events.deleted"
 )
 
 type ucFixture struct {
@@ -129,100 +128,6 @@ func stored() *user.User {
 	return &user.User{ID: "u1", Email: "a@b.com", Name: "Old", Status: user.StatusActive, Version: 3}
 }
 
-func TestRegister(t *testing.T) {
-	t.Parallel()
-	repo := mocks.NewMockRepository(t)
-	repo.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), &user.User{
-		Email: "a@b.com", PasswordHash: "hash:longenough", Name: "Alice", Status: user.StatusActive, Role: identity.RoleClient, Version: 1,
-	}).RunAndReturn(func(_ context.Context, u *user.User) error {
-		u.ID = "id-1"
-		return nil
-	}).Once()
-	f := newUC(t, withRepo(repo))
-
-	got, err := f.uc.Register(identitytest.Anon(), user.RegisterInput{Email: "a@b.com", Password: "longenough", Name: "Alice"})
-	require.NoError(t, err)
-	require.Equal(t, "id-1", got.ID)
-	require.Equal(t, user.UserRegistered{ID: "id-1", At: fixedNow}, event[user.UserRegistered](t, f, subjectRegistered),
-		"the event carries the ID only: consumers read the address by ID")
-	require.Equal(t, 1, f.bus.Count())
-	require.Equal(t, audited("id-1", "register", "id-1"), f.audit.Last("register"))
-}
-
-// Сбой записи аудита регистрацию не отменяет: пользователь и событие записаны, причина — в логе.
-func TestRegister_AuditNotWritten(t *testing.T) {
-	t.Parallel()
-	repo := mocks.NewMockRepository(t)
-	repo.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), mock.Anything).RunAndReturn(func(_ context.Context, u *user.User) error {
-		u.ID = "id-1"
-		return nil
-	}).Once()
-	f := newUC(t, withRepo(repo), withAudit(&audittest.Recorder{LogErr: errAudit}))
-
-	got, err := f.uc.Register(identitytest.Anon(), user.RegisterInput{Email: "a@b.com", Password: "longenough", Name: "Alice"})
-	require.NoError(t, err)
-	require.Equal(t, "id-1", got.ID)
-	require.Equal(t, 1, f.bus.Count())
-	e, logged := f.log.Find(slog.LevelError, "audit register")
-	require.True(t, logged)
-	require.Contains(t, e.Str("error"), errAudit.Error())
-}
-
-// Отказ регистрации ничего не пишет: ни пользователя, ни события, ни аудита.
-func TestRegister_Rejected(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		in     user.RegisterInput
-		hasher authnkit.Hasher // nil — исправный
-		insert error           // nil — до репозитория не доходит
-		want   error
-	}{
-		{name: "weak password", in: user.RegisterInput{Email: "a@b.com", Password: "short", Name: "Alice"}, want: user.ErrWeakPassword},
-		{
-			// Предел хэшера — в байтах: 1024 символа не из ASCII схема пропускает, это ошибка ввода, а не сбой.
-			name: "password over the hasher limit",
-			in:   user.RegisterInput{Email: "a@b.com", Password: strings.Repeat("я", authnkit.MaxPasswordLen), Name: "Alice"},
-			want: user.ErrPasswordTooLong,
-		},
-		{
-			name: "password not hashed", in: user.RegisterInput{Email: "a@b.com", Password: "longenough", Name: "Alice"},
-			hasher: &authntest.DeterministicHasher{HashErr: errHashing}, want: errHashing,
-		},
-		{
-			// Полная очередь хэшера — перегрузка (503 с Retry-After), а не сбой: до записи не доходит.
-			name: "hasher busy", in: user.RegisterInput{Email: "a@b.com", Password: "longenough", Name: "Alice"},
-			hasher: &authntest.DeterministicHasher{Busy: true}, want: user.ErrBusy,
-		},
-		{name: "invalid email", in: user.RegisterInput{Email: "a.b.com", Password: "longenough", Name: "Alice"}, want: user.ErrInvalidEmail},
-		{name: "name with NUL", in: user.RegisterInput{Email: "a@b.com", Password: "longenough", Name: "A\x00B"}, want: user.ErrInvalidName},
-		{
-			name: "email taken", in: user.RegisterInput{Email: "a@b.com", Password: "longenough", Name: "Alice"},
-			insert: user.ErrAlreadyExists, want: user.ErrAlreadyExists,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			repo := mocks.NewMockRepository(t)
-			if tc.insert != nil {
-				repo.EXPECT().Insert(mock.Anything, mock.Anything).Return(tc.insert).Once()
-			}
-			opts := []ucOption{withRepo(repo)}
-			if tc.hasher != nil {
-				opts = append(opts, withHasher(tc.hasher))
-			}
-			f := newUC(t, opts...)
-
-			_, err := f.uc.Register(identitytest.Anon(), tc.in)
-			require.ErrorIs(t, err, tc.want)
-			require.Zero(t, f.bus.Count())
-			require.Empty(t, f.audit.Entries())
-		})
-	}
-}
-
-// Читать пользователя вправе он сам и админ; policy спрашивают о цели запроса, а не о вызывающем.
 func TestGetByID(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -548,6 +453,20 @@ func TestDelete_SessionsNotClosed(t *testing.T) {
 	require.ErrorIs(t, f.uc.Delete(identitytest.Client("u1"), "u1"), errRevoke)
 	require.Zero(t, f.bus.Count())
 	require.Empty(t, f.audit.Entries())
+}
+
+// Сбой записи аудита удаление не отменяет: пользователь удалён, событие записано, причина — в логе.
+func TestDelete_AuditNotWritten(t *testing.T) {
+	t.Parallel()
+	repo := mocks.NewMockRepository(t)
+	repo.EXPECT().Delete(mock.MatchedBy(pgkit.InTx), "u1").Return(nil).Once()
+	f := newUC(t, withRepo(repo), withSessions(revoked(t, "u1", nil)), withAudit(&audittest.Recorder{LogErr: errAudit}))
+
+	require.NoError(t, f.uc.Delete(identitytest.Client("u1"), "u1"))
+	require.Equal(t, 1, f.bus.Count())
+	e, logged := f.log.Find(slog.LevelError, "audit delete")
+	require.True(t, logged)
+	require.Contains(t, e.Str("error"), errAudit.Error())
 }
 
 // seedInput — вход seed-admin с паролем по правилу продукта.

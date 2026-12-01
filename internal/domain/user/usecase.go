@@ -76,30 +76,6 @@ func NewUsecase(d UsecaseDeps) *Usecase {
 	return &Usecase{d: d}
 }
 
-func (uc *Usecase) Register(ctx context.Context, in RegisterInput) (*User, error) {
-	hash, err := hashPassword(ctx, uc.d.Hasher, in.Password)
-	if err != nil {
-		return nil, err
-	}
-	u, err := NewUser(in.Email, hash, in.Name, identity.RoleClient)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
-		if err := uc.d.Repo.Insert(txCtx, u); err != nil {
-			return err
-		}
-		return uc.d.Events.Publish(txCtx, subjectUserRegistered, UserRegistered{ID: u.ID, At: uc.d.Clock.Now()})
-	}); err != nil {
-		return nil, err
-	}
-
-	uc.d.Log.Info(ctx, "user registered", "user_id", u.ID)
-	uc.audit(ctx, auditkit.Entry{ActorID: u.ID, Action: "register", Resource: "user", ResourceID: u.ID})
-	return u, nil
-}
-
 func (uc *Usecase) GetByID(ctx context.Context, id string) (*User, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {

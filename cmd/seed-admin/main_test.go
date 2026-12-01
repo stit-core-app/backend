@@ -72,8 +72,7 @@ func TestRun_RevokeFailureRollsBackPromotion(t *testing.T) {
 	require.Equal(t, "x", hash)
 }
 
-// Адрес и имя admin — по правилам сущности user: учётной записи, которую не завела бы регистрация, seed не
-// заводит.
+// Адрес и имя admin — по правилам сущности user: учётной записи вне этих правил seed не заводит.
 func TestRun_RejectsAdminOutsideUserRules(t *testing.T) {
 	pg := seedEnv(t, "admin@example.com")
 	for _, tc := range []struct{ name, email, adminName string }{

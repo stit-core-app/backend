@@ -15,10 +15,8 @@ from client.models import (
     AuthUserView,
     ChangePasswordRequest,
     LoginRequest,
-    RegisterRequest,
     UserGetResponse,
     UserMeResponse,
-    UserRegisterResponse,
     UserUpdateRequest,
     UserUpdateResponse,
     UserView,
@@ -93,12 +91,6 @@ class Api:
         return self._c.request(method, path, json=json).status_code
 
     # --- typed ops (контракт = delivery/http Go-структуры) ---
-
-    def register(self, req: RegisterRequest) -> UserView:
-        r = self.expect(
-            "POST", "/api/auth/register", expected=201, json=req.model_dump()
-        )
-        return UserRegisterResponse.model_validate_json(r.content).data
 
     def login(self, req: LoginRequest) -> AuthUserView:
         r = self.expect("POST", "/api/auth/login", expected=200, json=req.model_dump())

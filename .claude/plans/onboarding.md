@@ -1,7 +1,7 @@
 ---
 status: blocked
 parent: —
-blocked-by: stable стека (Q1); «да» на вопросы плана close-registration
+blocked-by: stable стека (Q1)
 ---
 
 # onboarding — бэкенд stit-core-app из шаблона
@@ -128,5 +128,5 @@ blocked-by: stable стека (Q1); «да» на вопросы плана clos
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
 `/de-template` пройден целиком: S3 закрыл A.3 и Phase B по стеку с «да», AC2 подтверждён, seed INFRA-HANDOFF — в
 `handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 ведёт план `close-registration`: домена
-`verification` нет, вне `APP_ENV=dev` сервис стартует без почтового сервера; дальше — миграция его таблиц и закрытие
-регистрации.
+`verification` и его таблиц нет, регистрации нет, вне `APP_ENV=dev` сервис стартует без почтового сервера; дальше —
+отказ `seed-admin` с другим адресом и ревью диффа.

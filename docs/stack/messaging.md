@@ -8,10 +8,9 @@ status: draft
 # Messaging — события и шина
 
 ## Published subjects
-Через outbox публикует домен идентичности шаблона `user`: `user.events.registered.v2`, `user.events.updated`,
-`user.events.deleted`. Подписчиков у них нет: других сервисов у приложения нет, cross-service контрактов нет.
-`user.events.registered.v2` уходит вместе с регистрацией — шаг плана `close-registration`. События доменов карт
-заводит `scaffold` (вариант event) по артефактам strategy.
+Через outbox публикует домен идентичности шаблона `user`: `user.events.updated` и `user.events.deleted`. Подписчиков
+у них нет: других сервисов у приложения нет, cross-service контрактов нет. События доменов карт заводит `scaffold`
+(вариант event) по артефактам strategy.
 
 ## Consumed subjects
 Подписчиков в сервисе нет. Подписку на событие заводит `scaffold` (вариант event); обработчики идемпотентны по правилу

@@ -9,14 +9,12 @@ import (
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/user"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
-	"git.stit.tech/stit-core-app/backend/internal/platform/authlimit"
 	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 )
 
 type Usecase interface {
-	Register(ctx context.Context, in user.RegisterInput) (*user.User, error)
 	GetByID(ctx context.Context, id string) (*user.User, error)
 	Me(ctx context.Context) (*user.User, error)
 	List(ctx context.Context, filter user.ListFilter, page paging.Page) ([]*user.User, int, error)
@@ -31,15 +29,6 @@ type Handler struct {
 func NewHandler(uc Usecase) *Handler { return &Handler{uc: uc} }
 
 func Register(api huma.API, h *Handler) {
-	huma.Register(api, registerErrors.Declare(httpkit.Public(huma.Operation{
-		OperationID:   "registerUser",
-		Method:        http.MethodPost,
-		Path:          "/api/auth/register",
-		Tags:          []string{"auth"},
-		DefaultStatus: http.StatusCreated,
-		Summary:       "Регистрация нового пользователя",
-	})), h.register)
-
 	huma.Register(api, meErrors.Declare(authgate.Secured(huma.Operation{
 		OperationID: "getMe",
 		Method:      http.MethodGet,
@@ -80,20 +69,6 @@ func Register(api huma.API, h *Handler) {
 		Summary:       "Удалить пользователя (soft-delete)",
 		DefaultStatus: http.StatusNoContent,
 	})), h.delete)
-}
-
-func (h *Handler) register(ctx context.Context, in *UserRegisterInput) (*UserRegisterOutput, error) {
-	u, err := h.uc.Register(ctx, user.RegisterInput{
-		Email:    in.Body.Email,
-		Password: in.Body.Password,
-		Name:     in.Body.Name,
-	})
-	if err != nil {
-		return nil, userErrors.Map(err)
-	}
-	out := &UserRegisterOutput{}
-	out.Body.Data.FromEntity(u)
-	return out, nil
 }
 
 func (h *Handler) getByID(ctx context.Context, in *UserGetInput) (*UserGetOutput, error) {
@@ -161,8 +136,7 @@ func (h *Handler) delete(ctx context.Context, in *UserDeleteInput) (*struct{}, e
 	return nil, nil
 }
 
-// userErrors переводит все ошибки домена (archtest), таблица операции объявляет коды своего usecase; 409 регистрации
-// выдаёт занятый адрес — требование продукта (SECURITY.md § Принятые компромиссы).
+// userErrors переводит все ошибки домена (archtest), таблица операции объявляет коды своего usecase.
 var (
 	notFoundRule         = httpkit.ErrorRule{Err: user.ErrNotFound, Status: http.StatusNotFound, Code: "USER_NOT_FOUND", Detail: "Пользователь не найден. Проверьте, что его не удалили."}
 	alreadyExistsRule    = httpkit.ErrorRule{Err: user.ErrAlreadyExists, Status: http.StatusConflict, Code: "USER_ALREADY_EXISTS", Detail: "Этот адрес электронной почты уже занят. Укажите другой адрес или войдите с этим."}
@@ -180,10 +154,9 @@ var (
 		weakPasswordRule, passwordTooLongRule, concurrentUpdateRule, noUpdateFieldsRule, statusTransitionRule, busyRule,
 		authgate.ForbiddenRule)
 
-	registerErrors = httpkit.NewErrorMap(weakPasswordRule, passwordTooLongRule, invalidEmailRule, invalidNameRule, alreadyExistsRule, busyRule, authlimit.Rule)
-	meErrors       = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
-	listErrors     = httpkit.NewErrorMap(authgate.ForbiddenRule)
-	getErrors      = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
-	updateErrors   = httpkit.NewErrorMap(notFoundRule, noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, statusTransitionRule, authgate.ForbiddenRule)
-	deleteErrors   = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
+	meErrors     = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
+	listErrors   = httpkit.NewErrorMap(authgate.ForbiddenRule)
+	getErrors    = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
+	updateErrors = httpkit.NewErrorMap(notFoundRule, noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, statusTransitionRule, authgate.ForbiddenRule)
+	deleteErrors = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
 )

@@ -10,7 +10,7 @@ from conftest import SeededUser
 def test_list_shape_and_pagination(
     user: SeededUser, other_user: SeededUser, admin: Api
 ) -> None:
-    # user/other_user уже зарегистрированы фикстурами → ≥2 строки
+    # user/other_user уже заведены фикстурами → ≥2 строки
     body = admin.expect("GET", "/api/users?page=1&size=2", expected=200).json()
     assert set(body) >= {"data", "total", "page", "size"}
     assert body["page"] == 1

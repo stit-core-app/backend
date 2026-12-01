@@ -14,7 +14,7 @@ strategy, механика — в китах authnkit, bruteforcekit, httpkit. �
 
 | | Решено или в плане продукта | В коде |
 |---|---|---|
-| Учётная запись | решено: одна, регистрация закрыта; её заводит первый `make up` через `seed-admin` | регистрация открыта и заводит `client` |
+| Учётная запись | решено: одна, регистрации нет; её заводит первый `make up` через `seed-admin` | регистрации нет; `seed-admin` с другим адресом заводит ещё одного `admin` |
 | Почта | решено: почтовый сервер не нужен — нет ни подтверждения адреса, ни сброса пароля по почте | писем сервис не шлёт, домена `verification` нет |
 | Вход | решено: адресом почты | адресом почты; подтверждён ли он, вход не проверяет |
 | Роли | в плане: одна, с полными правами; совместной работы нет | две: `admin` и `client` |
@@ -59,19 +59,15 @@ authnkit/session).
 
 ## Authgate
 `internal/platform/authgate` — как в скелете: операция под сессией (`authgate.Secured`) получает principal из
-контекста (`identity.From`). Публичные операции доменов — с пометкой `httpkit.Public`: вход, выход, refresh и
-регистрация. Публичны ещё `GET /health` и `GET /ready`:
-их регистрирует `httpkit`.
-
-`POST /api/auth/register` открыта, и у запроса без cookie сессии `Origin` не проверяется. На занятый адрес она
-отвечает 409 (`SECURITY.md` § Известные ограничения). Список публичных операций сверяет тест — `publicOperations` в
-`cmd/api/api_test.go`.
+контекста (`identity.From`). Публичные операции доменов — с пометкой `httpkit.Public`: вход, выход и refresh.
+Публичны ещё `GET /health` и `GET /ready`: их регистрирует `httpkit`. Регистрации учётной записи в API нет. Список
+публичных операций сверяет тест — `publicOperations` в `cmd/api/api_test.go`.
 
 ## Roles
 В коде две роли — `admin` и `client` (`internal/platform/identity`, их же держит проверка таблицы `users`):
-`seed-admin` заводит `admin`, регистрация — `client`. Права проверяет policy-слой каждого домена (`policy.go`), и
-домены карт — тоже: одного входа (`authgate.Secured`) для доступа к данным мало. Нужна ли `client`, когда регистрация
-закрыта, — вопрос в `state/auth.md`.
+`seed-admin` заводит `admin`, а `client` сервис не заводит. Права проверяет policy-слой каждого домена (`policy.go`),
+и домены карт — тоже: одного входа (`authgate.Secured`) для доступа к данным мало. Нужна ли `client` без
+регистрации, — вопрос в `state/auth.md`.
 
 ## Seed-admin
 `cmd/seed-admin` — `user.Usecase.EnsureAdmin` из `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` и `SEED_ADMIN_NAME`
@@ -82,8 +78,8 @@ authnkit/session).
   забытый пароль.
 - С другим адресом команда заводит ещё одного `admin`, а прежний продолжает входить — вопрос в `state/auth.md`.
 - Решено выпускать команду в образе `backend`. В коде этого нет: `make release` собирает только `api` и `migrate` —
-  бэклог `seed-admin-image`. Когда регистрацию закроют, в установке из готовых образов без неё нечем завести учётную
-  запись.
+  бэклог `seed-admin-image`. Без команды в образе установке из готовых образов нечем завести учётную запись:
+  регистрации нет.
 
 ## Brute-force
 bruteforcekit стоит на входе и смене пароля и считает неудачи в двух разрезах. Пара «субъект и адрес»:
@@ -91,11 +87,11 @@ bruteforcekit стоит на входе и смене пароля и счит�
 `BRUTEFORCE_SUBJECT_MAX_FAILURES=20` попыток блокируют его на `BRUTEFORCE_SUBJECT_LOCK_DURATION=1m`. Сбой guard'а
 на входе — fail-closed, очистка — джоб кита. Лимит клиента на `/api/auth/*` — `HTTP_AUTH_RATE_LIMIT_RPS=5` и
 `HTTP_AUTH_RATE_LIMIT_BURST=10` (`internal/platform/authlimit`), клиент — IP по `HTTP_TRUST_PROXY_HOPS`. Полная
-очередь Argon2id — 503 `<ДОМЕН>_BUSY` с `Retry-After`. Все значения — дефолты.
+очередь Argon2id — 503 `AUTH_BUSY` с `Retry-After`. Все значения — дефолты.
 
 ## Generates
 - authgate-wiring и middleware (`internal/platform/authgate`), authnkit-провайдеры (Argon2id, JWT, сессии) — как
   в скелете.
 - `own`: домены `auth` и `user`, bruteforce guard и cleanup-джоб остаются в графе `cmd/api`, `cmd/seed-admin` —
-  отдельной командой. Закрывают регистрацию и добавляют метку входа агента шаги плана `onboarding`, а не
-  `/de-template`.
+  отдельной командой; регистрации и `verification` в графе нет. Метку входа агента добавляет шаг плана `onboarding`,
+  а не `/de-template`.

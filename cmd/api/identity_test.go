@@ -446,20 +446,9 @@ func TestSessions(t *testing.T) {
 		require.Equal(t, 1, refreshReused(t, db, henryID))
 	})
 
-	// Один ящик — одна учётная запись: адрес с пробелом по краям регистрация отвергает (схемой, как любую форму не
-	// разбора), а вход находит по нему ту же учётную запись — guard входа тоже считает их одним субъектом.
+	// Один ящик — одна учётная запись: вход находит по адресу с пробелом по краям ту же учётную запись — guard входа
+	// тоже считает их одним субъектом.
 	t.Run("a padded address is the same mailbox", func(t *testing.T) {
-		for _, padded := range []string{" " + alice, alice + " ", "\t" + alice} {
-			body, err := json.Marshal(map[string]string{"email": padded, "password": sessionPassword, "name": "Twin"})
-			require.NoError(t, err)
-			status, resp, _ := api.call(http.MethodPost, "/api/auth/register", string(body), nil)
-			require.Equal(t, http.StatusUnprocessableEntity, status, "register %q: %s", padded, resp)
-			require.Equal(t, "VALIDATION_FAILED", errorCode(t, resp))
-		}
-		var accounts int
-		require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE lower(btrim(email, E' \t')) = $1`, alice).Scan(&accounts))
-		require.Equal(t, 1, accounts)
-
 		before := openSessions(t, db, aliceID)
 		api.login(" "+alice+" ", sessionPassword)
 		require.Equal(t, before+1, openSessions(t, db, aliceID), "the padded address logs into the same account")
@@ -589,13 +578,6 @@ func TestSessions(t *testing.T) {
 	// проходят и получают отказ ввода, а не сбой; на входе и в старом пароле такой пароль — неверный.
 	overLimit := strings.Repeat("я", 1024)
 	t.Run("a password over the hasher limit is an input error", func(t *testing.T) {
-		status, body, _ := api.call(http.MethodPost, "/api/auth/register", `{"email":"long@example.com","password":"`+overLimit+`","name":"L"}`, nil)
-		require.Equal(t, http.StatusUnprocessableEntity, status, "register: %s", body)
-		require.Equal(t, "USER_PASSWORD_TOO_LONG", errorCode(t, body))
-		status, body, _ = api.call(http.MethodPost, "/api/auth/register", `{"email":"long@example.com","password":"`+overLimit+`я","name":"L"}`, nil)
-		require.Equal(t, http.StatusUnprocessableEntity, status, "register over maxLength: %s", body)
-		require.Equal(t, "VALIDATION_FAILED", errorCode(t, body), "the schema refuses 1025 characters before the usecase")
-
 		c := api.login(alice, sessionPassword)
 		before := openSessions(t, db, aliceID)
 		change := func(oldPassword, newPassword string) (int, string) {
@@ -610,7 +592,7 @@ func TestSessions(t *testing.T) {
 		require.Equal(t, http.StatusUnprocessableEntity, status)
 		require.Equal(t, "AUTH_INVALID_OLD_PASSWORD", code, "an old password over the limit is a wrong one")
 
-		status, body, _ = api.call(http.MethodPost, "/api/auth/login", `{"email":"`+alice+`","password":"`+overLimit+`"}`, nil)
+		status, body, _ := api.call(http.MethodPost, "/api/auth/login", `{"email":"`+alice+`","password":"`+overLimit+`"}`, nil)
 		require.Equal(t, http.StatusUnauthorized, status, "login: %s", body)
 		require.Equal(t, before, openSessions(t, db, aliceID), "the refusals neither closed nor opened a session")
 	})

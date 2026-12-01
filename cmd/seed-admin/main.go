@@ -1,4 +1,4 @@
-// Command seed-admin — первый admin сервиса: регистрация даёт только роль client. One-off, как cmd/migrate:
+// Command seed-admin — учётная запись admin сервиса: регистрации нет, заводит её только он. One-off, как cmd/migrate:
 // SEED_ADMIN_EMAIL и SEED_ADMIN_PASSWORD (SEED_ADMIN_NAME) → user.Usecase.EnsureAdmin.
 package main
 

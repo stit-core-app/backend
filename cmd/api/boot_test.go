@@ -426,6 +426,21 @@ func TestBoot_AuthRateLimit(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, "a path outside /api/auth/ is not limited: %s", code)
 }
 
+// Регистрации нет: учётную запись заводит только seed-admin, запрос регистрации — 404 роутера, записи в users нет.
+func TestBoot_NoRegistration(t *testing.T) {
+	pg := serviceEnv(t)
+	var srv *httpkit.Server
+	app := fxtest.New(t, service, fx.Populate(&srv))
+	app.RequireStart()
+	defer app.RequireStop()
+	status, _ := send(t, &http.Client{Timeout: 10 * time.Second}, http.MethodPost, "http://"+srv.Addr().String()+"/api/auth/register",
+		`{"email":"new@example.com","password":"password123","name":"New"}`)
+	require.Equal(t, http.StatusNotFound, status, "the service has no registration")
+	var accounts int
+	require.NoError(t, pg.Pool(t).QueryRow(t.Context(), `SELECT count(*) FROM users`).Scan(&accounts))
+	require.Zero(t, accounts, "a registration request creates no account")
+}
+
 // Вне dev сервис стартует с окружением установки: почтового сервера и dev-заглушки писем у него нет, а Guard
 // пускает только безопасную конфигурацию.
 func TestBoot_OutsideDev(t *testing.T) {

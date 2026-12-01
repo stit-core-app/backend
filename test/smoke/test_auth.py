@@ -1,6 +1,6 @@
 """Smoke: cookie-based auth-флоу + side-effect ассерты в Postgres.
 
-register/login/me/refresh-rotation/reuse-detect/logout, сессии refresh
+login/me/refresh-rotation/reuse-detect/logout, сессии refresh
 (authn_sessions кита authnkit/session), bruteforce_attempts счётчик.
 """
 

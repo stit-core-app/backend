@@ -51,21 +51,29 @@ blocked-by: —
 - Правка шаблона `go-backend-template` — отдельная задача в его репо (вариант Q2).
 
 ## Критерии приёмки
-- [ ] **AC1** — регистрации нет: `POST /api/auth/register` не заводит учётную запись. Проверка: boot-тест `cmd/api` —
+- [x] **AC1** — регистрации нет: `POST /api/auth/register` не заводит учётную запись. Проверка: boot-тест `cmd/api` —
   ответ 404, пользователей в базе не прибавилось; `registerUser` нет в `openapi.json` и в `publicOperations`
-- [ ] **AC2** — домена `verification` в сервисе нет. Проверка: `git ls-files internal/domain/verification` → пусто; в
+  - Подтверждено: `TestBoot_NoRegistration` — 404, в `users` пусто; `registerUser` и `/api/auth/register` в
+    `openapi.json` — 0 строк; `publicOperations` — `loginUser`, `logoutUser`, `refreshToken`
+- [x] **AC2** — домена `verification` в сервисе нет. Проверка: `git ls-files internal/domain/verification` → пусто; в
   `openapi.json` нет `confirmEmail`, `requestPasswordReset`, `confirmPasswordReset`; в `.env.example`
   `NATS_JS_STREAM_NAMES=user` и нет `PASSWORD_RESET_MAIL_PAUSE`
-- [ ] **AC3** — вне `APP_ENV=dev` сервис стартует без почтового сервера. Проверка: boot-тест с `APP_ENV=prod` и env
+  - Подтверждено: `git ls-files internal/domain/verification` → пусто; три операции в `openapi.json` — 0 строк; в
+    `.env.example` — `NATS_JS_STREAM_NAMES=user`, `PASSWORD_RESET_MAIL_PAUSE` — 0 строк
+- [x] **AC3** — вне `APP_ENV=dev` сервис стартует без почтового сервера. Проверка: boot-тест с `APP_ENV=prod` и env
   установки (`JWT_AUDIENCE`, `COOKIE_SECURE=true`, ключ не из примеров) → `/ready` 200
-- [ ] **AC4** — таблиц `password_resets` и `email_verifications` нет в схеме, `down` их возвращает. Проверка: лесенка
+  - Подтверждено: `TestBoot_OutsideDev` → PASS в `make check`
+- [x] **AC4** — таблиц `password_resets` и `email_verifications` нет в схеме, `down` их возвращает. Проверка: лесенка
   `cmd/migrate/migrate_test.go` → PASS; после `make migrate-up` таблиц нет
+  - Подтверждено: `TestMigrations_Ladder` и `TestMigrations_NoMailLinkTables` (все миграции на чистой базе — таблиц
+    нет) → PASS в `make check`
 - [ ] **AC5** — тесты и харнес заводят пользователей без регистрации. Проверка: `make check` → `✓ check clean`;
   `make e2e` → PASS
 - [ ] **AC6** — дифф прошёл `/security-review`: находки исправлены или отклонены с причиной. Проверка: строка `Review:`
   в коммитах шагов S2–S4
-- [ ] **AC7** — инфра знает, что меняется. Проверка: в `.claude/plans/handoff.md` блоки — env (стрим `verification`,
+- [x] **AC7** — инфра знает, что меняется. Проверка: в `.claude/plans/handoff.md` блоки — env (стрим `verification`,
   `PASSWORD_RESET_MAIL_PAUSE`) и миграция с эффектом; `make plan-check` → OK
+  - Подтверждено: в `handoff.md` — блоки env (S2), миграции (S3) и API (S4); `make plan-check` → OK
 
 ## Шаги
 ### Тесты без регистрации
@@ -98,11 +106,18 @@ blocked-by: —
     пустыми с индексами 0001, 0003, 0004, 0006 и 0007; `TestMigrations_NoMailLinkTables` — таблиц после миграций нет.
     INFRA-HANDOFF миграции — в `handoff.md`, `persistence.md` — по коду. `make check` → `✓ check clean`.
     Review: принимает оркестратор — дифф отдан, ревью не проводилось
-- [ ] **S4** — 1 ч: регистрации нет — `registerUser`, `user.Usecase.Register`, событие `user.events.registered.v2` и
+- [x] **S4** — 1 ч: регистрации нет — `registerUser`, `user.Usecase.Register`, событие `user.events.registered.v2` и
   их тесты сняты; `publicOperations`, комментарий над `userErrors`, `SECURITY.md`, `auth.md` и `messaging.md` — по
   коду
   - Проверка: boot-тест — `POST /api/auth/register` → 404; `make check` → `✓ check clean` · Закрывает: AC1 · Зависит
     от: S2
+  - Сделано: сняты операция `registerUser`, `user.Usecase.Register`, `RegisterInput` и событие
+    `user.events.registered.v2` с тестами, моками и мутантами; сбой аудита проверяет `TestDelete_AuditNotWritten`,
+    `make mutate` по мутантам `user` и `authlimit` → выживших нет. `TestBoot_NoRegistration` — 404 и пустая `users`;
+    публичные — вход, выход и refresh; комментарий над `userErrors` без раздела SECURITY.md. Харнес — без
+    `register`, негатив e2e — 404. `SECURITY.md`, `auth.md`, `messaging.md`, README и `test/README.md` — по коду.
+    INFRA-HANDOFF API — в `handoff.md`. `make check` → `✓ check clean`. Review: принимает оркестратор — дифф
+    отдан, ревью не проводилось
 - [ ] **S5** — 1–2 ч: `seed-admin` отказывает, если есть учётная запись с другим адресом, и подсказывает, как
   сменить пароль
   - Проверка: `make test PKG=./internal/domain/user/...` → PASS; `make check` → `✓ check clean` · Зависит от: S4
@@ -138,9 +153,9 @@ blocked-by: —
 ## Handoff
 - `stit-core-app/infra`: из env уходят стрим `verification` (`NATS_JS_STREAM_NAMES=user`) и
   `PASSWORD_RESET_MAIL_PAUSE` — блок в S2; миграция удаляет две таблицы — блок в S3, перед выкаткой проверить, что они
-  пусты.
+  пусты; `registerUser` снята, учётную запись установки заводит `seed-admin` — блок в S4.
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-Пачка — S2, S3 и S4, стоп перед S5. S1–S3 закрыты: учётные записи тестов заводятся мимо API, домена `verification` и
-его таблиц нет. Следующий — S4: закрыть регистрацию.
+Пачка — S2, S3 и S4, стоп перед S5. S1–S4 закрыты: учётные записи тестов заводятся мимо API, домена `verification` и
+его таблиц нет, регистрации нет. Следующий — S5: `seed-admin` с другим адресом отказывает; он ждёт слова на пачку.

@@ -1,4 +1,4 @@
-"""Тонкие негативы: schema-валидация (huma → 422), 404, 401-без-cookie."""
+"""Тонкие негативы: регистрации нет (404), 404 по id, 401-без-cookie."""
 
 import uuid
 
@@ -8,13 +8,12 @@ from client.http import Api
 
 
 @pytest.mark.e2e
-def test_register_validation_rejected(api: Api) -> None:
-    # huma валидирует request-схему до домена → 4xx (422 у huma v2;
-    # допускаем 400 на случай иной конфигурации error-статуса).
+def test_no_registration_404(api: Api) -> None:
+    # Учётную запись заводит только seed-admin: операции регистрации у сервиса нет.
     assert api.status(
         "POST", "/api/auth/register",
-        json={"email": "not-an-email", "password": "short", "name": ""},
-    ) in (400, 422)
+        json={"email": "new@example.com", "password": "e2e-pass-12345", "name": "New"},
+    ) == 404
 
 
 @pytest.mark.e2e

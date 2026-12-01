@@ -29,7 +29,7 @@ func TestMiddleware(t *testing.T) {
 
 	limited := serve(1, 1)
 	require.Equal(t, http.StatusNoContent, limited(http.MethodPost, "/api/auth/login").Code)
-	refused := limited(http.MethodPost, "/api/auth/register")
+	refused := limited(http.MethodPost, "/api/auth/refresh")
 	require.Equal(t, http.StatusTooManyRequests, refused.Code, "one bucket for every path under the prefix")
 	var body httpkit.APIError
 	require.NoError(t, json.NewDecoder(refused.Body).Decode(&body))

@@ -20,7 +20,7 @@ _DOMAIN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 def table_for(subject: str) -> str:
-    """`user.events.registered` → `outbox_user` (per-domain таблица источника)."""
+    """`user.events.updated` → `outbox_user` (per-domain таблица источника)."""
     domain = subject.split(".", 1)[0]
     if not _DOMAIN.match(domain):
         raise ValueError(f"outbox: subject без domain-префикса: {subject!r}")

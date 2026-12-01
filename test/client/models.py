@@ -13,12 +13,6 @@ class Wire(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-class RegisterRequest(Wire):
-    email: str
-    password: str
-    name: str
-
-
 class LoginRequest(Wire):
     email: str
     password: str
@@ -52,10 +46,6 @@ class AuthUserView(Wire):
     email: str
     name: str
     role: str
-
-
-class UserRegisterResponse(Wire):
-    data: UserView
 
 
 class UserMeResponse(Wire):

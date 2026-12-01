@@ -141,15 +141,10 @@ pkg/outcome/outcome.go
 - Invalid = New("invalid")
 + Invalid = New("expired")
 
-## M05s usecase/user — hashPassword не применяет правило пароля (регистрация, seed-admin, смена и сброс)
+## M05s usecase/user — hashPassword не применяет правило пароля (seed-admin и смена пароля)
 internal/domain/user/usecase.go
 - if !policy.PasswordStrong(plain) {
 + if !policy.PasswordStrong(plain) && plain == "" {
-
-## M06 usecase/user — Register: событие registered не пишется
-internal/domain/user/usecase.go
-- return uc.d.Events.Publish(txCtx, subjectUserRegistered, UserRegistered{ID: u.ID, At: uc.d.Clock.Now()})
-+ return nil
 
 ## M07 usecase/user — Update: policy спрашивают о вызывающем, а не о цели (IDOR)
 internal/domain/user/usecase.go
@@ -167,11 +162,6 @@ internal/domain/user/usecase.go
 - if u.Version != in.Version {
 + if u.Version < in.Version {
 
-## D02 usecase/user — Register (создание + событие, как Create у note): Publish вне транзакции
-internal/domain/user/usecase.go
-- return uc.d.Events.Publish(txCtx, subjectUserRegistered,
-+ return uc.d.Events.Publish(ctx, subjectUserRegistered,
-
 ## D02b usecase/user — Update: Publish вне транзакции
 internal/domain/user/usecase.go
 - return uc.d.Events.Publish(txCtx, subjectUserUpdated,
@@ -181,42 +171,6 @@ internal/domain/user/usecase.go
 internal/domain/user/usecase.go
 - return uc.d.Events.Publish(txCtx, subjectUserDeleted,
 + return uc.d.Events.Publish(ctx, subjectUserDeleted,
-
-## D02e usecase/user — Register: Publish после коммита транзакции
-internal/domain/user/usecase.go
-- 		if err := uc.d.Repo.Insert(txCtx, u); err != nil {
-- 			return err
-- 		}
-- 		return uc.d.Events.Publish(txCtx, subjectUserRegistered, UserRegistered{ID: u.ID, At: uc.d.Clock.Now()})
-- 	}); err != nil {
-- 		return nil, err
-- 	}
-+ 		return uc.d.Repo.Insert(txCtx, u)
-+ 	}); err != nil {
-+ 		return nil, err
-+ 	}
-+ 	if err := uc.d.Events.Publish(ctx, subjectUserRegistered, UserRegistered{ID: u.ID, At: uc.d.Clock.Now()}); err != nil {
-+ 		return nil, err
-+ 	}
-
-## U01 usecase/user — Register: каждый регистрируется админом
-internal/domain/user/usecase.go
-- NewUser(in.Email, hash, in.Name, identity.RoleClient)
-+ NewUser(in.Email, hash, in.Name, identity.RoleAdmin)
-
-## U02 usecase/user — Register: перепутаны аргументы — имя = адрес
-internal/domain/user/usecase.go
-- NewUser(in.Email, hash, in.Name, identity.RoleClient)
-+ NewUser(in.Email, hash, in.Email, identity.RoleClient)
-
-## U03 usecase/user — Register: аудит не пишется
-internal/domain/user/usecase.go
-- 	uc.audit(ctx, auditkit.Entry{ActorID: u.ID, Action: "register", Resource: "user", ResourceID: u.ID})
-
-## U04 usecase/user — Register: в событии вместо ID — адрес (PII в outbox)
-internal/domain/user/usecase.go
-- UserRegistered{ID: u.ID, At: uc.d.Clock.Now()}
-+ UserRegistered{ID: u.Email, At: uc.d.Clock.Now()}
 
 ## U05 usecase/user — hashPassword: пароль длиннее предела хэшера — 500, а не 422
 internal/domain/user/usecase.go
@@ -317,11 +271,6 @@ internal/domain/user/usecase.go
 internal/domain/user/usecase.go
 - 		if in.Name != nil {
 + 		if in.Name != nil && in.Status == nil {
-
-## U24 usecase/user — Register: вставка вне транзакции события
-internal/domain/user/usecase.go
-- uc.d.Repo.Insert(txCtx, u)
-+ uc.d.Repo.Insert(ctx, u)
 
 ## U25 usecase/user — Me: ID вызывающего — через переменную — тот же ID
 = контроль списка эквивалентных: Me читает тот же ID (archtest видит ключ и в переменной)
@@ -1248,11 +1197,6 @@ internal/domain/user/delivery/http/handler.go
 - upd := user.UpdateInput{Name: in.Body.Name, Version: in.Body.Version}
 + upd := user.UpdateInput{Name: in.Body.Name, Version: 0}
 
-## UH4 handler — register: 200 вместо 201
-internal/domain/user/delivery/http/handler.go
-- DefaultStatus: http.StatusCreated,
-+ DefaultStatus: http.StatusOK,
-
 ## UH5 handler — пустая правка: 422 вместо 400
 internal/domain/user/delivery/http/handler.go
 - Err: user.ErrNoUpdateFields, Status: http.StatusBadRequest,
@@ -1262,11 +1206,6 @@ internal/domain/user/delivery/http/handler.go
 internal/domain/user/delivery/http/handler.go
 - noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, statusTransitionRule, authgate.ForbiddenRule)
 + noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, authgate.ForbiddenRule)
-
-## UH7 handler — register: схема не проверяет формат email
-internal/domain/user/delivery/http/dto.go
-- json:"email"    format:"email"   maxLength:"254"
-+ json:"email"    maxLength:"254"
 
 ## UH8 handler — list: схема пускает status=deleted
 internal/domain/user/delivery/http/dto.go
@@ -1298,15 +1237,6 @@ internal/domain/user/delivery/http/handler.go
 - out.Body.Total = total
 + out.Body.Total = total - total + len(list)
 
-## UH14 handler — register: имя = адрес
-internal/domain/user/delivery/http/handler.go
-- 		Email:    in.Body.Email,
-- 		Password: in.Body.Password,
-- 		Name:     in.Body.Name,
-+ 		Email:    in.Body.Email,
-+ 		Password: in.Body.Password,
-+ 		Name:     in.Body.Email,
-
 ## UH15 handler — устаревшая версия: 412 вместо 409
 internal/domain/user/delivery/http/handler.go
 - Err: user.ErrConcurrentUpdate, Status: http.StatusConflict,
@@ -1329,16 +1259,6 @@ internal/domain/user/delivery/http/handler.go
 + 	out.Body.Data.FromEntity(u)
 + 	out.Body.Data.Email = ""
 + 	return out, nil
-
-## UH17 handler — register: 503 перегрузки хэшера не объявлен в OpenAPI
-internal/domain/user/delivery/http/handler.go
-- alreadyExistsRule, busyRule, authlimit.Rule)
-+ alreadyExistsRule, authlimit.Rule)
-
-## UH18 handler — register: перегрузка хэшера — 500 вместо 503
-internal/domain/user/delivery/http/handler.go
-- Err: user.ErrBusy, Status: http.StatusServiceUnavailable,
-+ Err: user.ErrBusy, Status: http.StatusInternalServerError,
 
 ## M20b platform/authgate — общее ForbiddenRule: 403 → 401
 internal/platform/authgate/forbidden.go
@@ -1939,11 +1859,6 @@ internal/domain/user/policy.go
 internal/domain/user/trusted.go
 - return t.d.Repo.GetByEmail(ctx, emailKey(email))
 + return t.d.Repo.GetByEmail(ctx, email)
-
-## RA38 handler — register: схема не держит предел имени (отказ — кодом домена, а не VALIDATION_FAILED)
-internal/domain/user/delivery/http/dto.go
-- Name     string `json:"name"     maxLength:"200"  minLength:"1"   required:"true"`
-+ Name     string `json:"name"     minLength:"1"   required:"true"`
 
 ## RA39 handler — update: схема не держит предел имени
 internal/domain/user/delivery/http/dto.go
