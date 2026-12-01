@@ -5,14 +5,14 @@ CanList/CanChangeStatus = admin-only; CanGetByID/CanUpdate/CanDelete = selfOrAdm
 import pytest
 
 from client.http import Api
-from conftest import RegisteredUser
+from conftest import SeededUser
 from infra.pg import Pg
 from scenarios.auth import login
 
 
 @pytest.mark.smoke
 @pytest.mark.e2e
-def test_list_admin_only(api: Api, user: RegisteredUser, admin: Api) -> None:
+def test_list_admin_only(api: Api, user: SeededUser, admin: Api) -> None:
     login(api, user.email, user.password)
     # client → 403
     assert api.status("GET", "/api/users") == 403
@@ -25,7 +25,7 @@ def test_list_admin_only(api: Api, user: RegisteredUser, admin: Api) -> None:
 @pytest.mark.smoke
 @pytest.mark.e2e
 def test_get_by_id_self_or_admin(
-    api: Api, user: RegisteredUser, other_user: RegisteredUser, admin: Api, pg: Pg
+    api: Api, user: SeededUser, other_user: SeededUser, admin: Api, pg: Pg
 ) -> None:
     login(api, user.email, user.password)
     me = api.me()
@@ -42,7 +42,7 @@ def test_get_by_id_self_or_admin(
 @pytest.mark.smoke
 @pytest.mark.e2e
 def test_update_delete_cross_user_forbidden(
-    api: Api, user: RegisteredUser, other_user: RegisteredUser, pg: Pg
+    api: Api, user: SeededUser, other_user: SeededUser, pg: Pg
 ) -> None:
     login(api, user.email, user.password)
     other_row = pg.users_row(other_user.email)

@@ -1,6 +1,7 @@
 """Типизированная интроспекция Postgres стека (порт проброшен на 127.0.0.1:5432).
 
-Только чтение для ассертов side-effects. Схема — migrations/; таблицы китов golibinfra: сессии
+Чтение для ассертов side-effects; пишет только insert_user — учётные записи client
+теста. Схема — migrations/; таблицы китов golibinfra: сессии
 refresh — authnkit/session/pgstore (authn_sessions, authn_session_tokens), outbox_<domain> —
 outboxkit/pgstore (TableMigrations), bruteforce_attempts — bruteforcekit/pgstore.
 """
@@ -59,6 +60,18 @@ class Pg:
         return None if r is None else next(iter(r.values()))
 
     # --- domain helpers (schema-coupled, осознанно при «максимуме») ---
+
+    def insert_user(self, email: str, name: str, *, password_of: str) -> str:
+        """Учётная запись client прямо в базе, мимо API. Хэш пароля — копия хэша
+        учётной записи password_of: Argon2id харнес не считает, пароль новой — пароль той."""
+        uid = self.scalar(
+            "INSERT INTO users (email, password_hash, name) "
+            "SELECT %s, password_hash, %s FROM users WHERE LOWER(email) = LOWER(%s) "
+            "RETURNING id::text",
+            [email, name, password_of],
+        )
+        assert uid is not None, f"no account {password_of} to copy the password hash from"
+        return str(uid)
 
     def users_row(self, email: str) -> dict[str, Any] | None:
         return self.row(

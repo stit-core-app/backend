@@ -8,14 +8,14 @@ import pytest
 
 from client.http import Api
 from client.models import UserUpdateRequest
-from conftest import RegisteredUser
+from conftest import SeededUser
 from infra import outbox
 from infra.pg import Pg
 from scenarios.auth import login
 
 
 @pytest.mark.e2e
-def test_patch_user(api: Api, user: RegisteredUser, admin: Api, pg: Pg) -> None:
+def test_patch_user(api: Api, user: SeededUser, admin: Api, pg: Pg) -> None:
     login(api, user.email, user.password)
     me = api.me()
     path = f"/api/users/{me.id}"
@@ -54,7 +54,7 @@ def test_patch_user(api: Api, user: RegisteredUser, admin: Api, pg: Pg) -> None:
 
 
 @pytest.mark.e2e
-def test_delete_user(api: Api, user: RegisteredUser, admin: Api, pg: Pg) -> None:
+def test_delete_user(api: Api, user: SeededUser, admin: Api, pg: Pg) -> None:
     row = pg.users_row(user.email)
     assert row is not None
     uid = str(row["id"])

@@ -37,8 +37,9 @@ Showcase полного async-пути — `e2e/test_event_flow.py`. Bruteforce-
 гоняет one-off `cmd/seed-admin`, если он есть (своя идентичность; креды
 `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` из `.env.local`, дефолты в `up.sh`), `api`
 ждёт его completed. Фикстура
-`admin` логинится этими кредами; `other_user` — второй client для
-cross-user 403.
+`admin` логинится этими кредами. `user` и `other_user` (второй client для
+cross-user 403) — учётные записи client, которые харнес заводит прямо в базе стека
+(`Pg.insert_user`): Argon2id он не считает, поэтому их пароль — пароль admin стека.
 
 ## Покрытие и границы
 

@@ -3,12 +3,12 @@
 import pytest
 
 from client.http import Api
-from conftest import RegisteredUser
+from conftest import SeededUser
 
 
 @pytest.mark.e2e
 def test_list_shape_and_pagination(
-    user: RegisteredUser, other_user: RegisteredUser, admin: Api
+    user: SeededUser, other_user: SeededUser, admin: Api
 ) -> None:
     # user/other_user уже зарегистрированы фикстурами → ≥2 строки
     body = admin.expect("GET", "/api/users?page=1&size=2", expected=200).json()

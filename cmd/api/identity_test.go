@@ -294,7 +294,7 @@ func noAuthRateLimit(t *testing.T) {
 // Письма сброса в один ящик — не чаще паузы на учётную запись, с каких бы адресов ни шли запросы: лимит адреса
 // клиента её не заменяет.
 func TestIdentity_ResetMailPause(t *testing.T) {
-	serviceEnv(t)
+	pg := serviceEnv(t)
 	noAuthRateLimit(t)
 	t.Setenv("HTTP_TRUST_PROXY_HOPS", "1")
 	logs, mail := &requestLog{}, &mailTap{}
@@ -306,7 +306,7 @@ func TestIdentity_ResetMailPause(t *testing.T) {
 	defer app.RequireStop()
 	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
 	const victim = "victim@example.com"
-	api.register(victim)
+	seedUser(t, pg.Pool(t), victim)
 
 	for i := range 3 {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, api.base+"/api/auth/password-reset/request",
@@ -339,7 +339,7 @@ func TestIdentity_ResetIssueBusyIsPause(t *testing.T) {
 	defer app.RequireStop()
 	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 10*time.Second)}
 	const victim = "busy@example.com"
-	id := api.register(victim)
+	id := seedUser(t, pg.Pool(t), victim)
 
 	neighbour, err := pg.Pool(t).Begin(t.Context())
 	require.NoError(t, err)
@@ -425,18 +425,25 @@ func (a sessionAPI) call(method, path, body string, cookies map[string]string) (
 	return resp.StatusCode, data, got
 }
 
-// register заводит пользователя и отдаёт его ID.
-func (a sessionAPI) register(email string) string {
-	a.t.Helper()
-	status, body, _ := a.call(http.MethodPost, "/api/auth/register", `{"email":"`+email+`","password":"`+sessionPassword+`","name":"S"}`, nil)
-	require.Equal(a.t, http.StatusCreated, status, "register %s: %s", email, body)
-	var created struct {
-		Data struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	require.NoError(a.t, json.Unmarshal(body, &created))
-	return created.Data.ID
+// seedUser заводит учётную запись client с паролем sessionPassword прямо в базе, мимо API, и отдаёт её ID.
+func seedUser(t *testing.T, db *pgxpool.Pool, email string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, db.QueryRow(t.Context(), `INSERT INTO users (email, password_hash, name) VALUES ($1, $2, 'S') RETURNING id`,
+		email, sessionHash(t)).Scan(&id), "seed %s", email)
+	return id
+}
+
+// sessionHash — хэш sessionPassword хэшером кита с параметрами окружения сервиса (serviceEnv): вход его проверит.
+func sessionHash(t *testing.T) string {
+	t.Helper()
+	cfg, err := authnkit.NewArgon2idConfig()
+	require.NoError(t, err)
+	hasher, err := authnkit.NewArgon2idHasher(cfg)
+	require.NoError(t, err)
+	hash, err := hasher.Hash(t.Context(), sessionPassword)
+	require.NoError(t, err)
+	return hash
 }
 
 // login открывает сессию и отдаёт её cookie.
@@ -540,7 +547,7 @@ func TestSessions(t *testing.T) {
 	db := pg.Pool(t)
 
 	const alice = "alice@example.com"
-	aliceID := api.register(alice)
+	aliceID := seedUser(t, db, alice)
 
 	// Повтор погашенного токена, когда следующий уже обновил сессию, — не потерянный ответ: сессия закрыта целиком,
 	// повтор — в аудите учётной записи.
@@ -563,7 +570,7 @@ func TestSessions(t *testing.T) {
 	// токен, и сессия живёт им; токен потерянного ответа погашен — предъявленный, он закрывает сессию как повтор.
 	t.Run("a retry in the window renews the session, the token of the lost answer is a reuse", func(t *testing.T) {
 		const henry = "henry@example.com"
-		henryID := api.register(henry)
+		henryID := seedUser(t, db, henry)
 		c := api.login(henry, sessionPassword)
 		status, lost := api.refresh(c)
 		require.Equal(t, http.StatusNoContent, status)
@@ -606,7 +613,7 @@ func TestSessions(t *testing.T) {
 	// входит без Origin.
 	t.Run("a login from a sibling page is refused, a client without Origin logs in", func(t *testing.T) {
 		const mallory = "mallory@example.com"
-		malloryID := api.register(mallory)
+		malloryID := seedUser(t, db, mallory)
 		credentials := `{"email":"` + mallory + `","password":"` + sessionPassword + `"}`
 
 		sibling := sessionAPI{t: t, base: api.base, client: &http.Client{Timeout: 10 * time.Second, Transport: originTransport{origin: "https://evil.example.com"}}}
@@ -625,7 +632,7 @@ func TestSessions(t *testing.T) {
 	// список всех пользователей и чужую учётную запись.
 	t.Run("a client session is refused admin operations", func(t *testing.T) {
 		const bob = "bob@example.com"
-		api.register(bob)
+		seedUser(t, db, bob)
 		c := api.login(bob, sessionPassword)
 
 		status, body, _ := api.call(http.MethodGet, "/api/users", "", c)
@@ -662,7 +669,7 @@ func TestSessions(t *testing.T) {
 	// остаётся один токен — выданный последним; клиент, сохранивший другой, закроет сессию следующим обновлением.
 	t.Run("parallel refreshes with one token all pass, one token stays live", func(t *testing.T) {
 		const erin = "erin@example.com"
-		erinID := api.register(erin)
+		erinID := seedUser(t, db, erin)
 		c := api.login(erin, sessionPassword)
 		const n = 8
 		codes, issued, errs := make([]string, n), make([]string, n), make([]error, n)
@@ -693,7 +700,7 @@ func TestSessions(t *testing.T) {
 	const newPassword = "new-password123"
 	t.Run("a failed revocation rolls back the password change", func(t *testing.T) {
 		const frank = "frank@example.com"
-		frankID := api.register(frank)
+		frankID := seedUser(t, db, frank)
 		c := api.login(frank, sessionPassword)
 		_, err := db.Exec(t.Context(), `ALTER TABLE authn_sessions RENAME TO authn_sessions_offline`)
 		require.NoError(t, err)
@@ -786,7 +793,7 @@ func TestSessions(t *testing.T) {
 	// Ссылка сброса действует, пока учётная запись не менялась после письма: смена пароля её гасит.
 	t.Run("a reset link mailed before a password change does not change the password", func(t *testing.T) {
 		const grace = "grace@example.com"
-		api.register(grace)
+		seedUser(t, db, grace)
 		mailed, _ := mail.sent()
 		status, _, _ := api.call(http.MethodPost, "/api/auth/password-reset/request", `{"email":"`+grace+`"}`, nil)
 		require.Equal(t, http.StatusNoContent, status)
@@ -807,11 +814,11 @@ func TestSessions(t *testing.T) {
 
 	t.Run("blocking closes every session, the blocked does not log in", func(t *testing.T) {
 		const admin, carol = "admin@example.com", "carol@example.com"
-		adminID := api.register(admin)
+		adminID := seedUser(t, db, admin)
 		_, err := db.Exec(t.Context(), `UPDATE users SET role = 'admin' WHERE id = $1`, adminID)
 		require.NoError(t, err)
 		adminCookies := api.login(admin, sessionPassword)
-		carolID := api.register(carol)
+		carolID := seedUser(t, db, carol)
 		c := api.login(carol, sessionPassword)
 		var version int
 		require.NoError(t, db.QueryRow(t.Context(), `SELECT version FROM users WHERE id = $1`, carolID).Scan(&version))
@@ -827,7 +834,7 @@ func TestSessions(t *testing.T) {
 
 	t.Run("deletion closes every session", func(t *testing.T) {
 		const dave = "dave@example.com"
-		daveID := api.register(dave)
+		daveID := seedUser(t, db, dave)
 		c := api.login(dave, sessionPassword)
 
 		status, body, _ := api.call(http.MethodDelete, "/api/users/"+daveID, "", c)
@@ -879,7 +886,7 @@ func TestSessions_LoginDuringPasswordChange(t *testing.T) {
 	api := sessionAPI{t: t, base: "http://" + srv.Addr().String(), client: browser(t, nil, 30*time.Second)}
 
 	const email, newPassword = "race@example.com", "new-password123"
-	id := api.register(email)
+	id := seedUser(t, pg.Pool(t), email)
 	victim := api.login(email, sessionPassword)
 
 	var (

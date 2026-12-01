@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from client.http import Api
-from client.models import LoginRequest, RegisterRequest
+from client.models import LoginRequest
 from infra.nats import NatsCollector
 from infra.pg import Pg
 
@@ -35,7 +35,7 @@ def _read_endpoints() -> dict[str, str]:
 
 
 @dataclass(frozen=True)
-class RegisteredUser:
+class SeededUser:
     email: str
     password: str
     name: str
@@ -88,40 +88,46 @@ def api(stack: str) -> Iterator[Api]:
         yield client
 
 
-@pytest.fixture
-def user(api: Api) -> RegisteredUser:
-    u = RegisteredUser(
-        email=f"e2e-{uuid.uuid4().hex[:12]}@example.com",
-        password="e2e-pass-12345",
-        name="E2E Tester",
+def _admin_credentials() -> tuple[str, str]:
+    """Адрес и пароль admin стека: его заводит cmd/seed-admin при старте стека."""
+    return (
+        _env_local("E2E_ADMIN_EMAIL", "e2e-admin@example.com"),
+        _env_local("E2E_ADMIN_PASSWORD", "e2e-admin-pass-1234"),
     )
-    api.register(RegisterRequest(email=u.email, password=u.password, name=u.name))
+
+
+def _seed_user(pg: Pg, prefix: str, name: str) -> SeededUser:
+    """client прямо в базе стека, мимо API: seed-admin заводит только admin.
+    Пароль — пароль admin стека."""
+    admin_email, admin_password = _admin_credentials()
+    u = SeededUser(
+        email=f"{prefix}-{uuid.uuid4().hex[:12]}@example.com",
+        password=admin_password,
+        name=name,
+    )
+    pg.insert_user(u.email, u.name, password_of=admin_email)
     return u
+
+
+@pytest.fixture
+def user(pg: Pg) -> SeededUser:
+    return _seed_user(pg, "e2e", "E2E Tester")
 
 
 @pytest.fixture
 def admin(stack: str) -> Iterator[Api]:
     """Api, залогиненный как admin. Самого админа создаёт cmd/seed-admin
     one-off при старте стека; здесь только login кредами из .env.local."""
-    email = _env_local("E2E_ADMIN_EMAIL", "e2e-admin@example.com")
-    password = _env_local("E2E_ADMIN_PASSWORD", "e2e-admin-pass-1234")
+    email, password = _admin_credentials()
     with Api(stack) as client:
         client.login(LoginRequest(email=email, password=password))
         yield client
 
 
 @pytest.fixture
-def other_user(stack: str) -> RegisteredUser:
-    """Второй обычный client (cross-user 403). Регистрируется своим Api,
-    чтобы не трогать cookie-сессию теста."""
-    u = RegisteredUser(
-        email=f"other-{uuid.uuid4().hex[:12]}@example.com",
-        password="e2e-pass-12345",
-        name="Other User",
-    )
-    with Api(stack) as c:
-        c.register(RegisterRequest(email=u.email, password=u.password, name=u.name))
-    return u
+def other_user(pg: Pg) -> SeededUser:
+    """Второй обычный client (cross-user 403)."""
+    return _seed_user(pg, "other", "Other User")
 
 
 @pytest.fixture(scope="session")

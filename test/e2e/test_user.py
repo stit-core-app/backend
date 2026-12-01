@@ -3,14 +3,14 @@
 import pytest
 
 from client.http import Api
-from conftest import RegisteredUser
+from conftest import SeededUser
 from infra.pg import Pg
 from scenarios.auth import login
 from scenarios.user import get_user
 
 
 @pytest.mark.e2e
-def test_user_lookup_by_id(api: Api, user: RegisteredUser, pg: Pg) -> None:
+def test_user_lookup_by_id(api: Api, user: SeededUser, pg: Pg) -> None:
     login(api, user.email, user.password)
     me = api.me()
     fetched = get_user(api, me.id)

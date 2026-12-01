@@ -10,7 +10,7 @@ import pytest
 
 from client.http import Api
 from client.models import ChangePasswordRequest
-from conftest import RegisteredUser
+from conftest import SeededUser
 from infra.pg import Pg
 from scenarios.auth import login, replay_refresh_status, rotate_refresh
 
@@ -21,7 +21,7 @@ def _open(sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 @pytest.mark.smoke
 def test_auth_cookie_flow(
-    api: Api, user: RegisteredUser, stack: str, pg: Pg
+    api: Api, user: SeededUser, stack: str, pg: Pg
 ) -> None:
     urow = pg.users_row(user.email)
     assert urow is not None
@@ -67,7 +67,7 @@ def test_auth_cookie_flow(
 
 @pytest.mark.smoke
 def test_bruteforce_counter_persisted(
-    api: Api, user: RegisteredUser, pg: Pg
+    api: Api, user: SeededUser, pg: Pg
 ) -> None:
     assert pg.bruteforce_for(user.email) == []
     assert (
@@ -85,7 +85,7 @@ def test_bruteforce_counter_persisted(
 
 @pytest.mark.smoke
 def test_bruteforce_lock(
-    api: Api, user: RegisteredUser, other_user: RegisteredUser, pg: Pg
+    api: Api, user: SeededUser, other_user: SeededUser, pg: Pg
 ) -> None:
     # BRUTEFORCE_MAX_FAILURES=5: давим неверным паролем пока не словим 429
     got_lock = False
@@ -127,7 +127,7 @@ def test_bruteforce_lock(
 
 @pytest.mark.smoke
 def test_change_password(
-    api: Api, user: RegisteredUser, stack: str
+    api: Api, user: SeededUser, stack: str
 ) -> None:
     login(api, user.email, user.password)
     new_password = "new-pass-123456"
