@@ -32,6 +32,9 @@
   `sqlc-and-migrations`), а glob'ы `delivery/nats` в `paths:` правил `events-and-messaging` и `infra-impact` не
   требуют подписчика; либо гейт сверяет их, как у `identity: external`. Форк правит у себя то, что роняет гейт,
   перенос обвязки даст в этих файлах один конфликт. Триггер: задача шаблона.
+- **template-harness-line-length** — в шаблоне `go-backend-template` комментарий над `E2E_ORIGIN` в
+  `test/client/http.py` (из `e31f1c7`) длиннее 100 символов: `make e2e` падает на ruff харнеса до стека. Форк
+  его перенёс, в шаблоне — той же задачей, что `template-own-identity-prune`. Триггер: задача шаблона.
 - **rules-nats-paths** — вернуть строку пути `delivery/nats` в `paths:` правил `.claude/rules/events-and-messaging.md`
   (`internal/domain/*/delivery/nats/**`) и `.claude/rules/infra-impact.md` (`**/delivery/nats/**`): без подписчика гейт
   `TestRulesAndSkillsLoad` её не пускает. Шаблон — задачей `template-own-identity-prune`. Триггер: первый подписчик

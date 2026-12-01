@@ -34,8 +34,9 @@ class UnexpectedStatus(AssertionError):
         self.got = got
 
 
-# Адрес «страницы SPA» стека (HTTP_CORS_ORIGINS в test/stack/compose.yml): как браузер, клиент шлёт его
-# в Origin — без него изменяющий запрос с cookie сессии сервис отвергает (403 ORIGIN_NOT_ALLOWED).
+# Адрес «страницы SPA» стека (HTTP_CORS_ORIGINS в test/stack/compose.yml): как браузер,
+# клиент шлёт его в Origin — без него изменяющий запрос с cookie сессии сервис отвергает
+# (403 ORIGIN_NOT_ALLOWED).
 E2E_ORIGIN = "http://e2e.localhost"
 
 
