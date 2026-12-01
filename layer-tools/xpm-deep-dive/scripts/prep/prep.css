@@ -1,0 +1,520 @@
+/* prep.css — вид PDF подготовки к сессии картирования (xpm.py prep-pdf): токены и вёрстка листов.
+   Спокойный нейтральный стиль карт: бумажный светлый фон, почти чёрные знаки, серые пояснения и разделители;
+   акцентный цвет — только у барьеров. Системный sans, номера и время — табличными цифрами.
+   Шаблон страницы — prep.html рядом; текст подвала с номерами страниц дописывает xpm.py. */
+
+:root {
+  /* цвет */
+  --xp-paper: #f6f5f1;          /* фон листа */
+  --xp-paper-2: #eeebe4;        /* плашки, метки, внешнее кольцо */
+  --xp-paper-3: #e3dfd6;        /* внутренние кольца луковицы */
+  --xp-ink: #1e1d1b;            /* знаки и основной текст */
+  --xp-ink-2: #57554f;          /* пояснения */
+  --xp-ink-3: #8c8981;          /* подписи, номера, второстепенное */
+  --xp-rule: #c8c4ba;           /* разделители */
+  --xp-rule-2: #dcd8cf;         /* тонкие линейки таблиц и рядов */
+  --xp-barrier: #a5304f;        /* барьеры — единственный акцент */
+  --xp-barrier-2: #f2e1e6;      /* подложка барьера */
+
+  /* шрифт */
+  --xp-font: system-ui, -apple-system, "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --xp-text-xs: 6.5pt;
+  --xp-text-s: 7.5pt;
+  --xp-text: 8.6pt;
+  --xp-text-m: 10pt;
+  --xp-text-l: 12.5pt;
+  --xp-text-xl: 23pt;
+  --xp-leading: 1.42;
+  --xp-leading-tight: 1.2;
+  --xp-caps: 0.07em;            /* разрядка прописных подписей */
+
+  /* пространство */
+  --xp-s1: 1mm;
+  --xp-s2: 2mm;
+  --xp-s3: 3mm;
+  --xp-s4: 4.5mm;
+  --xp-s5: 7mm;
+  --xp-s6: 11mm;
+
+  /* линии и формы */
+  --xp-hair: 0.35pt;
+  --xp-line: 0.6pt;
+  --xp-line-2: 0.9pt;
+  --xp-radius: 0.6mm;
+  --xp-box: 2.7mm;              /* квадрат для отметки на сессии */
+}
+
+/* ------------------------------------------------------------ листы */
+
+@page {
+  size: A4 portrait;
+  margin: 14mm 15mm 15mm;
+  background: var(--xp-paper);
+  @bottom-left {
+    font: 400 var(--xp-text-xs)/1.2 var(--xp-font);
+    color: var(--xp-ink-3);
+    vertical-align: top;
+    padding-top: 4.5mm;
+  }
+  @bottom-right {
+    font: 400 var(--xp-text-xs)/1.2 var(--xp-font);
+    color: var(--xp-ink-3);
+    font-variant-numeric: tabular-nums;
+    vertical-align: top;
+    padding-top: 4.5mm;
+  }
+}
+
+@page sheet {
+  size: A4 landscape;
+  margin: 9mm 10mm 10mm;
+  @bottom-left { padding-top: 3mm; }
+  @bottom-right { padding-top: 3mm; }
+}
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  margin: 0;
+  color: var(--xp-ink);
+  font: 400 var(--xp-text)/var(--xp-leading) var(--xp-font);
+  font-variant-numeric: tabular-nums;
+  font-kerning: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+h1, h2, h3, p, ul, ol { margin: 0; }
+.muted { color: var(--xp-ink-2); }
+.small { font-size: var(--xp-text-s); }
+.strong { font-weight: 600; }
+
+.box {
+  display: inline-block;
+  flex: none;
+  width: var(--xp-box);
+  height: var(--xp-box);
+  border: var(--xp-line) solid var(--xp-ink-2);
+  border-radius: 0.5mm;
+}
+
+/* ------------------------------------------------------------ титул */
+
+.cover {
+  break-after: page;
+  min-height: 262mm;
+  display: flex;
+  flex-direction: column;
+}
+
+.kicker {
+  font-size: var(--xp-text-s);
+  letter-spacing: var(--xp-caps);
+  text-transform: uppercase;
+  color: var(--xp-ink-3);
+  padding-bottom: var(--xp-s3);
+  border-bottom: var(--xp-line) solid var(--xp-rule);
+}
+
+.cover h1 {
+  margin-top: var(--xp-s6);
+  max-width: 160mm;
+  font-size: var(--xp-text-xl);
+  line-height: 1.12;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cover-sub {
+  margin-top: var(--xp-s3);
+  font-size: var(--xp-text-m);
+  color: var(--xp-ink-2);
+}
+
+.cover-grid {
+  margin-top: var(--xp-s6);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--xp-s5);
+}
+
+.kv {
+  padding: var(--xp-s2) 0 var(--xp-s3);
+  border-top: var(--xp-hair) solid var(--xp-rule);
+  break-inside: avoid;
+}
+
+.kv .k {
+  margin-bottom: 0.8mm;
+  font-size: var(--xp-text-xs);
+  letter-spacing: var(--xp-caps);
+  text-transform: uppercase;
+  color: var(--xp-ink-3);
+}
+
+.cover-toc { margin-top: var(--xp-s6); }
+
+.cover-toc .k {
+  margin-bottom: var(--xp-s2);
+  font-size: var(--xp-text-xs);
+  letter-spacing: var(--xp-caps);
+  text-transform: uppercase;
+  color: var(--xp-ink-3);
+}
+
+.cover-toc ol {
+  list-style: none;
+  padding: 0;
+  columns: 2;
+  column-gap: var(--xp-s5);
+}
+
+.cover-toc li {
+  display: grid;
+  grid-template-columns: 6mm 1fr;
+  padding: 1.3mm 0;
+  border-top: var(--xp-hair) solid var(--xp-rule-2);
+  break-inside: avoid;
+}
+
+.toc-n { color: var(--xp-ink-3); }
+
+.cover-foot {
+  margin-top: auto;
+  padding-top: var(--xp-s3);
+  border-top: var(--xp-line) solid var(--xp-rule);
+  display: grid;
+  gap: var(--xp-s1);
+  font-size: var(--xp-text-s);
+}
+
+/* ------------------------------------------------------------ разделы */
+
+.sec { margin-top: var(--xp-s5); }
+.cover + .sec { margin-top: 0; }
+
+.sec h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--xp-s2);
+  margin-bottom: var(--xp-s3);
+  padding-top: var(--xp-s2);
+  border-top: var(--xp-line-2) solid var(--xp-ink);
+  font-size: var(--xp-text-l);
+  font-weight: 620;
+  break-after: avoid;
+}
+
+.sec h2 .num {
+  min-width: 5mm;
+  font-size: var(--xp-text-s);
+  font-weight: 500;
+  color: var(--xp-ink-3);
+}
+
+h3 {
+  margin: var(--xp-s4) 0 var(--xp-s2);
+  font-size: var(--xp-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--xp-caps);
+  text-transform: uppercase;
+  color: var(--xp-ink-3);
+  break-after: avoid;
+}
+
+.lead {
+  max-width: 170mm;
+  font-size: var(--xp-text-m);
+  line-height: 1.45;
+}
+
+.after { margin-top: var(--xp-s2); }
+
+/* ------------------------------------------------------------ таблицы и списки */
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--xp-text-s);
+  line-height: 1.38;
+}
+
+/* верхний отступ заголовка: повтор шапки на новом листе не задевает буквами низ предыдущего */
+.tbl th {
+  padding: 1.2mm var(--xp-s2) var(--xp-s1) 0;
+  border-bottom: var(--xp-line) solid var(--xp-rule);
+  text-align: left;
+  vertical-align: bottom;
+  font-size: var(--xp-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--xp-caps);
+  text-transform: uppercase;
+  color: var(--xp-ink-3);
+}
+
+.tbl td {
+  padding: var(--xp-s2) var(--xp-s2) var(--xp-s2) 0;
+  border-bottom: var(--xp-hair) solid var(--xp-rule-2);
+  vertical-align: top;
+}
+
+.tbl tr { break-inside: avoid; }
+.tbl .cell { break-inside: avoid; }
+.tbl th:last-child, .tbl td:last-child { padding-right: 0; }
+.num-cell { white-space: nowrap; color: var(--xp-ink-2); }
+
+ul.list { list-style: none; padding: 0; }
+ul.list li { position: relative; padding-left: 3mm; margin-bottom: 0.9mm; }
+ul.list li:last-child { margin-bottom: 0; }
+ul.list li::before { content: "–"; position: absolute; left: 0; color: var(--xp-ink-3); }
+
+.check { list-style: none; padding: 0; display: grid; gap: var(--xp-s2); }
+.check li { display: flex; gap: var(--xp-s2); align-items: flex-start; break-inside: avoid; }
+.check .box { margin-top: 0.5mm; }
+
+/* ------------------------------------------------------------ луковица */
+
+.onion {
+  display: grid;
+  grid-template-columns: 60mm 1fr;
+  gap: var(--xp-s5);
+  align-items: start;
+  break-inside: avoid;
+}
+
+.onion-svg { display: block; }
+.on-ring { stroke: var(--xp-rule); stroke-width: 0.25; }
+.on-ring-0 { fill: var(--xp-paper-2); }
+.on-ring-1 { fill: var(--xp-paper-3); }
+.on-num { fill: var(--xp-ink-2); font-family: var(--xp-font); font-weight: 600; }
+
+.rings { display: grid; gap: var(--xp-s2); }
+
+.ring {
+  display: grid;
+  grid-template-columns: 6mm 1fr;
+  gap: var(--xp-s2);
+  padding-top: var(--xp-s2);
+  border-top: var(--xp-hair) solid var(--xp-rule-2);
+}
+
+.ring-n { font-weight: 600; color: var(--xp-ink-2); }
+
+/* ------------------------------------------------------------ вопросы */
+
+.block { margin-bottom: var(--xp-s5); }
+.block:last-child { margin-bottom: 0; }
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--xp-s3);
+  padding-bottom: var(--xp-s1);
+  border-bottom: var(--xp-hair) solid var(--xp-rule);
+  break-after: avoid;
+}
+
+.block-n {
+  white-space: nowrap;
+  font-size: var(--xp-text-xs);
+  letter-spacing: var(--xp-caps);
+  text-transform: uppercase;
+  color: var(--xp-ink-3);
+}
+
+.block-title { font-size: var(--xp-text-m); font-weight: 620; }
+
+.block-for {
+  margin: var(--xp-s1) 0 0;
+  font-size: var(--xp-text-s);
+  color: var(--xp-ink-2);
+  break-after: avoid;
+}
+
+.qs { list-style: none; padding: 0; }
+
+.q {
+  --q-indent: calc(var(--xp-box) + 7mm + 2 * var(--xp-s2));
+  padding: var(--xp-s2) 0 var(--xp-s3);
+  border-bottom: var(--xp-hair) dashed var(--xp-rule-2);
+  break-inside: avoid;
+}
+
+.q:last-child { border-bottom: 0; }
+.q-head { display: flex; gap: var(--xp-s2); align-items: flex-start; }
+.q-head .box { margin-top: 0.55mm; }
+.q-n { min-width: 7mm; color: var(--xp-ink-3); }
+.q-text { font-weight: 560; }
+
+.probes { list-style: none; margin-top: var(--xp-s1); padding: 0 0 0 var(--q-indent); color: var(--xp-ink-2); }
+.probes li { position: relative; padding-left: 3.4mm; margin-bottom: 0.6mm; }
+.probes li::before { content: "→"; position: absolute; left: 0; color: var(--xp-ink-3); }
+
+.q-meta { margin-top: 1mm; padding-left: var(--q-indent); font-size: var(--xp-text-s); }
+.q-why { color: var(--xp-ink-2); }
+.q-sep { display: inline-block; width: var(--xp-s3); }
+
+.tag {
+  display: inline-block;
+  margin: 0 0.8mm 0.6mm 0;
+  padding: 0.1mm 1.4mm 0.2mm;
+  border: var(--xp-hair) solid var(--xp-rule);
+  border-radius: 0.8mm;
+  background: var(--xp-paper-2);
+  font-size: var(--xp-text-xs);
+  color: var(--xp-ink-2);
+}
+
+.tag-barrier { color: var(--xp-barrier); border-color: var(--xp-barrier); background: var(--xp-barrier-2); }
+
+/* ------------------------------------------------------------ гипотезы, просьбы, памятка */
+
+.kind-barrier { color: var(--xp-barrier); font-weight: 600; }
+.verdict { white-space: nowrap; color: var(--xp-ink-2); }
+.verdict .box { margin: 0 0.8mm 0 0; vertical-align: -0.6mm; }
+.verdict .box ~ .box { margin-left: 2mm; }
+
+.memo {
+  counter-reset: memo;
+  list-style: none;
+  padding: var(--xp-s3) var(--xp-s4);
+  border-radius: var(--xp-radius);
+  background: var(--xp-paper-2);
+  display: grid;
+  gap: var(--xp-s2);
+  break-inside: avoid;
+}
+
+.memo li { counter-increment: memo; display: grid; grid-template-columns: 6mm 1fr; }
+.memo li::before { content: counter(memo); font-weight: 600; color: var(--xp-ink-3); }
+
+/* ------------------------------------------------------------ документ участникам встречи */
+
+.lead-block { padding-bottom: var(--xp-s2); }
+
+.doc-title {
+  margin-top: var(--xp-s5);
+  max-width: 165mm;
+  font-size: 19pt;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.facts-row {
+  margin-top: var(--xp-s5);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: var(--xp-s5);
+}
+
+.bounds {
+  margin-top: var(--xp-s4);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--xp-s5);
+}
+
+.after-0 { margin-bottom: var(--xp-s3); }
+
+.talk {
+  padding: var(--xp-s3) var(--xp-s4);
+  border-radius: var(--xp-radius);
+  background: var(--xp-paper-2);
+  font-size: var(--xp-text-m);
+  line-height: 1.5;
+  break-inside: avoid;
+}
+
+/* ------------------------------------------------------------ заготовка карты: альбомный лист */
+
+.sheet {
+  page: sheet;
+  break-before: page;
+  height: 188mm;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--xp-s4);
+  margin-bottom: var(--xp-s2);
+  padding-bottom: var(--xp-s2);
+  border-bottom: var(--xp-line-2) solid var(--xp-ink);
+}
+
+.sheet-title { white-space: nowrap; font-size: var(--xp-text-l); font-weight: 620; }
+.sheet-sub { text-align: right; font-size: var(--xp-text-s); color: var(--xp-ink-2); }
+.sheet-box { flex: none; height: 158mm; }
+.sheet-svg { display: block; }
+
+.sheet-legend {
+  margin-top: auto;
+  padding-top: var(--xp-s2);
+  border-top: var(--xp-hair) solid var(--xp-rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--xp-s1) var(--xp-s4);
+  font-size: var(--xp-text-xs);
+  color: var(--xp-ink-2);
+}
+
+.sheet-legend span { display: inline-flex; align-items: center; gap: 1.2mm; }
+.lg { width: 3mm; height: 3mm; overflow: visible; }
+.lg-w { width: 4mm; }
+.lg-w2 { width: 6mm; }
+.lg-barrier { fill: none; stroke: var(--xp-barrier); stroke-width: 1.1; stroke-linecap: round; }
+
+/* знаки на заготовке: единица рисунка — миллиметр, d = 3,6 мм (диаметр ключевой точки, xpm.py);
+   линия — 0,12 d, штрих 0,7 d и просвет 0,5 d, точки взаимодействия — шагом 0,5 d (references/notation.md) */
+.sv-rule { stroke: var(--xp-rule); stroke-width: 0.25; }
+.sv-row { stroke: var(--xp-rule-2); stroke-width: 0.2; stroke-dasharray: 0.6 1.2; }
+.sv-stage { stroke: var(--xp-rule); stroke-width: 0.2; stroke-dasharray: 1.4 1.2; }
+.sv-stagename { fill: var(--xp-ink-3); font-family: var(--xp-font); font-weight: 600; letter-spacing: 0.08em; }
+.sv-lane { fill: var(--xp-ink); font-family: var(--xp-font); font-weight: 650; }
+.sv-lane-blank { fill: var(--xp-ink-3); font-weight: 500; }
+.sv-sub { fill: var(--xp-ink-3); font-family: var(--xp-font); }
+.sv-people { fill: var(--xp-ink-2); font-family: var(--xp-font); }
+.sv-rowname { fill: var(--xp-ink-3); font-family: var(--xp-font); letter-spacing: 0.06em; }
+.sv-flow { fill: none; stroke: var(--xp-ink-2); stroke-width: 0.43; stroke-linecap: round; stroke-linejoin: round; }
+.sv-dash { stroke-dasharray: 2.5 1.8; stroke-linecap: butt; }
+.sv-inter { fill: none; stroke: var(--xp-ink-3); stroke-width: 0.43; stroke-dasharray: 0.01 1.8; stroke-linecap: round; }
+.sv-arrow { fill: var(--xp-ink-2); }
+.sv-point { fill: var(--xp-ink); }
+.sv-point-out { fill: var(--xp-paper); stroke: var(--xp-ink); stroke-width: 0.43; }
+.sv-opt { fill: none; stroke: var(--xp-ink-2); stroke-width: 0.43; }
+.sv-wip { fill: none; stroke: var(--xp-ink-3); stroke-width: 0.22; }
+.sv-diamond { fill: var(--xp-paper); stroke: var(--xp-ink); stroke-width: 0.43; }
+.sv-id { fill: var(--xp-ink-3); font-family: var(--xp-font); }
+/* имя узла — точки, вопрос триггера, имя события — одним кеглем и жирностью; подложка цвета бумаги: линии под
+   текстом не мешают читать */
+.sv-name {
+  fill: var(--xp-ink);
+  font-family: var(--xp-font);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--xp-paper);
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+}
+/* подпись ветки развилки — курсивом у начала ветки */
+.sv-branch {
+  fill: var(--xp-ink-2);
+  font-family: var(--xp-font);
+  font-style: italic;
+  paint-order: stroke;
+  stroke: var(--xp-paper);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.sv-mname { fill: var(--xp-ink-2); font-family: var(--xp-font); font-style: italic; }

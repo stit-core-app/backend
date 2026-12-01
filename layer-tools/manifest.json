@@ -1,0 +1,68 @@
+{
+  "template": "business-strategy-template",
+  "tag": "v2.1.3",
+  "commit": "5725b65f7ffa4aafbf531f2ef9fd110881b0c04d",
+  "formats": {
+    "xpm": {
+      "version": 4,
+      "schema": ".claude/skills/xpm-deep-dive/schemas/map.schema.json",
+      "sha256": {
+        "v2.0.0": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.0.1": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.0.2": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.0.3": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.1.0": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.1.1": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.1.2": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.1.3": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272"
+      }
+    },
+    "xpm-prep": {
+      "version": 3,
+      "schema": ".claude/skills/xpm-deep-dive/schemas/prep.schema.json",
+      "sha256": {
+        "v2.0.0": "2140652cd6b8abf85ac58cd333bfefa0d4c7b78f607e9339502b8ad01b7a59c7",
+        "v2.0.1": "2140652cd6b8abf85ac58cd333bfefa0d4c7b78f607e9339502b8ad01b7a59c7",
+        "v2.0.2": "2140652cd6b8abf85ac58cd333bfefa0d4c7b78f607e9339502b8ad01b7a59c7",
+        "v2.0.3": "2140652cd6b8abf85ac58cd333bfefa0d4c7b78f607e9339502b8ad01b7a59c7",
+        "v2.1.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.1.1": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.1.2": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.1.3": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39"
+      }
+    },
+    "context": {
+      "version": 1,
+      "schema": ".claude/skills/method-context/schemas/context.schema.json",
+      "sha256": {
+        "v2.0.0": "66c1a58384299dd32ddf6f635f76c278de98c5996ab530a088681ef20f1fb2ca",
+        "v2.0.1": "66c1a58384299dd32ddf6f635f76c278de98c5996ab530a088681ef20f1fb2ca",
+        "v2.0.2": "66c1a58384299dd32ddf6f635f76c278de98c5996ab530a088681ef20f1fb2ca",
+        "v2.0.3": "66c1a58384299dd32ddf6f635f76c278de98c5996ab530a088681ef20f1fb2ca",
+        "v2.1.0": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.1.1": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.1.2": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.1.3": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97"
+      }
+    }
+  },
+  "files": {
+    "method-context/schemas/context.schema.json": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+    "method-context/scripts/context.py": "56cd58c7b315c13708b873bc10e134c898e14625f5a51ae876f50165d1a86d80",
+    "xpm-deep-dive/examples/clinic/map.md": "4e650b2bd2272159d72ccca1a3e31b2b7215f115a4df395a72e15d83315675ee",
+    "xpm-deep-dive/examples/clinic/map.yaml": "bdb859e60c258e2c9854763ede7459d2770faa5ca0e2f65140599d7e40ef2235",
+    "xpm-deep-dive/examples/clinic/prep.yaml": "c2d67ae6e8084dbb9f9619f2541fc20970fffaf09887ce0179f0792260ed22c5",
+    "xpm-deep-dive/schemas/map.schema.json": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+    "xpm-deep-dive/schemas/prep.schema.json": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+    "xpm-deep-dive/scripts/fixtures/broken/map.yaml": "b9223b362088b60a260ec9cfb5d236c062af2c1b22d16ddeaa03ad624caccf07",
+    "xpm-deep-dive/scripts/fixtures/clean-detail/map.yaml": "3d90a7fa442f3f44b6fa782c8a6c5e07a4269558c5335ead534d7f1523a18bc9",
+    "xpm-deep-dive/scripts/fixtures/clean-to-be/map.yaml": "224c9839964462197159a4304d3279eb34009e061454ccd83169444b5945347f",
+    "xpm-deep-dive/scripts/fixtures/clean/map.yaml": "c58be1e1614c37285f4a08be9bc7b92e0b81adb6051450b723e537f37b415a4d",
+    "xpm-deep-dive/scripts/fixtures/expected.yaml": "dce4d53cdcdcd389c56efb08aeec19a9ed81d04cfd29c5be2f9b9393df23c107",
+    "xpm-deep-dive/scripts/fixtures/seeded/map.yaml": "e2b79cd6e00519e6aa52af08bf0313088dc41ff5021a71fad1bb6a1d72253bae",
+    "xpm-deep-dive/scripts/prep/prep.css": "42a4ef3cfcbafdfff45517950dce030bb12fc027e24e55105a01d098fc1126b1",
+    "xpm-deep-dive/scripts/prep/prep.html": "b32ec3e1b43e53fb337ced924f27a80743e1b598e785a855ad77dfa6c2280d0d",
+    "xpm-deep-dive/scripts/requirements.txt": "8ae6e0190eb69bc25106fa98b93b5e0c61a83f949439f0739d877cb5696947f1",
+    "xpm-deep-dive/scripts/xpm.py": "519ae72d532cbeea17b9f59afd648c08c643c384b90edcaabbde6546829d1ff0"
+  }
+}

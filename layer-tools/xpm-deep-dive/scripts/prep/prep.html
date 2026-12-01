@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Шаблон PDF подготовки к сессии картирования. xpm.py prep-pdf подставляет в метки в двойных фигурных скобках:
+     title — название сессии, css — стили prep.css, page_css — подвал с номерами страниц, body — листы из prep.yaml. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="xpm.py prep-pdf">
+<title>{{title}}</title>
+<style>
+{{css}}
+</style>
+<style>
+{{page_css}}
+</style>
+</head>
+<body>
+<main class="prep">
+{{body}}
+</main>
+</body>
+</html>

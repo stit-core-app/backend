@@ -1,0 +1,194 @@
+# Фикстура самопроверки xpm.py: чистая карта — после build ни одной находки. Имена, трудные для эвристики глагола:
+# «Печать накладной» — существительное, «Хочу вернуть» — мысль покупателя на дорожке актора. Связи — на каждом месте
+# таблицы связей слоя: карта, дорожки, канал, ключевая точка актора, участник совместной точки, узел с материалом.
+xpm: 4
+map:
+  name: Возврат товара
+  system: Возврат товаров интернет-магазина — сайт, поддержка, склад, служба доставки и платёжный шлюз
+  purpose: Найти, где покупатель бросает возврат
+  position: Руководитель клиентского сервиса
+  modality: как есть
+  pair: clean-to-be
+  perspective: путь героя
+  boundary:
+    start: Покупатель решил вернуть товар
+    end: Деньги вернулись покупателю
+  status: draft
+  authors: [Аналитик]
+  context: Магазин одежды; возвращают каждый пятый заказ, возврат идёт неделю.
+  refs:
+    - ref: business:business-problem:dolgiy-vozvrat
+      rel: служит
+      why: Возврат идёт неделю, и покупатели его бросают — карта ищет, на каком шаге
+    - ref: business:offering:dostavka-odezhdy
+      rel: раскрывает
+      why: Возврат — часть доставки одежды с примеркой дома; карта показывает его путь от заявки до денег
+
+lanes:
+  - id: buyer
+    name: Покупатель
+    kind: актор
+    refs:
+      - ref: ajtbd:segment:pokupatel-odezhdy
+        rel: соответствует
+        why: Покупатель, который заказывает одежду с примеркой дома, — тот же сегмент по работам
+        claim: {state: подтверждено, by: Руководитель клиентского сервиса, at: "2026-11-20", origin: агент}
+    rows:
+      - id: main
+      - id: web
+        name: САЙТ
+        channel: web
+  - id: support
+    name: Оператор поддержки
+    kind: агент
+    refs:
+      - ref: business:stakeholder:rukovoditel-podderzhki
+        rel: соответствует
+        why: Роль оператора поддержки ведёт руководитель поддержки — он говорит за неё на сессии
+  - id: courier
+    name: Служба доставки
+    kind: агент
+    external: true
+  - id: stock
+    name: Кладовщик
+    kind: агент
+  - id: pay
+    name: Платёжный шлюз
+    kind: агент
+    form: машина
+    external: true
+
+stages:
+  - {id: s1, name: Заявка, from: С1}
+  - {id: s2, name: Возврат денег, from: "5"}
+
+channels:
+  - id: web
+    name: Сайт
+    refs:
+      - {ref: "business:channel:sayt-magazina", rel: соответствует, why: Сайт карты — сайт магазина из каналов бизнеса}
+  - {id: chat, name: Чат}
+
+nodes:
+  - {id: С1, type: event, role: старт, lane: buyer, name: Товар не подошёл}
+  - id: "1"
+    type: point
+    lane: buyer
+    name: Хочу вернуть
+    edge: начало
+    in: ["товар, который не подошёл"]
+    out: [решение вернуть]
+  - {id: Т1, type: trigger, lane: buyer, name: "Через сайт?"}
+  - id: "2"
+    type: point
+    lane: buyer
+    row: web
+    name: Оформление заявки
+    channels: [web]
+    map: clean-detail
+    in: [номер заказа]
+    out: [заявка на возврат]
+    barriers:
+      - text: «Не нахожу, где оформить возврат»
+        remedies:
+          - ссылка на возврат в письме о доставке
+          - {text: подсказка оператора в чате, status: есть}
+        basis: исследование
+    refs:
+      - ref: ajtbd:job:vernut-nepodoshedshiy-tovar
+        rel: раскрывает
+        why: Оформление заявки — первый шаг работы «вернуть то, что не подошло»
+      - ref: ajtbd:segment-problem:ne-nayti-vozvrat
+        rel: раскрывает
+        why: Барьер «Не нахожу, где оформить возврат» — то же трение сегмента в точке заявки
+        claim: {state: подтверждено, by: Руководитель клиентского сервиса, at: "2026-11-20", origin: слова}
+      - ref: business:material:intervyu-pokupateley
+        rel: источник
+        why: Барьер точки — со слов покупательницы на интервью; [12:40] — «не нашла, где оформить возврат»
+  - id: "7"
+    type: point
+    lane: buyer
+    name: Обращение в поддержку
+    channels: [chat]
+    out: [вопрос в чате]
+  - id: "3"
+    type: point
+    lane: support
+    name: Проверка заявки
+    channels: [chat]
+    in: [заявка или вопрос]
+    out:
+      - одобренная заявка
+      - {text: акт возврата, nature: данные}
+    means:
+      - {text: учётная система магазина, status: есть}
+  - id: Т2
+    type: trigger
+    lane: support
+    name: Заявка верна?
+    table:
+      columns: [Документы, Товар]
+      rows:
+        - {cells: [в порядке, цел], to: "4"}
+        - {cells: [нет чека, —], to: "3"}
+  - {id: С2, type: event, role: веха, lane: buyer, name: Заявка одобрена, attach: "3"}
+  - id: "4"
+    type: point
+    lane: courier
+    name: Печать накладной
+    control: вне контроля
+    control_reason: Служба доставки внешняя — её процесс не меняем
+    in: [одобренная заявка]
+    out: [накладная]
+  - id: "5"
+    type: point
+    lane: stock
+    name: Приёмка товара
+    optional: true
+    condition: если товар возвращают на склад, а не списывают у покупателя
+    joint:
+      - name: Контролёр качества
+        refs:
+          - ref: business:stakeholder:nachalnik-sklada
+            rel: соответствует
+            why: Приёмку проверяет начальник склада — он и стоит за ролью контролёра
+    in:
+      - {text: товар от курьера, nature: вещь}
+    out: [товар на складе]
+  - id: "6"
+    type: point
+    lane: pay
+    name: Возврат денег
+    in: [подтверждение приёмки]
+    table:
+      columns: [Как платил покупатель]
+      rows:
+        - {cells: [картой], verdict: возврат на ту же карту}
+        - {cells: [наличными курьеру], verdict: перевод по реквизитам покупателя}
+  - id: "8"
+    type: point
+    lane: buyer
+    name: Получение денег
+    in: [перевод от магазина]
+    out: [деньги на карте]
+
+links:
+  - {from: С1, to: "1", type: ток}
+  - {from: "1", to: Т1, type: ток}
+  - {from: Т1, to: "2", type: ток, label: Да}
+  - {from: Т1, to: "7", type: ток, label: Нет, style: штриховая}
+  - {from: "2", to: "3", type: ток}
+  - {from: "7", to: "3", type: взаимодействие, direction: синхронное, channel: chat}
+  - {from: "3", to: Т2, type: ток}
+  - {from: Т2, to: "4", type: ток, label: Да}
+  - {from: Т2, to: "3", type: ток, back: true, label: Нет}
+  - {from: "4", to: "5", type: ток, style: штриховая, label: курьер везёт до трёх дней}
+  - from: "5"
+    to: "3"
+    type: взаимодействие
+    delay: {time: до суток, reason: склад отмечает приёмку вечером}
+  - {from: "5", to: "6", type: ток}
+  - {from: "6", to: "8", type: ток}
+
+legend:
+  - {sign: ↩, meaning: возврат товара на склад}

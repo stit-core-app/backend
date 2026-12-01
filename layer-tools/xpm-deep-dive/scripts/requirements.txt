@@ -1,0 +1,10 @@
+# Python-зависимости xpm.py: Python 3.11+ (проверено на 3.13). Ставит scripts/install.sh; вручную:
+#   ~/.cache/xpm-deep-dive/venv/bin/python -m pip install -r .claude/skills/xpm-deep-dive/scripts/requirements.txt
+# Прямые зависимости — PyYAML и jsonschema; остальные строки — зависимости jsonschema, закреплены вместе с ней.
+PyYAML==6.0.3
+jsonschema==4.26.0
+attrs==26.1.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.6.3
+typing_extensions==4.16.0 ; python_version < "3.13"

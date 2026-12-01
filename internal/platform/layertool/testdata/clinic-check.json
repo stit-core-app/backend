@@ -1,0 +1,98 @@
+[
+ {
+  "map": "clinic",
+  "code": "XPM-C06",
+  "severity": "warning",
+  "message": "точка 8 «Освобождение слота»: у барьера «Об отмене узнаём в последний момент — окно пропадает» нет средств (remedies) — запишите средство, даже если решать пока нельзя: к барьеру со средством вернутся; решения нет — средством-задачей",
+  "node": "8",
+  "link": null,
+  "ref": "xpm:point:clinic/8",
+  "field": "barriers",
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-C05",
+  "severity": "warning",
+  "message": "точка 14 «Сверка результатов»: не заполнен выход (out) и нет вердиктов таблицы решений — непонятно, что точка даёт следующей: допишите выход",
+  "node": "14",
+  "link": null,
+  "ref": "xpm:point:clinic/14",
+  "field": "out",
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-L03",
+  "severity": "info",
+  "message": "паспорт: пояснение связи business:offering:priyom-vracha — допущение: предложил агент — владелец его не подтвердил: покажите пояснение владельцу; подтвердит — claim.state: подтверждено, кем и когда, отклонит — измените пояснение или уберите связь",
+  "node": null,
+  "link": null,
+  "ref": "xpm:map:clinic",
+  "field": "refs",
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-L03",
+  "severity": "info",
+  "message": "дорожка «Пациент»: пояснение связи ajtbd:segment:pacient-oms — допущение: предложил агент — владелец его не подтвердил: покажите пояснение владельцу; подтвердит — claim.state: подтверждено, кем и когда, отклонит — измените пояснение или уберите связь",
+  "node": null,
+  "link": null,
+  "ref": "xpm:lane:clinic/patient",
+  "field": "refs",
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-L03",
+  "severity": "info",
+  "message": "точка 2 «Выбор врача и времени»: пояснение связи ajtbd:job:popast-k-vrachu-v-udobnoe-vremya — допущение: предложил агент — владелец его не подтвердил: покажите пояснение владельцу; подтвердит — claim.state: подтверждено, кем и когда, отклонит — измените пояснение или уберите связь",
+  "node": "2",
+  "link": null,
+  "ref": "xpm:point:clinic/2",
+  "field": "refs",
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-L03",
+  "severity": "info",
+  "message": "точка 3 «Дозвон в клинику»: пояснение связи ajtbd:job:popast-k-vrachu-v-udobnoe-vremya — допущение: предложил агент — владелец его не подтвердил: покажите пояснение владельцу; подтвердит — claim.state: подтверждено, кем и когда, отклонит — измените пояснение или уберите связь",
+  "node": "3",
+  "link": null,
+  "ref": "xpm:point:clinic/3",
+  "field": "refs",
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-F06",
+  "severity": "info",
+  "message": "серая зона «z1» на участке 14–15 («Как результат попадает в карту пациента — вносит ли его администратор или врач сам смотрит систему лаборатории») — пока на карте есть серые зоны и белые пятна, карта не закончена: проясните участок на сессии и уберите зону",
+  "node": "14",
+  "link": null,
+  "ref": "xpm:zone:clinic/z1",
+  "field": null,
+  "file": "map.yaml",
+  "item": null
+ },
+ {
+  "map": "clinic",
+  "code": "XPM-F06",
+  "severity": "info",
+  "message": "белое пятно «z2» на участке 15–17 («Что происходит, если результат тревожный, — кто и как быстро связывается с пациентом») — пока на карте есть серые зоны и белые пятна, карта не закончена: проясните участок на сессии и уберите зону",
+  "node": "15",
+  "link": null,
+  "ref": "xpm:zone:clinic/z2",
+  "field": null,
+  "file": "map.yaml",
+  "item": null
+ }
+]

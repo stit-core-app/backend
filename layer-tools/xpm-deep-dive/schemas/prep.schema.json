@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stit.tech/schemas/xpm/prep.schema.json",
+  "title": "Подготовка к сессии картирования (XPM)",
+  "description": "Файл state/xpm/<map>/prep.yaml: зачем карта, кто придёт, что спросить и куда копать, статус подготовки. По нему скилл собирает PDF к звонку; xpm.py check проверяет файл вместе с картой. Ключи — английские, тексты — по-русски; значения закрытых списков — по-русски, словами автора метода, латиницей — версия формата, id и значения, которые называют ключи и виды элементов карты (fills, hypotheses.kind) (.claude/rules/method-layers.md §1).",
+  "type": "object",
+  "required": ["xpm-prep", "map", "title"],
+  "additionalProperties": false,
+  "if": {
+    "required": ["status"],
+    "properties": {
+      "status": {
+        "type": "object",
+        "required": ["state"],
+        "properties": { "state": { "enum": ["готова", "проведена"] } }
+      }
+    }
+  },
+  "then": {
+    "required": ["participants", "blocks"],
+    "properties": { "participants": { "minItems": 1 }, "blocks": { "minItems": 1 } }
+  },
+  "properties": {
+    "xpm-prep": { "const": 3, "description": "Версия формата файла." },
+    "map": { "$ref": "#/$defs/slug", "description": "Карта, под которую сессия: папка docs/xpm/<map>/." },
+    "title": { "$ref": "#/$defs/text" },
+    "status": { "$ref": "#/$defs/status" },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "when": { "type": "string", "description": "Когда сессия — словами." },
+        "duration": { "type": "integer", "minimum": 15, "description": "Длительность в минутах; удачная сессия — около 90." },
+        "format": { "enum": ["очно", "удалённо"], "description": "Очно — в одной комнате, удалённо — по звонку." },
+        "facilitator": { "type": "string", "description": "Ведущий: задаёт вопросы и держит ход." },
+        "cartographer": { "type": "string", "description": "Картограф: фиксирует точки, линии и дорожки." }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "description": "Рамка карты до сессии: назначение, модальность, позиция, граница, ведущий участник и глубина.",
+      "additionalProperties": false,
+      "properties": {
+        "purpose": { "type": "string" },
+        "lead": { "type": "string", "description": "Ведущий участник: чья дорожка наверху и чьи точки ставят первыми — потребитель, получатель главной ценности или тот, кто стартует процесс." },
+        "detail": { "type": "string", "description": "Чей опыт картируем подробно, а чей — кратко, только стыками." },
+        "depth": { "enum": ["обзор", "детальная проработка"], "description": "Глубина: обзор или детальная проработка; от неё — состав людей и мерило полноты по вертикали." },
+        "modality": { "enum": ["как есть", "как будет", "гибрид"] },
+        "position": { "type": "string" },
+        "system": { "type": "string" },
+        "perspective": { "enum": ["путь героя", "конвейер ценности", "временной цикл"] },
+        "boundary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "start": { "type": "string" },
+            "end": { "type": "string" }
+          }
+        }
+      }
+    },
+    "business": {
+      "type": "object",
+      "description": "Что известно о бизнесе к сессии и чего не хватает.",
+      "additionalProperties": false,
+      "properties": {
+        "summary": { "type": "string" },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "source"],
+            "additionalProperties": false,
+            "properties": {
+              "text": { "$ref": "#/$defs/text" },
+              "source": { "$ref": "#/$defs/material", "description": "Материал, из которого факт: адрес строки docs/business/material.md — интервью, записи звонка или сессии, документа, страницы, снимка; ответ владельца на опросе — тоже материал, конспект опроса." }
+            }
+          }
+        },
+        "gaps": { "$ref": "#/$defs/texts", "description": "Чего не знаем — спросить до сессии или в её начале." }
+      }
+    },
+    "onion": {
+      "type": "array",
+      "description": "Луковица заинтересованных лиц: ближе к центру — сильнее влияние на процесс.",
+      "items": {
+        "type": "object",
+        "required": ["ring", "who"],
+        "additionalProperties": false,
+        "properties": {
+          "ring": { "type": "integer", "minimum": 1 },
+          "who": { "$ref": "#/$defs/texts" }
+        }
+      }
+    },
+    "participants": {
+      "type": "array",
+      "description": "Кто придёт: за какой участок процесса отвечает и что у него спросить. Пока подготовка собирается, участников может не быть; у «готова» и «проведена» есть хотя бы один.",
+      "items": {
+        "type": "object",
+        "required": ["id", "role", "area"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string" },
+          "stakeholder": { "$ref": "#/$defs/stakeholder", "description": "Строка стейкхолдера, которую участник занимает: так подготовка знает, кто придёт. Это ссылка, а не смысловая связь: пояснения (why) и статуса (claim) у неё нет." },
+          "role": { "$ref": "#/$defs/text", "description": "Роль в процессе." },
+          "lane": { "$ref": "#/$defs/id", "description": "Дорожка карты, которую он представляет." },
+          "area": { "$ref": "#/$defs/text", "description": "За какую часть процесса отвечает." },
+          "session_role": { "enum": ["выгодополучатель", "эксперт", "решающий", "проектировщик"], "description": "Роль на сессии (книга, с. 108): выгодополучатель знает, какой результат нужен; эксперт — как устроено на деле; решающий решает, что менять; проектировщик будет проектировать по карте." },
+          "ask": { "$ref": "#/$defs/texts" },
+          "dig": { "$ref": "#/$defs/texts", "description": "Куда углубляться с ним." }
+        }
+      }
+    },
+    "agenda": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["minutes", "topic"],
+        "additionalProperties": false,
+        "properties": {
+          "minutes": { "type": "integer", "minimum": 1 },
+          "topic": { "$ref": "#/$defs/text" },
+          "goal": { "type": "string" }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "description": "Вопросы по участкам процесса. Пока подготовка собирается, вопросов может не быть; у «готова» и «проведена» есть хотя бы один блок.",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "questions"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/text" },
+          "for": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Участники, кому эти вопросы." },
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "additionalProperties": false,
+              "properties": {
+                "text": { "$ref": "#/$defs/text" },
+                "probes": { "$ref": "#/$defs/texts", "description": "Уточняющие вопросы: куда копать глубже." },
+                "why": { "type": "string", "description": "Что этот ответ даст карте." },
+                "fills": {
+                  "type": "array",
+                  "items": { "enum": ["lanes", "points", "links", "in", "out", "channels", "actions", "barriers", "means", "events", "triggers", "stages", "zones"] },
+                  "description": "Какие части карты закрывает ответ — ключами файла карты, латиницей."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "hypotheses": {
+      "type": "array",
+      "description": "Что предполагаем до сессии — проверить на ней.",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "additionalProperties": false,
+        "properties": {
+          "text": { "$ref": "#/$defs/text" },
+          "kind": { "enum": ["point", "barrier", "lane", "channel", "link", "event"], "description": "Что это на карте — вид элемента латиницей, как в ключах файла карты и адресах xpm:…" },
+          "check": { "type": "string", "description": "Как проверить на сессии." }
+        }
+      }
+    },
+    "materials": { "$ref": "#/$defs/texts", "description": "Что попросить заранее: регламенты, скриншоты, документы, выгрузки." },
+    "talk": { "type": "string", "description": "Как пройдёт разговор — текст для участников своими словами; без него документ участникам берёт стандартный абзац утилиты." },
+    "memo": { "$ref": "#/$defs/texts", "description": "Памятка ведущему." }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "texts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "material": {
+      "type": "string",
+      "pattern": "^business:material:[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Адрес материала — business:material:<slug>, slug строки docs/business/material.md (.claude/rules/method-layers.md §1)."
+    },
+    "stakeholder": {
+      "type": "string",
+      "pattern": "^business:stakeholder:[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Адрес строки стейкхолдера — business:stakeholder:<slug>, slug строки docs/business/stakeholder.md (.claude/rules/method-layers.md §1)."
+    },
+    "id": { "type": "string", "pattern": "^[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*$" },
+    "at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+      "description": "Дата и время по RFC 3339 с часовым поясом, строкой в кавычках: \"2026-11-29T14:05:00+03:00\". Образец — тот же, что у at файлов общего контекста (.claude/skills/method-context/schemas/context.schema.json); дата — настоящая (2026-02-30 не бывает: календарь сверяет утилита)."
+    },
+    "status": {
+      "type": "object",
+      "description": "Статус подготовки к сессии, форма — одна у методов (.claude/rules/method-layers.md §4). Поля нет — подготовка собирается. К следующей сессии подготовку собирают заново, и статус снова «собирается».",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": ["собирается", "готова", "проведена"],
+          "description": "Собирается — её ещё пополняют; готова — с ней можно идти на встречу; проведена — встреча прошла."
+        },
+        "at": { "$ref": "#/$defs/at", "description": "Когда поставили статус: у «готова» и «проведена» обязательно, у «собирается» времени нет." }
+      },
+      "if": { "properties": { "state": { "enum": ["готова", "проведена"] } }, "required": ["state"] },
+      "then": { "required": ["at"] },
+      "else": {
+        "if": { "properties": { "state": { "const": "собирается" } }, "required": ["state"] },
+        "then": { "not": { "required": ["at"] } }
+      }
+    }
+  }
+}

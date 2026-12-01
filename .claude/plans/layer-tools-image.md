@@ -40,9 +40,12 @@ blocked-by: —
 - Правила `.claude/rules/`, скиллы, тесты гейта и `proseAllowlist`; `go.mod`, миграции, `authgate`, `pkg/policy`.
 
 ## Критерии приёмки
-- [ ] **AC1** — копия утилиты в репо совпадает с тегом шаблона и со своим списком хэшей, правку руками ловит проверка;
+- [x] **AC1** — копия утилиты в репо совпадает с тегом шаблона и со своим списком хэшей, правку руками ловит проверка;
   утилита копии проходит самопроверку. Проверка: `bash layer-tools/sync.sh --check` → OK; `python3 -I
   layer-tools/xpm-deep-dive/scripts/xpm.py selftest` → «ок»
+  - Подтверждено: `bash layer-tools/sync.sh --check` → `OK: копия утилиты слоя = manifest.json (тег v2.1.3, файлов
+    17), замок = requirements.txt`, с клоном шаблона — ещё «файлы = тегу шаблона»; правка файла, лишний файл и чужой
+    пин замка в копиях → FAIL, код 1; `python3 -I layer-tools/xpm-deep-dive/scripts/xpm.py selftest` → «ок»
 - [ ] **AC2** — образ `backend` из `Dockerfile` релиза: база distroless python3 nonroot по digest, `/app`, `/seed-admin`
   и утилита в `/opt/layer-tools`; в образе утилита отвечает, `/seed-admin` стартует. Проверка: `docker buildx build
   --ssh default --platform linux/amd64` без push → ок; `docker run --rm --user 1000:1000 -e HOME=/tmp --entrypoint
@@ -62,11 +65,15 @@ blocked-by: —
   - Проверка: `make plan-check` → OK · Зависит от: —
   - Сделано: цель, критерии AC1–AC5, шаги S1–S6 и решения шага; `make plan-check` → OK; `make check` →
     `✓ check clean`
-- [ ] **S2** — 60 мин: папка `layer-tools/` — файлы утилиты из тега `v2.1.3`, `manifest.json`, замок пакетов с хэшами,
+- [x] **S2** — 60 мин: папка `layer-tools/` — файлы утилиты из тега `v2.1.3`, `manifest.json`, замок пакетов с хэшами,
   `sync.sh` с ключом `--check`, свой README; эталоны `check --json` и `index --json` примера — в `testdata` пакета
   `internal/platform/layertool`
   - Проверка: `bash layer-tools/sync.sh --check` → OK; `python3 -I layer-tools/xpm-deep-dive/scripts/xpm.py selftest`
     → «ок»; `make check` → `✓ check clean` · Закрывает: AC1 · Зависит от: S1
+  - Сделано: 17 файлов утилиты из тега `v2.1.3` (`5725b65`); `manifest.json` — sha256 файлов, номера `xpm` 4,
+    `xpm-prep` 3, `context` 1 и отпечатки схем тегов от `v2.0.0`; `requirements.lock` — 7 пакетов с хэшами колёс;
+    `sync.sh` с ключами `--lock` и `--check`; README; эталоны `clinic-check.json` и `clinic-index.json` (код 0);
+    `sync.sh --check` → OK; `selftest` → «ок»; `make check` → `✓ check clean`
 - [ ] **S3** — 90 мин: `Dockerfile` — `/seed-admin` вторым бинарём, стадия `layer` (пакеты по хэшам под
   `TARGETPLATFORM`, `selftest`, байткод), финал — distroless python3 nonroot по digest
   - Проверка: `make check` → `✓ check clean`; пробная сборка linux/amd64 и `docker run` из AC2 · Закрывает: AC2 ·
@@ -125,4 +132,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов (S1–S3).
-S1 закрыт: план и решения записаны. Следующий — S2: папка `layer-tools/` из тега шаблона `v2.1.3`.
+S1 и S2 закрыты: план записан, копия утилиты из тега `v2.1.3` — в `layer-tools/`, AC1 подтверждён. Следующий — S3:
+`Dockerfile` и пробная сборка linux/amd64.
