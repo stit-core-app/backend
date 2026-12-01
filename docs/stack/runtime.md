@@ -37,6 +37,11 @@ timerkit), `platformModules` (config, authgate, сессии, brute-force, ау�
 | удаление записей аудита старше `AUDIT_RETENTION_DAYS` (решено: 30 дней) — `auditkit.retention` | раз в час |
 | очистка ссылок — `verification.purge_links` | раз в час |
 
+Решено для файлов карт, в коде этого нет: правку в файлы карты пишет отдельный шаг сразу после записи в базу, с
+короткой задержкой, а отставшие файлы тот же шаг дописывает ещё при старте и по расписанию. Период — `config.md`
+§ Optional env, порядок записи — `persistence.md` § Engine. Допущение: шаг — подписчик события правки, а старт и
+расписание — джоб с тем же шагом.
+
 ## Shutdown
 `fx.StopTimeout` — 30s: HTTP — не больше ⅔ (дефолты `HTTP_SHUTDOWN_DRAIN_DELAY=0s` и
 `HTTP_SHUTDOWN_TIMEOUT=10s`), дренаж NATS — `NATS_DRAIN_TIMEOUT=10s`, не больше трети. Порядок хуков задают киты и
