@@ -1,7 +1,7 @@
 ---
 status: blocked
 parent: —
-blocked-by: «да» архитектора на стек (Q1)
+blocked-by: stable стека (Q1); «да» на вопросы плана close-registration
 ---
 
 # onboarding — бэкенд stit-core-app из шаблона
@@ -20,10 +20,8 @@ blocked-by: «да» архитектора на стек (Q1)
   Сервер открывают по домену с HTTPS или без домена, через SSH.
 - Форк взят с ветки `main` шаблона, коммит `be4f47b234f3c8b14182144be75448eb9fdfa95a`, с полной историей и без тегов.
   Почему — «Решения». Первый перенос обвязки — с этим коммитом в `FROM`: бэклог `template-update-base`.
-- Remote `template` — шаблон в Gitea, push в него закрыт. `origin` нет, ветка `main` следит за `template/main`.
-  Поэтому `git pull` до первой отправки запрещён: он вольёт шаблон мимо `/upgrade`. Первая отправка — когда заведён
-  `origin`, командой `git push -u origin main`: с ней `main` следит за `origin/main`. Шаблон берётся только через
-  `/upgrade`.
+- Remote `template` — шаблон в Gitea, push в него закрыт. `origin` — репо в Gitea, `github` — зеркало; ветка `main`
+  следит за `origin/main`. Шаблон берётся только через `/upgrade`.
 
 ## Не входит
 - Состав образа бэкенда (утилиты слоя, печать PDF, `seed-admin`) и образы в GHCR — бэклог `layer-tools-image`,
@@ -35,8 +33,9 @@ blocked-by: «да» архитектора на стек (Q1)
 - [ ] **AC1** — 8 артефактов `docs/stack/` stable с «да» архитектора, в `state/` нет блокеров. Проверка:
   `make validate-stack-docs A=--stable` → OK;
   `grep -RlE '\*\*blocker\*\*' .claude/skills/stack-deep-dive/state/` → пусто
-- [ ] **AC2** — module path, README, CONTRIBUTING и SECURITY — проекта. Проверка: `head -1 go.mod` →
+- [x] **AC2** — module path, README, CONTRIBUTING и SECURITY — проекта. Проверка: `head -1 go.mod` →
   `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
+  - Подтверждено: `head -1 go.mod` → `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
 - [ ] **AC3** — домены карт КПО в графе `cmd/api`. Проверка: `make check` → `✓ check clean`, модули доменов в
   `domainModules`
 - [ ] **AC4** — канал обвязки без push. Проверка: `git remote get-url --push template` → `no_push`; `make doctor` →
@@ -58,13 +57,17 @@ blocked-by: «да» архитектора на стек (Q1)
   - Проверка: `make plan-check` → OK · Зависит от: —
   - Сделано: `backlog.md` — пункты проекта, `handoff.md` — `_пусто_`; `make check` → `✓ check clean`. Review:
     независимое ревью форка — переделывать не нужно; ошибки документов исправлены, остальное — шаги и бэклог
-- [ ] **S2** — 30 мин: архитектор подтверждает стек, 8 артефактов stable
-  - Проверка: `make validate-stack-docs A=--stable` → OK · Закрывает: AC1 · Зависит от: S1
-- [ ] **S3** — 20 мин: платформа развёрнута по stable-стеку (`/de-template`): остались A.3 и Phase B
-  - Проверка: `make check` → `✓ check clean` · Закрывает: AC2, AC5 · Зависит от: S2
+- [ ] **S2** — 30 мин: архитектор подтверждает стек, 8 артефактов stable; проверки AC5 — на дереве после этого
+  - Проверка: `make validate-stack-docs A=--stable` → OK · Закрывает: AC1, AC5 · Зависит от: S1, S3
+- [x] **S3** — 20 мин: платформа развёрнута по стеку с «да» (`/de-template`): A.3 и Phase B
+  - Проверка: `make check` → `✓ check clean` · Закрывает: AC2 · Зависит от: S1
+  - Сделано: A.3 — `.env.example` по `config.md`: `JWT_AUDIENCE=backend` среди обязательных, решённые значения
+    установки, `seed-admin`, установка — `stit-core-app/infra`; seed INFRA-HANDOFF — в `handoff.md`. Phase B — граф
+    `cmd/api`, `cmd/migrate`, ldflags и лог `starting` сходятся с `Generates` шести артефактов («как в скелете»),
+    правок кода нет. `make check` → `✓ check clean`. Review: принимает оркестратор — дифф отдан, ревью не проводилось
 ### Вход
 - [ ] **S7** — регистрация закрыта, `verification` снят: учётную запись заводит только `seed-admin`
-  - Ведёт отдельный план (`/plan`), он и назовёт срок; дифф — ещё через `/security-review`. Шаг стоит до S4: иначе
+  - Ведёт план `close-registration`, сроки — в нём; дифф — ещё через `/security-review`. Шаг стоит до S4: иначе
     домены карт появятся в сервисе, где зарегистрироваться может кто угодно. Что учесть — «Решения».
   - Проверка: проверки AC6 и `make check` → `✓ check clean` · Закрывает: AC6 · Зависит от: S3
 - [ ] **S8** — метка входа агента: по ней правки агента отличаются от правок человека
@@ -87,6 +90,9 @@ blocked-by: «да» архитектора на стек (Q1)
   этот тег и снова принёс бы правки, которые в форке уже есть.
 - A.1, A.2 и A.4 `/de-template` сделаны до подтверждения стека — это отступление от порядка. A.1 — чистая замена пути
   модуля, A.2 — тексты README, CONTRIBUTING и SECURITY, A.4 — планы и handoff. Стек остаётся `draft`.
+- S3 и S7 идут до S2: владелец дал «да» на стек и велел оставить статусы артефактов `draft`, `stable` — его отдельное
+  слово. Гейт `/de-template` ждёт `stable`, поэтому A.3 и Phase B идут по черновику с этим «да» — отступление от скилла.
+  AC5 требует `stable`-стек: его закрывает S2, проверки AC5 повторяются на его дереве.
 - Стек — дефолты шаблона, сверенные с кодом, и решения: вход, cookie, данные, состав образа, срок журнала аудита,
   хранение событий outbox. Раундов stack-deep-dive не было, подтверждения архитектора нет.
 - S7, что учесть:
@@ -120,8 +126,7 @@ blocked-by: «да» архитектора на стек (Q1)
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов.
-Из `/de-template` сделаны A.1 (module path), A.2 (README, CONTRIBUTING, SECURITY) и A.4 (планы и handoff). После
-независимого ревью исправлены документы стека, README, CONTRIBUTING и SECURITY. В `state/` блокеров нет: коммит в
-папке проекта делает человек или его агент. A.3 и Phase B ждут «да» на стек, AC2 отмечает S3 — после `make check` на
-его дереве. Следующий шаг — S2, за ним S3 и S7. Вне `APP_ENV=dev` сервис не стартует с dev-заглушкой писем домена
-`verification`, поэтому до S7 установка у человека не поднимется.
+`/de-template` пройден целиком: S3 закрыл A.3 и Phase B по стеку с «да», AC2 подтверждён, seed INFRA-HANDOFF — в
+`handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 ведёт план `close-registration`: код ждёт «да» на
+два его вопроса — миграцию, которая удаляет таблицы `verification`, и прозу шаблона. Вне `APP_ENV=dev` сервис не
+стартует с dev-заглушкой писем домена `verification`, поэтому до S7 установка у человека не поднимется.
