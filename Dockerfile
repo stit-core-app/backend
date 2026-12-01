@@ -33,6 +33,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 
 COPY . ./
 
+# seed-admin — вторым бинарём того же образа: установка заводит им учётную запись.
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
     set -eux; \
@@ -44,11 +45,44 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH \
     go build -trimpath \
       -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${GIT_SHA}" \
-      -o /app ./cmd/${TARGET}
+      -o /app ./cmd/${TARGET}; \
+    CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH \
+    go build -trimpath \
+      -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${GIT_SHA}" \
+      -o /seed-admin ./cmd/seed-admin
 
-# Без shell и пакетного менеджера, CA-сертификаты в базе, процесс — не root.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+# Утилита слоя КПО (layer-tools/) идёт из контекста сборки, пакеты Python — по хэшам requirements.lock: колёса под
+# платформу образа, самопроверка — на колёсах платформы сборки (без эмуляции). Байткод — заранее, unchecked-hash: в
+# образе папки только на чтение, и без него каждый запуск утилиты компилировал бы её модули заново.
+FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS layer
+ARG TARGETPLATFORM
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
+COPY layer-tools/requirements.lock /tmp/requirements.lock
+RUN --mount=type=cache,target=/root/.cache/pip \
+    set -eux; \
+    case "$TARGETPLATFORM" in \
+      linux/amd64) ARCH=x86_64 ;; \
+      linux/arm64) ARCH=aarch64 ;; \
+      *) echo "layer: колёс под $TARGETPLATFORM в requirements.lock нет" >&2; exit 1 ;; \
+    esac; \
+    pip install --require-hashes --only-binary=:all: -r /tmp/requirements.lock; \
+    pip install --require-hashes --only-binary=:all: --target /opt/layer-deps \
+      --implementation cp --python-version 3.13 --abi cp313 \
+      --platform manylinux_2_28_$ARCH --platform manylinux_2_17_$ARCH --platform manylinux2014_$ARCH \
+      -r /tmp/requirements.lock; \
+    if [ -d /opt/layer-deps/bin ]; then mv /opt/layer-deps/bin /tmp/layer-deps-bin; fi
+COPY layer-tools/manifest.json /opt/layer-tools/manifest.json
+COPY layer-tools/xpm-deep-dive /opt/layer-tools/xpm-deep-dive
+COPY layer-tools/method-context /opt/layer-tools/method-context
+RUN python3 -I -B /opt/layer-tools/xpm-deep-dive/scripts/xpm.py selftest && \
+    python3 -I -m compileall -q -f --invalidation-mode unchecked-hash /opt/layer-tools /opt/layer-deps
+
+# Без shell и пакетного менеджера, CA-сертификаты в базе, процесс — не root; Python 3.13 — для утилиты слоя.
+FROM gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114
 COPY --from=build /app /app
+COPY --from=build /seed-admin /seed-admin
+COPY --from=layer /opt/layer-deps /usr/local/lib/python3.13/dist-packages
+COPY --from=layer /opt/layer-tools /opt/layer-tools
 EXPOSE 8080
 USER 65532:65532
 ENTRYPOINT ["/app"]

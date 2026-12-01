@@ -46,11 +46,16 @@ blocked-by: —
   - Подтверждено: `bash layer-tools/sync.sh --check` → `OK: копия утилиты слоя = manifest.json (тег v2.1.3, файлов
     17), замок = requirements.txt`, с клоном шаблона — ещё «файлы = тегу шаблона»; правка файла, лишний файл и чужой
     пин замка в копиях → FAIL, код 1; `python3 -I layer-tools/xpm-deep-dive/scripts/xpm.py selftest` → «ок»
-- [ ] **AC2** — образ `backend` из `Dockerfile` релиза: база distroless python3 nonroot по digest, `/app`, `/seed-admin`
+- [x] **AC2** — образ `backend` из `Dockerfile` релиза: база distroless python3 nonroot по digest, `/app`, `/seed-admin`
   и утилита в `/opt/layer-tools`; в образе утилита отвечает, `/seed-admin` стартует. Проверка: `docker buildx build
   --ssh default --platform linux/amd64` без push → ок; `docker run --rm --user 1000:1000 -e HOME=/tmp --entrypoint
   /usr/bin/python3 <образ> -I /opt/layer-tools/xpm-deep-dive/scripts/xpm.py rules --json` → код 0; `check` примера →
   код 0; `/seed-admin` без env → код 1 и лог
+  - Подтверждено: `docker buildx build --ssh default --platform linux/amd64 --load` → код 0, `selftest` стадии `layer`
+    → «ок», образ 110757155 байт; `rules --json` → код 0, 53 правила; `check --json` и `index --json` примера на
+    учебном форке (`--read-only`, форк только на чтение) → код 0, вывод = эталонам `testdata` байт в байт;
+    `/seed-admin` без env → код 1, лог `starting` и `SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD are required`;
+    `/bin/sh` в образе нет. linux/arm64 не собран
 - [ ] **AC3** — сервис зовёт утилиту без shell, с пределами и явным окружением, а формат файлов форка, которого
   утилита не знает, — отказ `ErrFormatVersionMismatch` до запуска. Проверка: `make test
   PKG=./internal/platform/layertool/...` → PASS на подставной утилите и эталонах; `make check` → `✓ check clean`
@@ -74,10 +79,15 @@ blocked-by: —
     `xpm-prep` 3, `context` 1 и отпечатки схем тегов от `v2.0.0`; `requirements.lock` — 7 пакетов с хэшами колёс;
     `sync.sh` с ключами `--lock` и `--check`; README; эталоны `clinic-check.json` и `clinic-index.json` (код 0);
     `sync.sh --check` → OK; `selftest` → «ок»; `make check` → `✓ check clean`
-- [ ] **S3** — 90 мин: `Dockerfile` — `/seed-admin` вторым бинарём, стадия `layer` (пакеты по хэшам под
-  `TARGETPLATFORM`, `selftest`, байткод), финал — distroless python3 nonroot по digest
+- [x] **S3** — 90 мин: `Dockerfile` — `/seed-admin` вторым бинарём, стадия `layer` (пакеты по хэшам под
+  `TARGETPLATFORM`, `selftest`, байткод), финал — distroless python3 nonroot по digest; блок INFRA-HANDOFF о контракте
+  образа — в `handoff.md`
   - Проверка: `make check` → `✓ check clean`; пробная сборка linux/amd64 и `docker run` из AC2 · Закрывает: AC2 ·
     Зависит от: S2
+  - Сделано: `Dockerfile` — `/seed-admin` вторым `go build`, стадия `layer` на `python:3.13-slim-trixie` по digest,
+    финал — `gcr.io/distroless/python3-debian13:nonroot` по digest; пакеты — в
+    `/usr/local/lib/python3.13/dist-packages` (он в `sys.path` базы), утилита — в `/opt/layer-tools`; блок
+    INFRA-HANDOFF — в `handoff.md`; проверки AC2 прошли на linux/amd64; `make check` → `✓ check clean`
 ### Вызов из сервиса
 - [ ] **S4** — 90 мин: пакет `internal/platform/layertool` — запуск, пределы и коды выхода, чтение `manifest.json`,
   сверка схем форка → `ErrFormatVersionMismatch`, тесты на подставной утилите и эталонах, блоки `mutants.txt`
@@ -88,7 +98,8 @@ blocked-by: —
     от: S3
 - [ ] **S6** — 45 мин: документы, бэклог и передача — `docs/stack/{service,dependencies,auth}.md`, `state/service.md`,
   `docs/reference/{release,architecture}.md`; бэклог — снять `layer-tools-image` и `seed-admin-image`, завести
-  `layer-pdf`; INFRA-HANDOFF в `handoff.md`; `/code-review` и `/security-review`
+  `layer-pdf`; блок INFRA-HANDOFF шага S3 — дополнить по коду вызова (`PROJECTS_DIR`); `/code-review` и
+  `/security-review`
   - Проверка: проверки AC5 · Закрывает: AC5 · Зависит от: S3, S4, S5
 
 ## Решения
@@ -122,6 +133,11 @@ blocked-by: —
   причиной — «да» на это есть.
 - Пункты бэклога `layer-tools-image` и `seed-admin-image` снимает S6, а не S1: на них ссылаются `docs/stack/` и
   `handoff.md`, которые S6 правит по коду тем же коммитом.
+- Блок INFRA-HANDOFF о контракте образа — тем же коммитом, что `Dockerfile` (S3), по правилу `infra-impact`; S6
+  дополняет этот же блок по коду вызова, второй блок не заводит.
+- Пакеты под платформу образа — `pip install --target` с `--platform manylinux_2_28`, `manylinux_2_17` и
+  `manylinux2014` своей архитектуры: замок держит колёса x86_64 и aarch64, база — glibc Debian 13. Скрипты пакетов
+  (`bin/`) в образ не идут: их shebang ведёт в Python стадии сборки.
 
 ## Открытые вопросы
 —
@@ -132,5 +148,6 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов (S1–S3).
-S1 и S2 закрыты: план записан, копия утилиты из тега `v2.1.3` — в `layer-tools/`, AC1 подтверждён. Следующий — S3:
-`Dockerfile` и пробная сборка linux/amd64.
+S1–S3 закрыты: копия утилиты из тега `v2.1.3` — в `layer-tools/`, образ с утилитой и `/seed-admin` собран и проверен
+на linux/amd64, AC1 и AC2 подтверждены, блок INFRA-HANDOFF — в `handoff.md`. linux/arm64 не собран (бэклог
+`ghcr-images`). Следующий — S4: пакет `internal/platform/layertool`.

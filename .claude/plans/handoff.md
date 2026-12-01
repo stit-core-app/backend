@@ -94,3 +94,21 @@ RISK   блокировку не взяли за PG_MIGRATE_LOCK_TIMEOUT — в�
        стартует до ремонта. api новее схемы (нет agent_sessions) — обновление сессии отвечает 500 всем. Откат 0009
        стирает метки: живые сессии агента выдают токены без метки, пока агент не войдёт заново
 ===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   образ backend: база — gcr.io/distroless/python3-debian13:nonroot по digest (Debian 13, Python 3.13), без
+       shell, pip, git и Chromium. В образе /app (cmd/api) и /seed-admin (cmd/seed-admin, те же version и commit),
+       утилита слоя КПО шаблона стратегии v2.1.3 — /opt/layer-tools, PyYAML и jsonschema —
+       /usr/local/lib/python3.13/dist-packages. ENTRYPOINT /app, проверка здоровья /app healthcheck, порт 8080,
+       USER 65532:65532 — как были. Образ — около 111 МБ (linux/amd64). Образ backend-migrate не меняется
+WHY    утилита слоя и seed-admin — в образе бэкенда: план layer-tools-image, шаг S3
+ACTION compose установки: учётную запись заводит /seed-admin из образа backend (SEED_ADMIN_EMAIL,
+       SEED_ADMIN_PASSWORD), запуск из исходников репо не нужен. Утилите слоя нужен заданный HOME (на запись не нужен);
+       user — любой UID, файлы образа только на чтение. Паспорт docs/project/services/backend.md — база и состав
+       образа по этому блоку, строку про Chromium — по решению о печати PDF
+WHO    проект (stit-core-app/infra: compose установки, паспорт сервиса)
+DECIDE печать PDF (Chromium): отдельный образ или печать из кабинета; заведение учётной записи из образов релиза —
+       /seed-admin образа backend, вопрос блока seed-admin закрыт
+RISK   образа в GHCR нет (бэклог ghcr-images): установка из образов не поднимется до публикации; linux/arm64 не
+       собран и не проверен
+===
