@@ -12,6 +12,9 @@ docs
 *.md
 **/*_test.go
 **/testdata
+# Байткод Python — не вход сборки: стадия layer компилирует утилиту слоя сама.
+**/__pycache__
+**/*.pyc
 
 # Local secrets. Дублирует .gitignore — на случай non-buildx builds без COPY-фильтрации.
 .env

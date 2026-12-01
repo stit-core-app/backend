@@ -2113,20 +2113,20 @@ internal/platform/layertool/layertool.go
 - if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)) {
 + if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))) {
 
-## LT03 platform/layertool — Check: форк вне папки проектов
+## LT03 platform/layertool — openFork: форк вне папки проектов
 internal/platform/layertool/layertool.go
 - root, err := inside(t.projects, fork)
 + root, err := inside("/", fork)
 
-## LT04 platform/layertool — Check: карта ссылкой на файл вне форка
+## LT04 platform/layertool — Check: схемы форка не сверяются до запуска утилиты
 internal/platform/layertool/layertool.go
-- mapFile, err := inside(root, filepath.Join(root, "docs", "xpm", slug, "map.yaml"))
-+ mapFile, err := inside("/", filepath.Join(root, "docs", "xpm", slug, "map.yaml"))
+- if err := t.verify(ctx, r); err != nil {
++ if err := t.verify(ctx, r); err != nil && false {
 
 ## LT05 platform/layertool — Check: утилита получает окружение сервиса с секретами
 internal/platform/layertool/layertool.go
-- cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = root, utilityEnv, stdout, stderr, waitDelay
-+ cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = root, nil, stdout, stderr, waitDelay
+- cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, utilityEnv, stdout, stderr, waitDelay
++ cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, nil, stdout, stderr, waitDelay
 
 ## LT06 platform/layertool — Check: вывод сверх предела stdout не отказ
 internal/platform/layertool/layertool.go
@@ -2157,20 +2157,20 @@ internal/platform/layertool/layertool.go
 internal/platform/layertool/layertool.go
 - dec.DisallowUnknownFields()
 
-## LT12 platform/layertool — parseFindings: второй список после первого не отказ
+## LT12 platform/layertool — parseFindings: данные после списка не отказ
 internal/platform/layertool/layertool.go
-- if findings == nil || dec.More() {
-+ if findings == nil {
+- if _, err := dec.Token(); findings == nil || !errors.Is(err, io.EOF) {
++ if _, err := dec.Token(); findings == nil || !errors.Is(err, io.EOF) && false {
 
 ## LT13 platform/layertool — parseFindings: null вместо списка не отказ
 internal/platform/layertool/layertool.go
-- if findings == nil || dec.More() {
-+ if dec.More() {
+- if _, err := dec.Token(); findings == nil || !errors.Is(err, io.EOF) {
++ if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 
 ## LT14 platform/layertool — parseFindings: тяжесть не из трёх пропускается
 internal/platform/layertool/layertool.go
-- if !severities[f.Severity] {
-+ if !severities[f.Severity] && false {
+- if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] {
++ if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] && false {
 
 ## LT15 platform/layertool — readManifest: manifest.json без тега принят
 internal/platform/layertool/manifest.go
@@ -2182,22 +2182,22 @@ internal/platform/layertool/manifest.go
 - if m.Tag == "" || len(m.Formats) == 0 {
 + if m.Tag == "" {
 
-## LT17 platform/layertool — VerifyFork: форк вне папки проектов
+## LT17 platform/layertool — verify: схемы нет — не несовпадение формата
 internal/platform/layertool/manifest.go
-- root, err := inside(t.projects, fork)
-+ root, err := inside("/", fork)
+- case errors.Is(err, fs.ErrNotExist):
++ case errors.Is(err, fs.ErrNotExist) && false:
 
-## LT18 platform/layertool — VerifyFork: схема ссылкой на файл вне форка
+## LT18 platform/layertool — verify: отменённый ctx не останавливает сверку
 internal/platform/layertool/manifest.go
-- schema, err := inside(root, filepath.Join(root, f.Schema))
-+ schema, err := inside("/", filepath.Join(root, f.Schema))
+- if err := ctx.Err(); err != nil {
++ if err := ctx.Err(); err != nil && false {
 
-## LT19 platform/layertool — VerifyFork: номер формата не сверяется
+## LT19 platform/layertool — verify: номер формата не сверяется
 internal/platform/layertool/manifest.go
 - if v := schemaVersion(data, key); v != f.Version {
 + if v := schemaVersion(data, key); v != f.Version && false {
 
-## LT20 platform/layertool — VerifyFork: правленая схема того же номера принята
+## LT20 platform/layertool — verify: правленая схема того же номера принята
 internal/platform/layertool/manifest.go
 - if !slices.Contains(slices.Collect(maps.Values(f.SHA256)), hex.EncodeToString(sum[:])) {
 + if !slices.Contains(slices.Collect(maps.Values(f.SHA256)), hex.EncodeToString(sum[:])) && false {
@@ -2206,3 +2206,123 @@ internal/platform/layertool/manifest.go
 internal/platform/layertool/manifest.go
 - return property.Const
 + return property.Const + 1
+
+## LT22 platform/layertool — parseFindings: находка другой карты принята
+internal/platform/layertool/layertool.go
+- if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] {
++ if f.Map != slug && false || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] {
+
+## LT23 platform/layertool — parseFindings: находка без правила принята
+internal/platform/layertool/layertool.go
+- if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] {
++ if f.Map != slug || f.Code == "" && false || f.Message == "" || f.File == "" || !severities[f.Severity] {
+
+## LT24 platform/layertool — parseFindings: находка без текста принята
+internal/platform/layertool/layertool.go
+- if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] {
++ if f.Map != slug || f.Code == "" || f.Message == "" && false || f.File == "" || !severities[f.Severity] {
+
+## LT25 platform/layertool — parseFindings: находка без файла принята
+internal/platform/layertool/layertool.go
+- if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" || !severities[f.Severity] {
++ if f.Map != slug || f.Code == "" || f.Message == "" || f.File == "" && false || !severities[f.Severity] {
+
+## LT26 platform/layertool — New: папка проектов — корень файловой системы
+internal/platform/layertool/layertool.go
+- if filepath.Dir(projects) == projects {
++ if filepath.Dir(projects) == projects && false {
+
+## LT27 platform/layertool — New: папка снимков — относительный путь
+internal/platform/layertool/layertool.go
+- if !filepath.IsAbs(cfg.TempDir) {
++ if !filepath.IsAbs(cfg.TempDir) && false {
+
+## LT28 platform/layertool — New: отрицательный таймаут принят
+internal/platform/layertool/layertool.go
+- if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
++ if cfg.Timeout <= 0 && false || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
+
+## LT29 platform/layertool — New: отрицательный предел stdout принят — паника в Write
+internal/platform/layertool/layertool.go
+- if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
++ if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 && false || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
+
+## LT30 platform/layertool — New: отрицательный предел stderr принят
+internal/platform/layertool/layertool.go
+- if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
++ if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 && false || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
+
+## LT31 platform/layertool — New: отрицательный предел файла снимка принят
+internal/platform/layertool/layertool.go
+- if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
++ if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 && false || cfg.MaxSnapshot <= 0 {
+
+## LT32 platform/layertool — New: отрицательный предел снимка принят
+internal/platform/layertool/layertool.go
+- if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 {
++ if cfg.Timeout <= 0 || cfg.MaxStdout <= 0 || cfg.MaxStderr <= 0 || cfg.MaxFile <= 0 || cfg.MaxSnapshot <= 0 && false {
+
+## LT33 platform/layertool — New: Python образа — не тот путь
+internal/platform/layertool/layertool.go
+- defaultPython      = "/usr/bin/python3"
++ defaultPython      = "/usr/bin/python"
+
+## LT34 platform/layertool — New: предел снимка по умолчанию — не тот
+internal/platform/layertool/layertool.go
+- defaultMaxSnapshot = 32 << 20
++ defaultMaxSnapshot = 16 << 20
+
+## LT35 platform/layertool — snapshot: ссылка в docs/xpm — папка карты или соседней карты — принята
+internal/platform/layertool/layertool.go
+- case e.Type()&fs.ModeSymlink != 0:
++ case e.Type()&fs.ModeSymlink != 0 && false:
+
+## LT36 platform/layertool — snapshot: карты в снимке нет — утилита всё равно запускается
+internal/platform/layertool/layertool.go
+- if _, err := os.Lstat(filepath.Join(s.dir, "docs", "xpm", slug, "map.yaml")); err != nil {
++ if _, err := os.Lstat(filepath.Join(s.dir, "docs", "xpm", slug, "map.yaml")); err != nil && false {
+
+## LT37 platform/layertool — readRegular: ссылка и не файл читаются
+internal/platform/layertool/layertool.go
+- if !before.Mode().IsRegular() {
++ if !before.Mode().IsRegular() && false {
+
+## LT38 platform/layertool — readRegular: файл сверх предела читается
+internal/platform/layertool/layertool.go
+- if ioErr != nil || !os.SameFile(before, after) || int64(len(data)) > limit {
++ if ioErr != nil || !os.SameFile(before, after) || int64(len(data)) > limit && false {
+
+## LT39 platform/layertool — snapshot: предел на сумму файлов не убывает
+internal/platform/layertool/layertool.go
+- s.room -= int64(len(data))
++ s.room -= int64(len(data)) * 0
+
+## LT40 platform/layertool — check: снимок остаётся после проверки
+internal/platform/layertool/layertool.go
+- return findings, errors.Join(err, os.RemoveAll(dir))
++ return findings, errors.Join(err, os.RemoveAll(dir+"-none"))
+
+## LT41 platform/layertool — Check: потомок с трубой вывода держит возврат
+internal/platform/layertool/layertool.go
+- cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, utilityEnv, stdout, stderr, waitDelay
++ cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, utilityEnv, stdout, stderr, 0
+
+## LT42 platform/layertool — snapshot: подготовки нет — отказ вместо проверки без неё
+internal/platform/layertool/layertool.go
+- if _, err := s.fork.Lstat(name); errors.Is(err, fs.ErrNotExist) {
++ if _, err := s.fork.Lstat(name); errors.Is(err, fs.ErrNotExist) && false {
+
+## LT43 platform/layertool — snapshot: вложенные папки карты идут в снимок
+internal/platform/layertool/layertool.go
+- if !e.IsDir() {
++ if !e.IsDir() || true {
+
+## LT44 platform/layertool — snapshot: map.yaml соседней карты не копируется
+internal/platform/layertool/layertool.go
+- err = s.copyIfExists(path.Join(name, "map.yaml"))
++ err = s.copyIfExists(path.Join(name, "map.md"))
+
+## LT45 platform/layertool — snapshot: подготовка карты не копируется
+internal/platform/layertool/layertool.go
+- return s.copyIfExists(path.Join(".claude/skills/entrypoint/state/xpm", slug, "prep.yaml"))
++ return s.copyIfExists(path.Join(".claude/skills/entrypoint/state/xpm", slug, "prep.yml"))

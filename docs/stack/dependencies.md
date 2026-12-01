@@ -47,8 +47,8 @@ golibinfra `v1.9.0`. Граф `cmd/api` — набор шаблона целик
 
 Внешних интеграций (платёжки, почтовый сервер, провайдеры, сторонние API) нет. Redis и S3 не нужны.
 
-В образе бэкенда — Python 3.13 с PyYAML и jsonschema и утилита слоя КПО (`service.md` § Binaries): сервис зовёт её
-подпроцессом (`internal/platform/layertool`), сети она не просит. git и Chromium в образе нет: коммит в папке проекта
+В образе бэкенда — Python 3.13 с PyYAML и jsonschema и утилита слоя КПО (`service.md` § Binaries): пакет
+`internal/platform/layertool` зовёт её подпроцессом, сети она не просит. git и Chromium в образе нет: коммит в папке проекта
 делает человек или его агент, печать PDF — бэклог `layer-pdf`.
 
 ## Capacity

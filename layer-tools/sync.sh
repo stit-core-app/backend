@@ -95,13 +95,15 @@ def tag_files(clone, tag) -> dict:
 
 
 def copy_files() -> dict:
-    """Файлы копии без байткода: путь от layer-tools/ → содержимое."""
+    """Файлы копии: путь от layer-tools/ → содержимое; у ссылки, байткода и __pycache__ — None: в копии их быть не
+    должно, а rglob в ссылку на папку не заходит."""
     files = {}
     for top in COPY_DIRS:
         for p in sorted((HERE / top).rglob("*")):
-            if p.is_dir() or "__pycache__" in p.parts or p.suffix == ".pyc":
-                continue
-            files[p.relative_to(HERE).as_posix()] = p.read_bytes()
+            if p.is_symlink() or "__pycache__" in p.parts or p.suffix == ".pyc":
+                files[p.relative_to(HERE).as_posix()] = None
+            elif not p.is_dir():
+                files[p.relative_to(HERE).as_posix()] = p.read_bytes()
     return files
 
 
@@ -140,9 +142,18 @@ def fixture_files() -> dict:
     return files
 
 
+def utility_python() -> str:
+    """PYTHON, иначе окружение скилла, как его ищет xpm.py, или python3. Утилиту sync.sh зовёт с -B и без её перезапуска
+    в окружение скилла: перезапуск теряет -B, и байткод лёг бы в копию."""
+    if os.environ.get("PYTHON"):
+        return os.environ["PYTHON"]
+    venv = Path(os.environ.get("XPM_HOME") or Path.home() / ".cache" / "xpm-deep-dive") / "venv" / "bin" / "python"
+    return str(venv) if venv.is_file() else "python3"
+
+
 def snap_examples():
     """Учебный форк из копии и эталоны check --json и index --json по нему: пути в выводе — от корня форка."""
-    python = os.environ.get("PYTHON", "python3")
+    python = utility_python()
     xpm = HERE / "xpm-deep-dive" / "scripts" / "xpm.py"
     for dst, src in fixture_files().items():
         (FIXTURE / dst).parent.mkdir(parents=True, exist_ok=True)
@@ -152,7 +163,8 @@ def snap_examples():
     for cmd in ("check", "index"):
         argv = [python, "-I", "-B", str(xpm), cmd, "--json", "--repo", str(fork),
                 str(fork / "docs" / "xpm" / EXAMPLE / "map.yaml")]
-        r = subprocess.run(argv, cwd=fork, capture_output=True)
+        r = subprocess.run(argv, cwd=fork, capture_output=True,
+                           env={**os.environ, "XPM_NOVENV": "1", "CONTEXT_NOVENV": "1"})
         if r.returncode not in (0, 1):
             die(f"xpm.py {cmd} примера: код {r.returncode}: {r.stderr.decode(errors='replace').strip()}")
         try:
@@ -304,6 +316,9 @@ def check(clone=None):
     except (OSError, ValueError, KeyError, TypeError) as e:
         die(f"manifest.json не читается: {e}")
     files = copy_files()
+    for rel in sorted(rel for rel, data in files.items() if data is None):
+        problems.append(f"{rel}: ссылка, байткод или __pycache__ — в копии утилиты их быть не должно")
+    files = {rel: data for rel, data in files.items() if data is not None}
     for rel in sorted(set(listed) - set(files)):
         problems.append(f"{rel}: есть в manifest.json, нет в копии")
     for rel in sorted(set(files) - set(listed)):

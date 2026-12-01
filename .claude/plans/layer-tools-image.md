@@ -68,10 +68,14 @@ blocked-by: —
   - Подтверждено: `make e2e` → `16 passed in 32.73s`, ruff и mypy харнеса — OK; `docker compose config` стека: migrate
     собирает `test/stack/Dockerfile.service`, у api — `PROJECTS_DIR=/projects` и `test/fixtures/strategy` только на
     чтение в `/projects/strategy`
-- [ ] **AC5** — документы и передача — по коду. Проверка: блок INFRA-HANDOFF о контракте образа — в `handoff.md` тем
+- [x] **AC5** — документы и передача — по коду. Проверка: блок INFRA-HANDOFF о контракте образа — в `handoff.md` тем
   же коммитом, что `Dockerfile` (`git show --stat bb3b8c9` → `Dockerfile` и `.claude/plans/handoff.md`; Infra-touch
   `make status` смотрит только незакоммиченное); `docs/stack/`, `docs/reference/` и бэклог — по коду; `/code-review` и
   `/security-review` — находки исправлены или отклонены с причиной; `make check` → `✓ check clean`
+  - Подтверждено: `git show --stat bb3b8c9` → `.claude/plans/handoff.md`, `Dockerfile` и ещё два файла; блок дополнен
+    тем же коммитом, что снимок форка и права утилиты в образе; ревью кода и безопасности отдельным агентом — high 0,
+    medium 1, low 12: M1, L1–L9, L11, L12 исправлены, L10 и сверка копии в гейте — бэклог при закрытии плана, регистр
+    ключей JSON — отклонён с причиной; `make mutate` LT01–LT45 → убиты все; `make check` → `✓ check clean`
 
 ## Шаги
 ### Копия утилиты и образ
@@ -114,11 +118,17 @@ blocked-by: —
     сборка migrate по нему, `PROJECTS_DIR` и учебный форк у api; форк `test/fixtures/strategy/` (пример клиники,
     подготовка, схемы) пишет и сверяет `sync.sh`, эталоны `testdata` сняты по нему; `make e2e` → 16 passed;
     `make check` → `✓ check clean`
-- [ ] **S6** — 45 мин: документы, бэклог и передача — `docs/stack/{service,dependencies,auth}.md`, `state/service.md`,
+- [x] **S6** — 45 мин: документы, бэклог и передача — `docs/stack/{service,dependencies,auth}.md`, `state/service.md`,
   `docs/reference/{release,architecture}.md`; бэклог — снять `layer-tools-image` и `seed-admin-image`, завести
   `layer-pdf`; блок INFRA-HANDOFF шага S3 — дополнить по коду вызова (`PROJECTS_DIR`); `/code-review` и
   `/security-review`
   - Проверка: проверки AC5 · Закрывает: AC5 · Зависит от: S3, S4, S5
+  - Сделано: документы — по коду; бэклог — `layer-pdf`, в `ghcr-images` — linux/arm64; по ревью: `Check` сверяет схемы
+    и зовёт утилиту на снимке файлов форка — `os.Root`, только обычные файлы, 4 МиБ на файл и 32 МиБ на снимок, снимок
+    убирается; схемы читаются с пределом 1 МиБ; вывод строже, находка другой карты — отказ; `New` проверяет папки,
+    таймаут и пределы; права утилиты в образе — явно; байткод вне контекста сборки, `sync.sh --check` видит ссылки и
+    байткод; тест стадии `layer` двух Dockerfile; блок INFRA-HANDOFF шага S3 — снимок, `/proc/1/environ`, группа не
+    0; мутации LT01–LT45 убиты; `make check` → `✓ check clean`
 
 ## Решения
 - Утилита — копией в репо, папка `layer-tools/`: файлы из тега шаблона (`git show`), `manifest.json` — тег, коммит,
@@ -170,7 +180,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка до трёх шагов (S1–S3).
-S1–S5 закрыты, AC1–AC4 подтверждены. S6 без ревью сделан: `docs/stack/{service,dependencies,auth}.md`,
-`state/service.md`, `docs/reference/{release,architecture}.md` — по коду; бэклог — `layer-pdf` вместо
-`layer-tools-image` и `seed-admin-image`, в `ghcr-images` — linux/arm64; блок INFRA-HANDOFF шага S3 дополнен. Ждёт
-`/code-review` и `/security-review` отдельным агентом, затем исправления и push. linux/arm64 не собран.
+S1–S6 закрыты, AC1–AC5 подтверждены; находки ревью исправлены или отклонены с причиной. Хвосты — в бэклог,
+план закрывается. linux/arm64 не собран.

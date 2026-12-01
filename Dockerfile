@@ -53,7 +53,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 
 # Утилита слоя КПО (layer-tools/) идёт из контекста сборки, пакеты Python — по хэшам requirements.lock: колёса под
 # платформу образа, самопроверка — на колёсах платформы сборки (без эмуляции). Байткод — заранее, unchecked-hash: в
-# образе папки только на чтение, и без него каждый запуск утилиты компилировал бы её модули заново.
+# образе папки только на чтение, и без него каждый запуск утилиты компилировал бы её модули заново. Права — явно, не
+# по umask машины сборки: читают все, пишет только root.
 FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS layer
 ARG TARGETPLATFORM
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
@@ -75,7 +76,8 @@ COPY layer-tools/manifest.json /opt/layer-tools/manifest.json
 COPY layer-tools/xpm-deep-dive /opt/layer-tools/xpm-deep-dive
 COPY layer-tools/method-context /opt/layer-tools/method-context
 RUN python3 -I -B /opt/layer-tools/xpm-deep-dive/scripts/xpm.py selftest && \
-    python3 -I -m compileall -q -f --invalidation-mode unchecked-hash /opt/layer-tools /opt/layer-deps
+    python3 -I -m compileall -q -f --invalidation-mode unchecked-hash /opt/layer-tools /opt/layer-deps && \
+    chmod -R u=rwX,go=rX /opt/layer-tools /opt/layer-deps
 
 # Без shell и пакетного менеджера, CA-сертификаты в базе, процесс — не root; Python 3.13 — для утилиты слоя.
 FROM gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114

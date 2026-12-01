@@ -2,14 +2,15 @@ package layertool
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 )
 
@@ -46,22 +47,31 @@ func readManifest(dir string) (Manifest, error) {
 	return m, nil
 }
 
+// maxSchema — схема слоя форка: у шаблона они — десятки килобайт.
+const maxSchema = 1 << 20
+
 // VerifyFork — схемы слоя форка того же номера формата, что знает утилита образа, с отпечатком её тега или прежнего
 // тега шаблона; иначе ErrFormatVersionMismatch: одного номера мало — совместимая правка схемы его не поднимает.
-func (t *Tool) VerifyFork(fork string) error {
-	root, err := inside(t.projects, fork)
+func (t *Tool) VerifyFork(ctx context.Context, fork string) error {
+	r, err := t.openFork(fork)
 	if err != nil {
 		return err
 	}
+	return errors.Join(t.verify(ctx, r), r.Close())
+}
+
+func (t *Tool) verify(ctx context.Context, r *os.Root) error {
 	for _, key := range slices.Sorted(maps.Keys(t.manifest.Formats)) {
-		f := t.manifest.Formats[key]
-		schema, err := inside(root, filepath.Join(root, f.Schema))
-		if err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrFormatVersionMismatch, key, err)
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("layertool: %w", err)
 		}
-		data, err := fs.ReadFile(os.DirFS(filepath.Dir(schema)), filepath.Base(schema))
-		if err != nil {
+		f := t.manifest.Formats[key]
+		data, err := readRegular(r, f.Schema, maxSchema)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
 			return fmt.Errorf("%w: %s: %w", ErrFormatVersionMismatch, key, err)
+		case err != nil:
+			return err
 		}
 		if v := schemaVersion(data, key); v != f.Version {
 			return fmt.Errorf("%w: %s format %d in the strategy, the utility of %s knows %d", ErrFormatVersionMismatch, key, v, t.manifest.Tag, f.Version)
