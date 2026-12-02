@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
@@ -114,6 +115,17 @@ func (f *Fork) Write(_ context.Context, strategy string, files []project.MapFile
 		return errNoProjects
 	}
 	if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
+		return forkErr(err)
+	}
+	return nil
+}
+
+// Sweep убирает временные файлы оборванной записи files форка, изменённые раньше before.
+func (f *Fork) Sweep(_ context.Context, strategy string, files []string, before time.Time) error {
+	if f.tool == nil {
+		return errNoProjects
+	}
+	if err := f.tool.Sweep(strategy, files, before); err != nil {
 		return forkErr(err)
 	}
 	return nil

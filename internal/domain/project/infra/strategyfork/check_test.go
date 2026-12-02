@@ -205,3 +205,22 @@ func TestWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, none.Write(t.Context(), "/projects/strategy", nil), project.ErrStrategyUnavailable)
 }
+
+// Sweep убирает остаток оборванной записи файла форка, изменённый раньше порога; отказы утилиты — sentinel домена.
+func TestSweep(t *testing.T) {
+	t.Parallel()
+	f, fork := checkFork(t, utility{})
+	before := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	temp := filepath.Join(fork, "docs", "xpm", "clinic", ".map.md.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp")
+	require.NoError(t, os.WriteFile(temp, []byte("x"), 0o600))
+	require.NoError(t, os.Chtimes(temp, before.Add(-time.Hour), before.Add(-time.Hour)))
+
+	require.NoError(t, f.Sweep(t.Context(), fork, []string{"docs/xpm/clinic/map.md"}, before))
+
+	require.NoFileExists(t, temp)
+	err := f.Sweep(t.Context(), t.TempDir(), []string{"docs/xpm/clinic/map.md"}, before)
+	require.ErrorIs(t, err, project.ErrOutsideProjects)
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	require.ErrorIs(t, none.Sweep(t.Context(), "/projects/strategy", nil, before), project.ErrStrategyUnavailable)
+}

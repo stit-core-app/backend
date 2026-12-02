@@ -74,6 +74,8 @@ func (f *memoryFork) Build(_ context.Context, _, slug string, _ []byte) ([]byte,
 	return []byte("# " + slug + "\n"), nil
 }
 
+func (f *memoryFork) Sweep(context.Context, string, []string, time.Time) error { return nil }
+
 func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

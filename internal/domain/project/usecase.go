@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.uber.org/fx"
 
@@ -57,6 +58,8 @@ type StrategyFork interface {
 	// Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, файл на диске — прежний
 	// или новый целиком.
 	Write(ctx context.Context, strategy string, files []MapFile) error
+	// Sweep убирает временные файлы оборванной записи files форка, изменённые раньше before.
+	Sweep(ctx context.Context, strategy string, files []string, before time.Time) error
 }
 
 type Authorizer interface {

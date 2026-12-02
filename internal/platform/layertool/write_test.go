@@ -164,6 +164,43 @@ func TestWrite_Fails(t *testing.T) {
 	require.ErrorIs(t, tool.Write(t.TempDir(), []layertool.File{edited}), layertool.ErrOutsideProjects)
 }
 
+// Sweep убирает только остатки оборванной записи: временный файл одного из файлов записи по образцу имени, обычный и
+// изменённый раньше порога. Свежий временный файл, чужие имена, имя не по образцу и папка с таким именем остаются;
+// папки нет — отказ с именем файла, форк вне папки проектов — свой отказ.
+func TestSweep(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	dir := filepath.Join(s.fork, "docs", "xpm", "clinic")
+	before := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	files := []string{"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md"}
+	for name, at := range map[string]time.Time{
+		".map.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp":          before.Add(-time.Minute),
+		".map.md.ABCDEFGHIJKLMNOPQRSTUVWX234567.tmp":        before.Add(-time.Hour),
+		".map.changes.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp":  before.Add(time.Minute),
+		".ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp":                   before.Add(-time.Hour),
+		".map.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ":              before.Add(-time.Hour),
+		".map.yaml.ABC.tmp":                                 before.Add(-time.Hour),
+		".map.yaml.abcdefghijklmnopqrstuvwxyz.tmp":          before.Add(-time.Hour),
+		".map.comments.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp": before.Add(-time.Hour),
+	} {
+		writeFile(t, filepath.Join(dir, name), "x")
+		require.NoError(t, os.Chtimes(filepath.Join(dir, name), at, at))
+	}
+	folder := filepath.Join(dir, ".map.md.ZYXWVUTSRQPONMLKJIHGFEDCBA.tmp")
+	require.NoError(t, os.Mkdir(folder, 0o700))
+	require.NoError(t, os.Chtimes(folder, before.Add(-time.Hour), before.Add(-time.Hour)))
+
+	require.NoError(t, s.tool(t).Sweep(s.fork, files, before))
+
+	require.Equal(t, []string{
+		".ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp", ".map.changes.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp",
+		".map.comments.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp", ".map.md.ZYXWVUTSRQPONMLKJIHGFEDCBA.tmp",
+		".map.yaml.ABC.tmp", ".map.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ", ".map.yaml.abcdefghijklmnopqrstuvwxyz.tmp", "map.yaml",
+	}, names(t, dir), "only stale temp files of the written files are gone")
+	require.ErrorContains(t, s.tool(t).Sweep(s.fork, []string{"docs/xpm/none/map.yaml"}, before), "docs/xpm/none/map.yaml")
+	require.ErrorIs(t, s.tool(t).Sweep(t.TempDir(), files, before), layertool.ErrOutsideProjects)
+}
+
 // names — имена в папке по алфавиту, со скрытыми.
 func names(t *testing.T, dir string) []string {
 	t.Helper()

@@ -6673,3 +6673,68 @@ internal/domain/exchange/module/module.go
 internal/domain/exchange/module/module.go
 - return timerkit.Job{Name: "exchange.map_files_catchup", Interval: a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}
 + return timerkit.Job{Name: "exchange.map_files_catchup", Interval: 2 * a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}
+
+## LT83 layertool — sweep: свежий временный файл убирается
+internal/platform/layertool/write.go
+- if err == nil && info.Mode().IsRegular() && info.ModTime().Before(before) && isTemp(e.Name(), path.Base(name)) {
++ if err == nil && info.Mode().IsRegular() && isTemp(e.Name(), path.Base(name)) {
+
+## LT84 layertool — sweep: папка с именем временного файла убирается
+internal/platform/layertool/write.go
+- if err == nil && info.Mode().IsRegular() && info.ModTime().Before(before) && isTemp(e.Name(), path.Base(name)) {
++ if err == nil && info.ModTime().Before(before) && isTemp(e.Name(), path.Base(name)) {
+
+## LT85 layertool — sweep: чужие имена убираются
+internal/platform/layertool/write.go
+- if err == nil && info.Mode().IsRegular() && info.ModTime().Before(before) && isTemp(e.Name(), path.Base(name)) {
++ if err == nil && info.Mode().IsRegular() && info.ModTime().Before(before) && (isTemp(e.Name(), path.Base(name)) || true) {
+
+## LT86 layertool — isTemp: имя без «.tmp» — временный файл
+internal/platform/layertool/write.go
+- return prefixed && suffixed && len(rest) >= 26 && strings.Trim(rest, base32) == ""
++ return prefixed && (suffixed || true) && len(rest) >= 26 && strings.Trim(rest, base32) == ""
+
+## LT87 layertool — isTemp: короткая случайная часть — временный файл
+internal/platform/layertool/write.go
+- return prefixed && suffixed && len(rest) >= 26 && strings.Trim(rest, base32) == ""
++ return prefixed && suffixed && len(rest) >= 0 && strings.Trim(rest, base32) == ""
+
+## LT88 layertool — isTemp: случайная часть не из алфавита rand.Text — временный файл
+internal/platform/layertool/write.go
+- return prefixed && suffixed && len(rest) >= 26 && strings.Trim(rest, base32) == ""
++ return prefixed && suffixed && len(rest) >= 26 && strings.Trim(rest, base32+"abcdefghijklmnopqrstuvwxyz") == ""
+
+## LT89 layertool — isTemp: временный файл не своего файла записи
+internal/platform/layertool/write.go
+- rest, prefixed := strings.CutPrefix(entry, "."+base+".")
++ rest, prefixed := strings.CutPrefix(entry, "."+base[:0])
+
+## LT90 layertool — sweep: отказ чтения папки теряется
+internal/platform/layertool/write.go
+- entries, err := fs.ReadDir(r.FS(), dir)
+- errs = append(errs, writeErr(name, err))
++ entries, _ := fs.ReadDir(r.FS(), dir)
+
+## project-433 trusted — WriteMapFiles: остатки оборванной записи не убираются
+internal/domain/project/trusted.go
+- if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
++ if err := error(nil); err != nil && temps != nil {
+
+## project-434 trusted — WriteMapFiles: порог уборки — само время записи
+internal/domain/project/trusted.go
+- if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
++ if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At); err != nil {
+
+## project-435 trusted — WriteMapFiles: отказ уборки не останавливает запись
+internal/domain/project/trusted.go
+- if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
+- 	return err
++ if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
++ 	err = nil
+
+## project-436 strategyfork — Sweep: отказ папки проектов — сбой, а не sentinel домена
+internal/domain/project/infra/strategyfork/fork.go
+- if err := f.tool.Sweep(strategy, files, before); err != nil {
+- 	return forkErr(err)
++ if err := f.tool.Sweep(strategy, files, before); err != nil {
++ 	return err

@@ -198,6 +198,9 @@ func (t *Trusted) BeginMapFilesWrite(ctx context.Context, projectID, slug string
 	return behind, err
 }
 
+// staleTempAge — с какого возраста временный файл записи — остаток оборванной записи: запись держит его доли секунды.
+const staleTempAge = time.Hour
+
 // WriteMapFilesInput — файлы карты slug проекта из базы: файл слоя Source и файл правок Changes (nil — его нет); At —
 // время записи.
 type WriteMapFilesInput struct {
@@ -210,8 +213,9 @@ type WriteMapFilesInput struct {
 
 // WriteMapFiles пишет файлы карты из базы в папку проекта в транзакции вызывающего, под замком папки: файл слоя, файл
 // правок и map.md, который собирает утилита слоя. Сначала — сверка с диском: файлы, изменённые или пропавшие мимо
-// приложения, не трогаются, у папки — их состояние, ответ — false. Запись — временный файл и переименование в той же
-// папке; у папки — отпечатки записанного и время записи, файлы догнали базу.
+// приложения, не трогаются, у папки — их состояние, ответ — false. Остатки оборванной записи этих файлов старше
+// staleTempAge убираются; запись — временный файл и переименование в той же папке; у папки — отпечатки записанного
+// и время записи, файлы догнали базу.
 func (t *Trusted) WriteMapFiles(ctx context.Context, in WriteMapFilesInput) (bool, error) {
 	if !slugPattern.MatchString(in.Slug) {
 		return false, ErrInvalidMapFolder
@@ -239,6 +243,10 @@ func (t *Trusted) WriteMapFiles(ctx context.Context, in WriteMapFilesInput) (boo
 		if c := f.CompareWrite(disk, Fingerprints(next)); c.Missing || len(c.Changed) > 0 {
 			f.NoteDisk(c)
 			return t.d.Folders.Update(txCtx, f)
+		}
+		temps := []string{layer + "map.yaml", layer + "map.changes.yaml", layer + "map.md"}
+		if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
+			return err
 		}
 		md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
 		if err != nil {

@@ -12,6 +12,8 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 )
 
 // Build — map.md карты slug, который собирает build утилиты из файла карты source: утилита работает на снимке, где
@@ -138,7 +140,7 @@ func stage(r *os.Root, f File) (*staged, error) {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, writeErr(f.Name, err)
 	}
-	tmp := path.Join(path.Dir(f.Name), "."+path.Base(f.Name)+"."+rand.Text()+".tmp")
+	tmp := tempName(f.Name)
 	h, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, writeErr(f.Name, err)
@@ -160,6 +162,47 @@ func unstage(r *os.Root, ready []staged) error {
 	errs := []error{}
 	for _, s := range ready {
 		errs = append(errs, r.Remove(s.tmp))
+	}
+	return errors.Join(errs...)
+}
+
+// base32 — алфавит rand.Text: им написана случайная часть имени временного файла.
+const base32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+// tempName — временный файл записи name рядом с ним: «.<имя>.<rand.Text()>.tmp».
+func tempName(name string) string {
+	return path.Join(path.Dir(name), "."+path.Base(name)+"."+rand.Text()+".tmp")
+}
+
+// isTemp — entry назван, как tempName называет временный файл записи файла base.
+func isTemp(entry, base string) bool {
+	rest, prefixed := strings.CutPrefix(entry, "."+base+".")
+	rest, suffixed := strings.CutSuffix(rest, ".tmp")
+	return prefixed && suffixed && len(rest) >= 26 && strings.Trim(rest, base32) == ""
+}
+
+// Sweep убирает в форке временные файлы записи files, которые остались от оборванной записи: имя — по образцу
+// временного файла этого файла, файл обычный и изменён раньше before. Чужие файлы и ссылки не трогает.
+func (t *Tool) Sweep(fork string, files []string, before time.Time) error {
+	r, err := t.openFork(fork)
+	if err != nil {
+		return err
+	}
+	return errors.Join(sweep(r, files, before), r.Close())
+}
+
+func sweep(r *os.Root, files []string, before time.Time) error {
+	errs := []error{}
+	for _, name := range files {
+		dir := path.Dir(name)
+		entries, err := fs.ReadDir(r.FS(), dir)
+		errs = append(errs, writeErr(name, err))
+		for _, e := range entries {
+			info, err := e.Info()
+			if err == nil && info.Mode().IsRegular() && info.ModTime().Before(before) && isTemp(e.Name(), path.Base(name)) {
+				errs = append(errs, writeErr(name, r.Remove(path.Join(dir, e.Name()))))
+			}
+		}
 	}
 	return errors.Join(errs...)
 }

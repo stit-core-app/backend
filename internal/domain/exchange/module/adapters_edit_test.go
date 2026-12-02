@@ -99,6 +99,9 @@ func TestProjectAdapter_Files(t *testing.T) {
 	m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(behind, nil).Twice()
 	m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(acme, nil).Once()
 	m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic").Return(disk, nil).Once()
+	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), "/projects/acme", []string{
+		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md",
+	}, at.Add(-time.Hour)).Return(nil).Once()
 	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic", source).Return([]byte("# правка\n"), nil).Once()
 	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), "/projects/acme", []project.MapFile{
 		{Name: "docs/xpm/clinic/map.yaml", Data: source},

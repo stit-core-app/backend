@@ -6,6 +6,7 @@ package mocks
 
 import (
 	"context"
+	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 	mock "github.com/stretchr/testify/mock"
@@ -484,6 +485,75 @@ func (_c *MockStrategyFork_ReadMap_Call) Return(mapFiles []project.MapFile, err 
 }
 
 func (_c *MockStrategyFork_ReadMap_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string) ([]project.MapFile, error)) *MockStrategyFork_ReadMap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Sweep provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) Sweep(ctx context.Context, strategy string, files []string, before time.Time) error {
+	ret := _mock.Called(ctx, strategy, files, before)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Sweep")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string, time.Time) error); ok {
+		r0 = returnFunc(ctx, strategy, files, before)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStrategyFork_Sweep_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Sweep'
+type MockStrategyFork_Sweep_Call struct {
+	*mock.Call
+}
+
+// Sweep is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+//   - files []string
+//   - before time.Time
+func (_e *MockStrategyFork_Expecter) Sweep(ctx interface{}, strategy interface{}, files interface{}, before interface{}) *MockStrategyFork_Sweep_Call {
+	return &MockStrategyFork_Sweep_Call{Call: _e.mock.On("Sweep", ctx, strategy, files, before)}
+}
+
+func (_c *MockStrategyFork_Sweep_Call) Run(run func(ctx context.Context, strategy string, files []string, before time.Time)) *MockStrategyFork_Sweep_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_Sweep_Call) Return(err error) *MockStrategyFork_Sweep_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStrategyFork_Sweep_Call) RunAndReturn(run func(ctx context.Context, strategy string, files []string, before time.Time) error) *MockStrategyFork_Sweep_Call {
 	_c.Call.Return(run)
 	return _c
 }
