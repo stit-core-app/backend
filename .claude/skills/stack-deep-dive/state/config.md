@@ -13,6 +13,7 @@ ref: docs/stack/config.md
 - A.3 `/de-template`: сверить `.env.example` с таблицами артефакта. Обязательны все строки Required env, и те, у
   которых нет метки `required` (`AUDIT_RETENTION_DAYS`, `NATS_JETSTREAM_ENABLED`, `OTEL_*`). Их
   `TestEnvExampleHasRequired` не ловит, а boot-тест берёт окружение из `.env.example`.
-- `PROJECTS_DIR` и `HOME` сервису задаёт compose установки на компьютере, в коде их нет. Строка в таблице появится у
-  переменной, которую начнёт читать код.
+- `PROJECTS_DIR` и `HOME` сервису задаёт compose установки на компьютере. `PROJECTS_DIR` код читает
+  (`config.App.ProjectsDir`), строка — в `config.md` § Карты; `HOME` код не читает, утилите слоя окружение задаёт
+  `layertool`.
 - Сказать установке, что `GIT_*` сервису не нужны: коммит в папке проекта делает человек или его агент.

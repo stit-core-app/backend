@@ -50,8 +50,11 @@ blocked-by: —
   Проверка: handler-тесты и операции в `openapi.json`; `make check` → `✓ check clean`
   - Подтверждено: `TestListMaps_OK`, `TestGetMap_OK` → PASS; `listMaps` и `getMap` — в `openapi.json`; `make check` →
     `✓ check clean`
-- [ ] **AC5** — дифф прошёл ревью. Проверка: `/code-review` и `/security-review` — находки high и medium исправлены
+- [x] **AC5** — дифф прошёл ревью. Проверка: `/code-review` и `/security-review` — находки high и medium исправлены
   или отклонены с причиной
+  - Подтверждено: ревью кода и безопасности отдельным агентом — high 0, medium 1, low 9. Medium — раздувание через
+    якоря в поле «строка или объект» — исправлен; low 2–9 исправлены; у low 10 карта и причина отказа — в логе, карта
+    в ответе — бэклог `load-refused-map`; `make check` → `✓ check clean`
 
 ## Шаги
 ### Подключение и разбор
@@ -100,8 +103,11 @@ blocked-by: —
     целиком — снимок `map.yaml`, порядок списков, неразобранные правки и занятые элементы; `xpm.Trusted.Map`; `journal`
     и `exchange` — в `domainModules`; `make check` → `✓ check clean`, покрытие 100 %; мутации exchange-19, 36–64 и
     xpm-72 → убиты 31; `make e2e` → `17 passed`. Review: в S8 плана, отдельным агентом
-- [ ] **S8** — 45 мин: ревью, документы стека по коду, INFRA-HANDOFF, отметки S4 и AC3 плана `onboarding`
+- [x] **S8** — 45 мин: ревью, документы стека по коду, INFRA-HANDOFF, отметки S4 и AC3 плана `onboarding`
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC5 · Зависит от: S7
+  - Сделано: документы стека, INFRA-HANDOFF и отметки `onboarding` — `5a1d150`; находки ревью — `1f0047a`, `f081045`,
+    `f3649c2`, `d35d471`; хвосты — в бэклоге. `make check` → `✓ check clean`, `make e2e` → 17 passed. Review: отдельный
+    агент, код и безопасность — high 0, medium 1, low 9
 
 ## Решения
 - Основа — черновик доменов карт КПО: он `draft` и лежит вне `../strategy`, владелец принял его как направление.
@@ -161,5 +167,4 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка S1–S4.
-S1–S7 закрыты, AC1–AC4 подтверждены. S8: документы стека, INFRA-HANDOFF и отметки S4 и AC3 плана `onboarding` —
-по коду; ревью кода и безопасности ведёт отдельный агент, его итог закрывает S8 и AC5.
+План закрыт: S1–S8 и AC1–AC5. Хвосты — в `.claude/plans/backlog.md`.
