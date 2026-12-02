@@ -28,7 +28,7 @@ stit-core-app/infra      ← установка и выкатка
 ```
 
 Репо проекта лежат папками в его корне, и работа ведётся оттуда: карта проекта — `../CLAUDE.md`, продукт и
-домены — `../strategy/docs/projects/xpm-app/`. Платформа сервиса — артефакты стека
+домены — `../strategy/docs/projects/app/`. Платформа сервиса — артефакты стека
 [`docs/stack/`](docs/stack/README.md); откуда сюда приходят задачи и что репо отдаёт инфраструктуре —
 [`docs/reference/ecosystem.md`](docs/reference/ecosystem.md).
 

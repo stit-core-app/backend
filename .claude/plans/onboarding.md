@@ -12,7 +12,7 @@ blocked-by: stable стека (Q1)
 приложения — смотреть и править карту КПО.
 
 ## Контекст
-- Карта проекта — `../CLAUDE.md`; продукт и домены — strategy, `../strategy/docs/projects/xpm-app/`.
+- Карта проекта — `../CLAUDE.md`; продукт и домены — strategy, `../strategy/docs/projects/app/`.
 - Стек — `docs/stack/`, 8 черновиков (`draft`): `identity: own`, платформа — как в шаблоне, с меткой входа агента
   (S8). Где решение ещё не в коде, артефакт так и пишет. Открытые вопросы и дела —
   `.claude/skills/stack-deep-dive/state/`.
@@ -139,7 +139,7 @@ blocked-by: stable стека (Q1)
   - `PASSWORD_RESET_MAIL_PAUSE` и стрим `verification` уходят из env — INFRA-HANDOFF для `stit-core-app/infra`;
   - права домена карт проверяет его `policy.go`, одного входа мало;
   - вопросы без блокера в `state/auth.md`: роль `client` и `seed-admin` с другим адресом.
-- `project-slug` — `xpm-app`: каталог проекта в strategy; переименование проекта в strategy правит
+- `project-slug` — `app`: каталог проекта в strategy; переименование проекта в strategy правит
   `docs/stack/service.md` тем же шагом.
 
 ## Открытые вопросы

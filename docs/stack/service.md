@@ -20,7 +20,7 @@ status: draft
 Приложение ставят на компьютер человека или на сервер. На сервере его открывают по домену с HTTPS или без домена,
 через SSH. Какая копия карт главная — `persistence.md` § Engine.
 
-- `project-slug`: `xpm-app` — каталог проекта приложения в strategy-репо (`docs/projects/xpm-app/`).
+- `project-slug`: `app` — каталог проекта приложения в strategy-репо (`docs/projects/app/`).
 - `service-slug`: `backend`.
 - `strategy-path`: `../strategy` — форк `stit-core-app/strategy` рядом с этим репо в корне проекта.
 
@@ -60,6 +60,6 @@ commit — `unknown`. На старте `cmd/api`, `cmd/migrate` и `cmd/seed-ad
 
 ## Generates
 - `go.mod`: `module git.stit.tech/stit-core-app/backend`, тот же путь в импортах `*.go` и `.mockery.yml`.
-- README-шапка: имя `backend`, роль сервиса в stit-core-app, ссылки на strategy `../strategy/docs/projects/xpm-app/`.
+- README-шапка: имя `backend`, роль сервиса в stit-core-app, ссылки на strategy `../strategy/docs/projects/app/`.
 - ldflags `-X main.version` / `-X main.commit` в `Dockerfile` и `Dockerfile.migrate` — как в скелете.
 - лог `starting` с `component`/`version`/`commit` в `cmd/api`, `cmd/migrate` и `cmd/seed-admin` — как в скелете.
