@@ -7115,3 +7115,20 @@ internal/domain/exchange/usecase_files.go
 internal/domain/exchange/module/adapters.go
 - f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source, changes)
 + f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source[:0], changes)
+
+## xpm-472 mapfile — Apply: значение правки не того типа приводится молча
+internal/domain/xpm/infra/mapfile/elements.go
+- if n.Tag != tag {
++ if n.Tag != tag && false {
+
+## xpm-473 mapfile — Apply: значения файла, которые приводит порядок схемы, — отказ правки
+internal/domain/xpm/infra/mapfile/elements.go
+- if n.Kind == yaml.ScalarNode && n.Line == 0 {
++ if n.Kind == yaml.ScalarNode {
+
+## xpm-474 mapfile — editValues: значения правки внутри элемента не сверяются
+internal/domain/xpm/infra/mapfile/elements.go
+- for _, c := range n.Content {
+- 	editValues(c, out)
++ for _, c := range n.Content {
++ 	editValues(c, map[*yaml.Node]string{})

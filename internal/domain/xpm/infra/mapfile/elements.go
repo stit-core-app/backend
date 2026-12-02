@@ -64,8 +64,10 @@ func (Codec) Rebuild(slug string, items []xpm.Item) (xpm.Rebuilt, error) {
 }
 
 // Apply — map.yaml после элементов правки по порядку: ключи — по схеме, комментарии и пустые строки файла — на месте,
-// неизменённые значения — в своём виде. Элемент, который не встаёт, — ErrInvalidMap; итог схемой не проверяется: его
-// проверяет разбор.
+// неизменённые значения — в своём виде. Элемент, который не встаёт, и значение правки не того типа, что в схеме (число
+// в поле-строке, строка «yes» в логическом поле), — ErrInvalidMap: значение файла порядок схемы приводит к её типу, а
+// значение правки — нет, иначе в карте и в журнале оно разошлось бы. Остальное схемой не проверяется: его проверяет
+// разбор.
 func (Codec) Apply(data []byte, slug string, items []xpm.Item) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
@@ -76,12 +78,29 @@ func (Codec) Apply(data []byte, slug string, items []xpm.Item) ([]byte, error) {
 			return nil, fmt.Errorf("%w: %s %s %s: %w", xpm.ErrInvalidMap, it.Op, it.Ref, it.Field, err)
 		}
 	}
+	values := map[*yaml.Node]string{}
+	editValues(&doc, values)
 	layeryaml.Order(&doc, reflect.TypeFor[file]())
+	for n, tag := range values {
+		if n.Tag != tag {
+			return nil, fmt.Errorf("%w: an edit value is not of the schema type", xpm.ErrInvalidMap)
+		}
+	}
 	out, err := layeryaml.Marshal(&doc, data)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", xpm.ErrInvalidMap, err)
 	}
 	return out, nil
+}
+
+// editValues — скаляры правки с их тегами: у узлов из JSON правки нет строки исходника, у узлов файла она есть.
+func editValues(n *yaml.Node, out map[*yaml.Node]string) {
+	if n.Kind == yaml.ScalarNode && n.Line == 0 {
+		out[n] = n.Tag
+	}
+	for _, c := range n.Content {
+		editValues(c, out)
+	}
 }
 
 func tree(data []byte) (*yaml.Node, error) {

@@ -116,6 +116,15 @@ def test_edit_map(admin: Api) -> None:
     assert renamed["version"] == done["version"] + 1
     after = admin.expect("GET", path, expected=200).json()["data"]
     assert "Звонок в клинику" in after["source"]
+    # Значение не того типа, что в схеме, правка не приводит молча: число в поле-строке — 422.
+    number = {
+        **rename,
+        "value": 5,
+        "expected_version": renamed["version"],
+        "request_id": str(uuid.uuid4()),
+    }
+    refused = admin.expect("POST", f"{path}/changes", json=number, expected=422).json()
+    assert refused["code"] == "EXCHANGE_INVALID_RESULT"
     assert after["folder"]["sync"] == "ok"
     written = [datetime.fromisoformat(f["written_at"]) for f in (edited["folder"], after["folder"])]
     assert written[1] >= written[0]

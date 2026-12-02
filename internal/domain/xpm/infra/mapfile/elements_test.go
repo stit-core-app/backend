@@ -347,6 +347,30 @@ func TestApply_YAML11Booleans(t *testing.T) {
 		"  - {id: \"1\", type: point, lane: a, name: Точка, wip: true}\n", string(got))
 }
 
+// Значение правки не того типа, что в схеме, — отказ, а не тихое приведение: число и логическое в поле-строке, строка
+// «yes» в логическом поле, число в новом элементе; те же значения в своих типах проходят.
+func TestApply_ValueTypes(t *testing.T) {
+	t.Parallel()
+	src := "xpm: 4\nlanes:\n  - id: a\n    name: A\n"
+	for name, item := range map[string]xpm.Item{
+		"number in a string field":  {Ref: "xpm:lane:s/a", Field: "name", Op: xpm.OpChange, Before: raw(`"A"`), After: raw(`5`)},
+		"boolean in a string field": {Ref: "xpm:lane:s/a", Field: "name", Op: xpm.OpChange, Before: raw(`"A"`), After: raw(`true`)},
+		"yes in a boolean field":    {Ref: "xpm:lane:s/a", Field: "external", Op: xpm.OpAdd, After: raw(`"yes"`)},
+		"number in a new element":   {Ref: "xpm:lane:s/b", Op: xpm.OpAdd, After: raw(`{"id":"b","name":7}`)},
+	} {
+		_, err := mapfile.New().Apply([]byte(src), "s", []xpm.Item{item})
+		require.ErrorIs(t, err, xpm.ErrInvalidMap, name)
+	}
+
+	got, err := mapfile.New().Apply([]byte(src), "s", []xpm.Item{
+		{Ref: "xpm:lane:s/a", Field: "name", Op: xpm.OpChange, Before: raw(`"A"`), After: raw(`"5"`)},
+		{Ref: "xpm:lane:s/a", Field: "external", Op: xpm.OpAdd, After: raw(`true`)},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "xpm: 4\nlanes:\n  - id: a\n    name: \"5\"\n    external: true\n", string(got))
+}
+
 // Значения элементов — в типах схемы, как их пишет правка: логическое YAML 1.1 в логическом поле — логическим, число в
 // поле-строке — строкой. Так карта из файла, карта после правки и карта, собранная из журнала, сравниваются по смыслу,
 // и журнал объясняет карту, написанную руками.
