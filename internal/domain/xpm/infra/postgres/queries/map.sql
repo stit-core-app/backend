@@ -15,7 +15,7 @@ FROM maps
 WHERE project_id = $1 AND map_ref = $2;
 
 -- name: ListMapHeads :many
-SELECT map_ref, name, status
+SELECT map_ref, name, status, source
 FROM maps
 WHERE project_id = $1 AND map_ref = ANY(sqlc.arg(map_refs)::text[])
 ORDER BY map_ref;

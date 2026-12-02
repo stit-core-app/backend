@@ -6,7 +6,7 @@ type MapRepository interface {
 	// Save пишет карту slug проекта — новую или поверх прежней — и проставляет ей ID и время.
 	Save(ctx context.Context, m *Map) error
 	Get(ctx context.Context, projectID, slug string) (*Map, error)
-	// Heads — slug, имя и статус карт slugs проекта без снимков файлов, по адресу; карт, которых нет в базе, в ответе нет.
+	// Heads — slug, имя, статус и снимок файла карт slugs проекта, по адресу; карт, которых нет в базе, в ответе нет.
 	Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error)
 }
 
@@ -20,6 +20,8 @@ type MapCodec interface {
 	Parse(data []byte) (MapDocument, error)
 	// Tree — map.yaml деревом для JSON по схеме слоя: псевдонимы и слияние раскрыты, ключи объектов — строки.
 	Tree(data []byte) (map[string]any, error)
+	// Modality — модальность из паспорта map.yaml; файл читается без проверок схемы: в базе он прошёл строгий разбор.
+	Modality(data []byte) (string, error)
 	// Elements — карта slug по элементам с адресом: значения — JSON по схеме слоя; файл читается деревом YAML, без
 	// проверок схемы. Не дерево YAML — ErrInvalidMap.
 	Elements(data []byte, slug string) (Elements, error)

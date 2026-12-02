@@ -98,6 +98,7 @@ type ExchangeEditView struct {
 
 type ExchangeMapCardView struct {
 	ExchangeMapSummaryView
+	Modality     string            `json:"modality"              doc:"Модальность из паспорта карты: как есть, как будет или гибрид"                                                   enum:"как есть,как будет,гибрид"`
 	LastChange   *ExchangeEditView `json:"last_change,omitempty" doc:"Последняя правка карты; правок нет — поля нет"`
 	PendingCount int               `json:"pending_count"         doc:"Сколько правок карты ждут разбора"`
 }
@@ -188,6 +189,7 @@ func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
 
 func (v *ExchangeMapCardView) FromCard(c exchange.MapCard) {
 	v.FromSummary(c.Summary)
+	v.Modality = c.Modality
 	v.PendingCount = c.Pending
 	if c.Last != nil {
 		v.LastChange = &ExchangeEditView{At: c.Last.At, By: c.Last.By}

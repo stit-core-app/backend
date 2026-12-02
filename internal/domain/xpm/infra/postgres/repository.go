@@ -80,7 +80,10 @@ func (r *Repository) Heads(ctx context.Context, projectID string, slugs []string
 	}
 	out := make([]*xpm.Map, len(rows))
 	for i, row := range rows {
-		out[i] = &xpm.Map{ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status}
+		out[i] = &xpm.Map{
+			ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status,
+			Source: row.Source,
+		}
 	}
 	return out, nil
 }

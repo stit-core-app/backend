@@ -45,7 +45,7 @@ func (q *Queries) GetMap(ctx context.Context, arg GetMapParams) (Map, error) {
 }
 
 const listMapHeads = `-- name: ListMapHeads :many
-SELECT map_ref, name, status
+SELECT map_ref, name, status, source
 FROM maps
 WHERE project_id = $1 AND map_ref = ANY($2::text[])
 ORDER BY map_ref
@@ -60,6 +60,7 @@ type ListMapHeadsRow struct {
 	MapRef string
 	Name   string
 	Status string
+	Source []byte
 }
 
 func (q *Queries) ListMapHeads(ctx context.Context, arg ListMapHeadsParams) ([]ListMapHeadsRow, error) {
@@ -71,7 +72,12 @@ func (q *Queries) ListMapHeads(ctx context.Context, arg ListMapHeadsParams) ([]L
 	var items []ListMapHeadsRow
 	for rows.Next() {
 		var i ListMapHeadsRow
-		if err := rows.Scan(&i.MapRef, &i.Name, &i.Status); err != nil {
+		if err := rows.Scan(
+			&i.MapRef,
+			&i.Name,
+			&i.Status,
+			&i.Source,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

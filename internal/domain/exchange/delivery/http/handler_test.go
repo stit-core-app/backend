@@ -114,15 +114,15 @@ func TestListMaps_OK(t *testing.T) {
 	atlas := exchange.MapCard{Summary: exchange.MapSummary{
 		Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"},
 	}}
-	edited := exchange.MapCard{Summary: clinic, Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2}
+	edited := exchange.MapCard{Summary: clinic, Modality: "как есть", Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2}
 	uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 2, Size: 2}).Return([]exchange.MapCard{atlas, edited}, 5, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps?page=2&size=2")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":[{"map":"atlas","ref":"xpm:map:atlas","name":"Атлас","status":"stable","version":0,`+
-		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"},"pending_count":0},`+clinicJS+`,`+
-		`"last_change":{"at":"2026-11-29T15:10:00+03:00","by":"агент"},"pending_count":2}],`+
+		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"},"modality":"","pending_count":0},`+
+		clinicJS+`,"modality":"как есть","last_change":{"at":"2026-11-29T15:10:00+03:00","by":"агент"},"pending_count":2}],`+
 		`"total":5,"page":2,"size":2}`, resp.Body.String())
 }
 

@@ -321,11 +321,12 @@ func TestJournalsAdapter_Journal(t *testing.T) {
 	}
 }
 
-// Имя и статус карт и журналы без правок — по slug; ошибки xpm и journal — свои sentinel exchange.
+// Имя, статус и модальность карт и журналы без правок — по slug; ошибки xpm и journal — свои sentinel exchange.
 func TestReaders_Heads(t *testing.T) {
 	t.Parallel()
-	maps, repo, _ := newMapsPorts(t)
+	maps, repo, codec := newMapsPorts(t)
 	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return([]*xpm.Map{{Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}, nil).Once()
+	codec.EXPECT().Modality(mock.Anything).Return("как есть", nil).Once()
 	repo.EXPECT().Heads(mock.Anything, "p2", []string{"clinic"}).Return(nil, xpm.ErrNotFound).Once()
 	journals, journalRepo, _ := newJournalsPorts(t)
 	pendingStates := []string{journal.StateAssumed, journal.StateCollision}
@@ -336,7 +337,7 @@ func TestReaders_Heads(t *testing.T) {
 
 	heads, err := maps.Heads(ctx, "p1", []string{"clinic"})
 	require.NoError(t, err)
-	require.Equal(t, map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft"}}, heads)
+	require.Equal(t, map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft", Modality: "как есть"}}, heads)
 	_, err = maps.Heads(ctx, "p2", []string{"clinic"})
 	require.ErrorIs(t, err, exchange.ErrNotFound)
 	logs, err := journals.Heads(ctx, "p1", []string{"clinic"})

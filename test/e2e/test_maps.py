@@ -47,10 +47,12 @@ def test_connect_load_read_maps(admin: Api) -> None:
     clinic = maps[0]
     assert clinic["ref"] == "xpm:map:clinic"
     assert clinic["folder"]["loaded"]["by"] == "агент"
+    assert clinic["modality"] == "как есть"
 
     one = admin.expect("GET", f"/api/projects/{pid}/maps/clinic", expected=200).json()["data"]
     assert one["name"] == clinic["name"]
     assert one["version"] == clinic["version"]
+    assert one["content"]["map"]["modality"] == clinic["modality"]
     assert "xpm: 4" in one["source"]
     assert one["order"]["nodes"]
     assert admin.status("GET", f"/api/projects/{pid}/maps/absent") == 404

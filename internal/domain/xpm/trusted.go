@@ -63,9 +63,19 @@ func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error)
 	return m, nil
 }
 
-// Heads — slug, имя и статус карт slugs проекта без снимков файлов; карт, которых нет в базе, в ответе нет.
+// Heads — slug, имя, статус и модальность карт slugs проекта; модальность — из паспорта снимка файла. Карт, которых нет
+// в базе, в ответе нет.
 func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error) {
-	return t.d.Maps.Heads(ctx, projectID, slugs)
+	maps, err := t.d.Maps.Heads(ctx, projectID, slugs)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range maps {
+		if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil {
+			return nil, fmt.Errorf("map %s: %w", m.Slug, err)
+		}
+	}
+	return maps, nil
 }
 
 // EditMap — действие над картой slug проекта из базы: элементы правки — по карте, итог — строгий разбор и ссылки внутри

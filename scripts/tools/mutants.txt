@@ -3159,8 +3159,10 @@ internal/domain/xpm/infra/postgres/repository.go
 
 ## xpm-69 repository — Get: снимок файла не читается
 internal/domain/xpm/infra/postgres/repository.go
-- Source: row.Source,
-+ Source: row.Source[:0],
+- ID: pgkit.UUIDString(row.ID), ProjectID: pgkit.UUIDString(row.ProjectID), Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix),
+- Name: row.Name, Status: row.Status, Source: row.Source,
++ ID: pgkit.UUIDString(row.ID), ProjectID: pgkit.UUIDString(row.ProjectID), Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix),
++ Name: row.Name, Status: row.Status, Source: row.Source[:0],
 
 ## xpm-70 sql — SaveMap: повтор не заменяет статус
 internal/domain/xpm/infra/postgres/queries/map.sql
@@ -4972,6 +4974,21 @@ internal/domain/exchange/usecase_edit.go
 - return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrFilesDiverged, in.Slug)
 + return nil, ErrMapNotFound
 
+## exchange-553 adapters — Heads: модальность карты теряется
+internal/domain/exchange/module/adapters.go
+- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
++ out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status}
+
+## exchange-554 usecase — ListMaps: модальность не доходит до карточки
+internal/domain/exchange/usecase.go
+- Modality: head.Modality, Pending: jh.Pending,
++ Pending: jh.Pending,
+
+## exchange-555 dto — FromCard: модальность не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- v.Modality = c.Modality
++ v.Modality = ""
+
 ## exchange-305 usecase — edit: перенос не ложится в журнал
 internal/domain/exchange/usecase_edit.go
 - if len(edit.Pull) > 0 {
@@ -5482,6 +5499,33 @@ internal/domain/xpm/policy.go
 internal/domain/xpm/policy.go
 - 'щ': "shch"
 + 'щ': "sch"
+
+## xpm-480 trusted — Heads: модальность из снимка не ставится
+internal/domain/xpm/trusted.go
+- if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil {
++ if _, err = t.d.Codec.Modality(m.Source); err != nil {
+
+## xpm-481 trusted — Heads: сбой чтения паспорта пропущен
+internal/domain/xpm/trusted.go
+- if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil {
++ if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil && false {
+
+## xpm-482 repository — Heads: снимок не читается
+internal/domain/xpm/infra/postgres/repository.go
+- ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status,
+- Source: row.Source,
++ ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status,
++ Source: nil,
+
+## xpm-483 mapfile — Modality: модальность паспорта теряется
+internal/domain/xpm/infra/mapfile/mapfile.go
+- return f.Map.Modality, nil
++ return "", nil
+
+## xpm-484 mapfile — Modality: файл не YAML — пустая модальность без ошибки
+internal/domain/xpm/infra/mapfile/mapfile.go
+- return "", fmt.Errorf("map modality: %w", err)
++ return "", nil
 
 ## journal-400 effective — LastBy: правка другого автора
 internal/domain/journal/effective.go
@@ -6004,8 +6048,8 @@ internal/domain/exchange/usecase.go
 
 ## exchange-92 usecase — ListMaps: число неразобранных потеряно
 internal/domain/exchange/usecase.go
-- Folder: f}, Pending: jh.Pending,
-+ Folder: f}, Pending: min(jh.Pending, 0),
+- Modality: head.Modality, Pending: jh.Pending,
++ Modality: head.Modality, Pending: min(jh.Pending, 0),
 
 ## exchange-93 usecase — view: карта без дерева
 internal/domain/exchange/usecase.go
@@ -6151,8 +6195,8 @@ internal/domain/xpm/infra/postgres/repository.go
 
 ## xpm-74 repository — Heads: имя карты потеряно
 internal/domain/xpm/infra/postgres/repository.go
-- Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status}
-+ Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: "", Status: row.Status}
+- ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status,
++ ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: "", Status: row.Status,
 
 ## journal-76 repository — Versions: адрес журнала без префикса
 internal/domain/journal/infra/postgres/repository.go
@@ -6181,8 +6225,8 @@ internal/domain/exchange/usecase.go
 
 ## exchange-70 adapters — Heads: статус карты потерян
 internal/domain/exchange/module/adapters.go
-- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status}
-+ out[m.Slug] = exchange.MapHead{Name: m.Name}
+- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
++ out[m.Slug] = exchange.MapHead{Name: m.Name, Modality: m.Modality}
 
 ## exchange-71 handler — listMaps: всего нет в ответе
 internal/domain/exchange/delivery/http/handler.go

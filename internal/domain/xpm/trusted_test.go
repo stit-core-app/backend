@@ -84,6 +84,13 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
 			return err
 		}},
+		{"Heads", []error{infra}, func(t *testing.T, outcome error) error {
+			tr, repo, codec := newTrusted(t)
+			repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return([]*xpm.Map{{Slug: "clinic"}}, nil).Once()
+			codec.EXPECT().Modality(mock.Anything).Return("", outcome).Once()
+			_, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
+			return err
+		}},
 		{"EditMap", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
@@ -209,17 +216,25 @@ func TestTrusted_Map_TreeFails(t *testing.T) {
 	require.Nil(t, got)
 }
 
-// Имя и статус карт — из хранилища как есть.
+// Имя и статус карт — из хранилища как есть, модальность — из паспорта снимка каждой карты.
 func TestTrusted_Heads(t *testing.T) {
 	t.Parallel()
-	tr, repo, _ := newTrusted(t)
-	heads := []*xpm.Map{{ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}
-	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(heads, nil).Once()
+	tr, repo, codec := newTrusted(t)
+	clinic, atlas := []byte("xpm: 4\nmap: {modality: как есть}\n"), []byte("xpm: 4\nmap: {modality: гибрид}\n")
+	repo.EXPECT().Heads(mock.Anything, "p1", []string{"atlas", "clinic"}).Return([]*xpm.Map{
+		{ProjectID: "p1", Slug: "atlas", Name: "Атлас", Status: "stable", Source: atlas},
+		{ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft", Source: clinic},
+	}, nil).Once()
+	codec.EXPECT().Modality(atlas).Return("гибрид", nil).Once()
+	codec.EXPECT().Modality(clinic).Return("как есть", nil).Once()
 
-	got, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
+	got, err := tr.Heads(context.Background(), "p1", []string{"atlas", "clinic"})
 
 	require.NoError(t, err)
-	require.Equal(t, heads, got)
+	require.Equal(t, []*xpm.Map{
+		{ProjectID: "p1", Slug: "atlas", Name: "Атлас", Status: "stable", Modality: "гибрид", Source: atlas},
+		{ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft", Modality: "как есть", Source: clinic},
+	}, got)
 }
 
 // editInput — правка карты clinic проекта p1 с журналом в одну правку.

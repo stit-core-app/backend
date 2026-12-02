@@ -421,6 +421,15 @@
           "map": {
             "type": "string"
           },
+          "modality": {
+            "description": "Модальность из паспорта карты: как есть, как будет или гибрид",
+            "enum": [
+              "как есть",
+              "как будет",
+              "гибрид"
+            ],
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -445,6 +454,7 @@
           }
         },
         "required": [
+          "modality",
           "pending_count",
           "map",
           "ref",

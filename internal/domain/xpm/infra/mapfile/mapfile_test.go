@@ -262,6 +262,28 @@ func TestTree(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Модальность — из паспорта файла как есть, без проверок схемы: псевдоним раскрыт, лишний ключ не мешает; паспорта нет —
+// пусто; не YAML или паспорт не объект — ошибка.
+func TestModality(t *testing.T) {
+	t.Parallel()
+	clinic, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	require.NoError(t, err)
+	codec := mapfile.New()
+	for data, want := range map[string]string{
+		string(clinic): "как есть",
+		"xpm: 4\nnote: &m гибрид\nmap:\n  extra: 1\n  modality: *m\n": "гибрид",
+		"xpm: 4\n": "",
+	} {
+		got, err := codec.Modality([]byte(data))
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+	for _, data := range []string{"map: [\n", "map: как есть\n"} {
+		_, err := codec.Modality([]byte(data))
+		require.ErrorContains(t, err, "map modality", data)
+	}
+}
+
 // Пример клиники деревом JSON принимает, а части карты на месте.
 func TestTree_Clinic(t *testing.T) {
 	t.Parallel()

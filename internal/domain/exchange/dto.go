@@ -100,8 +100,9 @@ type Change struct {
 // MapSummary — карта проекта в перечне: адрес, имя, статус, версия и папка.
 // MapHead — имя и статус карты из паспорта, без снимка файла.
 type MapHead struct {
-	Name   string
-	Status string
+	Name     string
+	Status   string
+	Modality string
 }
 
 type MapSummary struct {
@@ -120,9 +121,10 @@ type Edit struct {
 
 // MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок.
 type MapCard struct {
-	Summary MapSummary
-	Last    *Edit
-	Pending int
+	Summary  MapSummary
+	Modality string
+	Last     *Edit
+	Pending  int
 }
 
 // ChangeItem — изменение элемента карты в правке: адрес, поле первого уровня (пусто — элемент целиком), вид и значения

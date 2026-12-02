@@ -41,10 +41,12 @@ func TestRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, clinic, got)
 
-	t.Run("heads are the name and status of the maps in the base, without the file", func(t *testing.T) {
+	t.Run("heads are the name, status and file of the maps in the base", func(t *testing.T) {
 		heads, err := repo.Heads(ctx, projectID, []string{"other", "clinic"})
 		require.NoError(t, err)
-		require.Equal(t, []*xpm.Map{{ProjectID: projectID, Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}, heads)
+		require.Equal(t, []*xpm.Map{
+			{ProjectID: projectID, Slug: "clinic", Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n")},
+		}, heads)
 		_, err = repo.Heads(ctx, "not-a-uuid", []string{"clinic"})
 		require.ErrorIs(t, err, xpm.ErrNotFound)
 		canceled, cancel := context.WithCancel(ctx)

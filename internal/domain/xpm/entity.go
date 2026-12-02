@@ -6,13 +6,15 @@ import (
 )
 
 // Map — карта процесса-опыта проекта: снимок файла map.yaml как есть, имя и статус из паспорта и порядок списков из
-// файла. Адрес карты — xpm:map:<slug>. Tree — файл деревом для JSON: его даёт только чтение карты (Trusted.Map).
+// файла. Адрес карты — xpm:map:<slug>. Tree — файл деревом для JSON: его даёт только чтение карты (Trusted.Map);
+// Modality — модальность из паспорта снимка: её даёт только перечень (Trusted.Heads).
 type Map struct {
 	ID        string
 	ProjectID string
 	Slug      string
 	Name      string
 	Status    string
+	Modality  string
 	Source    []byte
 	Order     ListOrder
 	Tree      map[string]any

@@ -36,6 +36,20 @@ func (Codec) Parse(data []byte) (xpm.MapDocument, error) {
 	return f.document(), nil
 }
 
+// Modality — модальность из паспорта файла; разбор без проверок схемы: файл в базе прошёл строгий разбор, отказ здесь
+// — сбой.
+func (Codec) Modality(data []byte) (string, error) {
+	var f struct {
+		Map struct {
+			Modality string `yaml:"modality"`
+		} `yaml:"map"`
+	}
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		return "", fmt.Errorf("map modality: %w", err)
+	}
+	return f.Map.Modality, nil
+}
+
 // Tree — файл деревом для JSON: псевдонимы и слияние «<<» раскрыты, значения — по типам YAML, а то, чего в JSON нет, —
 // текстом файла: дата и время, бесконечность и NaN, ключ объекта. Файл в базе прошёл строгий разбор: отказ здесь — сбой.
 func (Codec) Tree(data []byte) (map[string]any, error) {

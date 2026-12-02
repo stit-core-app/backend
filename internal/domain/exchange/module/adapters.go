@@ -268,7 +268,7 @@ func (a *mapsAdapter) Heads(ctx context.Context, projectID string, slugs []strin
 	}
 	out := make(map[string]exchange.MapHead, len(maps))
 	for _, m := range maps {
-		out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status}
+		out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
 	}
 	return out, nil
 }

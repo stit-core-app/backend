@@ -164,9 +164,9 @@ func (uc *Usecase) LoadProject(ctx context.Context, projectID string) (*LoadRepo
 	return report, nil
 }
 
-// ListMaps — страница карт проекта в базе по адресу: имя, статус, версия журнала, папка, последняя правка и число
-// неразобранных; второе значение — сколько карт всего. Снимков файлов и правок перечень не читает: имя и статус карт
-// страницы — одним запросом, журналы без правок — другим.
+// ListMaps — страница карт проекта в базе по адресу: имя, статус, модальность, версия журнала, папка, последняя правка и
+// число неразобранных; второе значение — сколько карт всего. Правок перечень не читает: карты страницы со снимками —
+// одним запросом, модальность — из паспорта снимка, журналы без правок — другим запросом.
 func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]MapCard, int, error) {
 	if err := uc.authorizeRead(ctx); err != nil {
 		return nil, 0, err
@@ -197,7 +197,8 @@ func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.P
 			return nil, 0, ErrMapNotFound
 		}
 		card := MapCard{
-			Summary: MapSummary{Slug: f.Slug, Name: head.Name, Status: head.Status, Version: jh.Version, Folder: f}, Pending: jh.Pending,
+			Summary:  MapSummary{Slug: f.Slug, Name: head.Name, Status: head.Status, Version: jh.Version, Folder: f},
+			Modality: head.Modality, Pending: jh.Pending,
 		}
 		if jh.Version > 0 {
 			card.Last = &Edit{At: jh.At, By: jh.By}
