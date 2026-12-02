@@ -1,6 +1,7 @@
 package mapfile_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm/infra/mapfile"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
 )
 
 func clinicGolden(t *testing.T) string {
@@ -387,4 +389,45 @@ func TestElements_SchemaTypes(t *testing.T) {
 	rebuilt, err := codec.Rebuild("s", []xpm.Item{{Ref: "xpm:lane:s/a", Op: xpm.OpAdd, After: raw(`{"external":"yes","id":"a","name":1.5e5}`)}})
 	require.NoError(t, err)
 	require.Equal(t, string(want), string(rebuilt.Elements.Values["xpm:lane:s/a"]))
+}
+
+// Адреса элементов карты — те же и в том же порядке, что у index утилиты слоя на той же карте учебного форка (эталон
+// пишет layer-tools/sync.sh); элемент подготовки — не из файла карты.
+func TestElements_UtilityIndex(t *testing.T) {
+	t.Parallel()
+	root := filepath.Dir(repopath.Migrations())
+	source, err := os.ReadFile(filepath.Join(root, "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	require.NoError(t, err)
+	index, err := os.ReadFile(filepath.Join(root, "internal", "platform", "layertool", "testdata", "clinic-index.json"))
+	require.NoError(t, err)
+
+	got, err := mapfile.New().Elements(source, "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, indexRefs(t, index), got.Refs)
+}
+
+// indexRefs — адреса элементов map.yaml карты clinic в выводе index утилиты, в порядке вывода, без подготовки.
+func indexRefs(t *testing.T, data []byte) []string {
+	t.Helper()
+	var index map[string]map[string]struct {
+		Elements json.RawMessage `json:"elements"`
+	}
+	require.NoError(t, json.Unmarshal(data, &index))
+	dec := json.NewDecoder(bytes.NewReader(index["docs/xpm/clinic"]["map.yaml"].Elements))
+	_, err := dec.Token()
+	require.NoError(t, err)
+	refs := []string{}
+	for dec.More() {
+		key, err := dec.Token()
+		require.NoError(t, err)
+		var el struct {
+			Kind string `json:"kind"`
+		}
+		require.NoError(t, dec.Decode(&el))
+		if ref, ok := key.(string); ok && el.Kind != "prep" {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
 }

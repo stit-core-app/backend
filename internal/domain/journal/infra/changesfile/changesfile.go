@@ -140,7 +140,11 @@ func (it item) item() (journal.Item, error) {
 	return out, nil
 }
 
-// neighbour — сосед слева у перестановки: id строкой или null — первое место.
+// neighbour — сосед слева у перестановки: id строкой или null — первое место. У псевдонима — значение якоря, а не его
+// имя.
 func neighbour(n yaml.Node) bool {
+	for n.Kind == yaml.AliasNode {
+		n = *n.Alias
+	}
 	return n.ShortTag() == "!!null" || n.ShortTag() == "!!str" && n.Value != ""
 }

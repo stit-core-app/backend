@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -234,6 +235,30 @@ func TestParse_AliasBloat(t *testing.T) {
 	require.NoError(t, err)
 	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(64<<20), "bytes allocated by the parse")
 	require.Less(t, elapsed, 10*time.Second)
+}
+
+// Объект карты шире 256 ключей — ErrInvalidMap до декодера: повторы ключей он ищет попарно, а разделы узла схема слоя
+// не ограничивает. Ровно 256 разделов и длинный список проходят: предел — только у объекта.
+func TestParse_WideObject(t *testing.T) {
+	t.Parallel()
+	name := "    name: Записаться\n"
+	require.Contains(t, base, name)
+	node := func(sections, actions int) []byte {
+		var b strings.Builder
+		b.WriteString(name + "    sections:\n")
+		for i := range sections {
+			b.WriteString("      раздел " + strconv.Itoa(i) + ": [пункт]\n")
+		}
+		b.WriteString("    actions:\n" + strings.Repeat("      - действие\n", actions))
+		return []byte(strings.Replace(base, name, b.String(), 1))
+	}
+
+	_, err := mapfile.New().Parse(node(256, 1000))
+	require.NoError(t, err)
+
+	_, err = mapfile.New().Parse(node(257, 1))
+	require.ErrorIs(t, err, xpm.ErrInvalidMap)
+	require.ErrorContains(t, err, "more than 256 keys in an object")
 }
 
 // Дерево для JSON — тот же файл: значения по типам YAML, id в кавычках — строка, псевдоним и слияние «<<» раскрыты.

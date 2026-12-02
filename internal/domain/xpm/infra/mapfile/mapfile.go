@@ -90,8 +90,19 @@ func asText(n *yaml.Node) {
 	}
 }
 
-// strict — один документ YAML в v без лишних ключей на любой глубине.
+// maxKeys — предел ключей объекта карты: повторы ключей декодер ищет попарно, и время растёт квадратом их числа, а
+// разделы узла (sections) схема слоя не ограничивает. У объектов схемы ключей меньше.
+const maxKeys = 256
+
+// strict — один документ YAML в v без лишних ключей на любой глубине. Объект шире maxKeys не доходит до декодера.
 func strict(data []byte, v any) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	if n := wide(&doc); n != nil {
+		return fmt.Errorf("line %d: more than %d keys in an object", n.Line, maxKeys)
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(v); err != nil {
@@ -99,6 +110,20 @@ func strict(data []byte, v any) error {
 	}
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return errors.New("more than one YAML document")
+	}
+	return nil
+}
+
+// wide — первый объект шире maxKeys ключей. Псевдоним — лист обхода: узел, на который он ссылается, обойдён на своём
+// месте.
+func wide(n *yaml.Node) *yaml.Node {
+	if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys {
+		return n
+	}
+	for _, child := range n.Content {
+		if w := wide(child); w != nil {
+			return w
+		}
 	}
 	return nil
 }

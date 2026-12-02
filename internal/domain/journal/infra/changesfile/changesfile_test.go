@@ -120,6 +120,10 @@ func TestParse_Invalid(t *testing.T) {
 		{"move to an object", "        after: \"2\"\n", "        after: {id: \"2\"}\n"},
 		{"move after a number", "        before: null\n", "        before: 5\n"},
 		{"move after an empty id", "        after: \"2\"\n", "        after: \"\"\n"},
+		{
+			"move after an alias of an empty id", "        op: перестановка\n        before: null\n        after: \"2\"\n",
+			"        field: &e \"\"\n        op: перестановка\n        before: null\n        after: *e\n",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,6 +137,21 @@ func TestParse_Invalid(t *testing.T) {
 		_, err := changesfile.New().Parse([]byte(data))
 		require.ErrorIs(t, err, journal.ErrInvalidJournal, "file %q", data)
 	}
+}
+
+// Сосед перестановки по псевдониму — значение якоря: id элемента, который добавила та же правка.
+func TestParse_AliasNeighbour(t *testing.T) {
+	t.Parallel()
+	anchor, alias := `{id: "2", type`, "        after: \"2\"\n"
+	require.Contains(t, base, anchor)
+	require.Contains(t, base, alias)
+	data := strings.Replace(base, anchor, `{id: &added "2", type`, 1)
+	data = strings.Replace(data, alias, "        after: *added\n", 1)
+
+	doc, err := changesfile.New().Parse([]byte(data))
+
+	require.NoError(t, err)
+	require.JSONEq(t, `"2"`, string(doc.Changes[1].Items[1].After))
 }
 
 // Другой номер формата — не ошибка разбора, а формат, которого приложение не знает.

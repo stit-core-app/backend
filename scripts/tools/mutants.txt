@@ -7724,6 +7724,41 @@ internal/domain/journal/entity.go
 - validAt(d.At) && strings.TrimSpace(d.By) != "" && !strings.ContainsRune(d.By, 0)
 + validAt(d.At) && strings.TrimSpace(d.By) != ""
 
+## journal-430 changesfile — neighbour: у псевдонима соседа — имя якоря, а не значение
+internal/domain/journal/infra/changesfile/changesfile.go
+- for n.Kind == yaml.AliasNode {
++ for n.Kind == yaml.AliasNode && false {
+
+## journal-431 changesfile — neighbour: сосед по псевдониму не принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- n = *n.Alias
++ return false
+
+## xpm-490 mapfile — wide: объект на ключ шире предела принят
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys {
++ if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys+2 {
+
+## xpm-491 mapfile — wide: объект ровно в предел не принят
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys {
++ if n.Kind == yaml.MappingNode && len(n.Content) >= 2*maxKeys {
+
+## xpm-492 mapfile — wide: предел и у длинного списка
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys {
++ if len(n.Content) > 2*maxKeys {
+
+## xpm-493 mapfile — wide: вложенный объект не обходится
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if w := wide(child); w != nil {
++ if w := wide(child); w != nil && false {
+
+## xpm-494 mapfile — strict: широкий объект доходит до декодера
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if n := wide(&doc); n != nil {
++ if n := wide(&doc); n != nil && false {
+
 ## exchange-597 usecase — EditMap: кто ссылается — мимо лога
 internal/domain/exchange/usecase_edit.go
 - if errors.Is(err, ErrBrokenReference) {
