@@ -13,7 +13,9 @@ import (
 // Свойство писателя на любом YAML, который читается: запись либо отказ ErrUnsupported, либо те же данные, и записанное
 // пишется тем же текстом.
 func FuzzMarshal(f *testing.F) {
-	for _, seed := range []string{canon, "{}\n", "a: [x, {b: c}]\n# end\n", "a:\n  - &x {b: 1}\n  - *x\n", "a: |\n  x\n\n  y\n"} {
+	for _, seed := range []string{
+		canon, "{}\n", "a: [x, {b: c}]\n# end\n", "a:\n  - &x {b: 1}\n  - *x\n", "a: |\n  x\n\n  y\n", "a: \"\\n\"\n", "- \"\\n\"\n",
+	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, src string) {

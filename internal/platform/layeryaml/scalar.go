@@ -147,10 +147,11 @@ func fold(s string, indent int) []string {
 }
 
 // literal — строку с переводами строк передаёт блок |: первая строка не пустая и без пробела в начале, у строк нет
-// пробелов в конце, в конце — не больше одного перевода строки.
+// пробелов в конце, в конце — не больше одного перевода строки. Строку из одного перевода строки блок | не передаёт:
+// у блока нет первой строки.
 func literal(s string) bool {
 	body := strings.TrimSuffix(s, "\n")
-	if !strings.Contains(s, "\n") || !raw(s, true) || body[0] == ' ' || body[0] == '\n' ||
+	if !strings.Contains(s, "\n") || !raw(s, true) || body == "" || body[0] == ' ' || body[0] == '\n' ||
 		strings.HasSuffix(body, "\n") {
 		return false
 	}

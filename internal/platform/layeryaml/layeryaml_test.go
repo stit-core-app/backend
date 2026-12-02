@@ -91,6 +91,7 @@ func TestMarshal_Rewrites(t *testing.T) {
 		{"long word", "a: " + strings.Repeat("я", 130) + "\n", "a: " + strings.Repeat("я", 130) + "\n"},
 		{"long quoted", "a: \" " + long + "\"\n", "a: \" " + long + "\"\n"},
 		{"lines with trailing space", "a: \"x \\ny\"\n", "a: \"x \\ny\"\n"},
+		{"newline only", "a: \"\\n\"\nb:\n  - \"\\n\"\nc: |+\n\nd: 1\n", "a: \"\\n\"\nb:\n  - \"\\n\"\nc: \"\\n\"\n\nd: 1\n"},
 		{"flow too long", "a: {t: " + long + ", n: 1}\n", "a:\n  t: >-\n    " +
 			strings.TrimSuffix(strings.Repeat("слово ", 19), " ") + "\n    " + strings.Repeat("слово ", 11) +
 			"конец\n  n: 1\n"},

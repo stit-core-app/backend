@@ -6098,6 +6098,11 @@ internal/platform/layeryaml/scalar.go
 - 		case escaped(r):
 + 		case escaped(r) && r > 0x1f:
 
+## LY15 platform/layeryaml — literal: строка из одного перевода строки — блоком | без первой строки
+internal/platform/layeryaml/scalar.go
+- 	if !strings.Contains(s, "\n") || !raw(s, true) || body == "" || body[0] == ' ' || body[0] == '\n' ||
++ 	if !strings.Contains(s, "\n") || !raw(s, true) || body[0] == ' ' || body[0] == '\n' ||
+
 ## LY20 platform/layeryaml — Order: ключи не по схеме
 internal/platform/layeryaml/order.go
 - 	slices.SortStableFunc(pairs, func(a, b [2]*yaml.Node) int { return at(a) - at(b) })
