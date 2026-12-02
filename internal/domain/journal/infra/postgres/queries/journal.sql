@@ -35,11 +35,11 @@ WHERE journal_id = $1
 ORDER BY n;
 
 -- name: InsertJournalRequest :exec
-INSERT INTO journal_requests (journal_id, request_id, n)
-VALUES ($1, $2, $3);
+INSERT INTO journal_requests (journal_id, request_id, n, body_hash)
+VALUES ($1, $2, $3, $4);
 
 -- name: GetJournalRequest :one
-SELECT n
+SELECT n, body_hash
 FROM journal_requests
 WHERE journal_id = $1 AND request_id = $2;
 

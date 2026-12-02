@@ -18,8 +18,8 @@ const (
 
 // EditMap — действие человека над картой slug проекта: правка ложится в карту и в журнал с подписью — именем учётной
 // записи. Карте, которую журнал не объясняет, перед правкой достаётся отложенный перенос с подписью и временем
-// загрузки. Повтор ключа запроса отдаёт записанную правку, даже если файлы с тех пор изменились; правку агента кабинет
-// пока не принимает: подтвердить её ещё негде.
+// загрузки. Повтор ключа запроса с тем же телом отдаёт записанную правку, даже если файлы с тех пор изменились, с
+// другим — ErrRequestReused; правку агента кабинет пока не принимает: подтвердить её ещё негде.
 func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
@@ -34,7 +34,8 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 	if idkit.Validate(in.RequestID) != nil {
 		return nil, ErrInvalidRequestID
 	}
-	done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID)
+	hash := bodyHash(in)
+	done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash)
 	if err != nil || done != nil {
 		return done, err
 	}
@@ -45,7 +46,7 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 	var out *EditMapOutput
 	err = uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		var err error
-		out, err = uc.edit(txCtx, in, by)
+		out, err = uc.edit(txCtx, in, by, hash)
 		return err
 	})
 	if err != nil {
@@ -59,12 +60,12 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 // edit — правка в транзакции: замок папки и сверка с диском, журнал для сборки карты, расчёт правки, перенос и правка
 // в журнал, карта в базу. Повтор ключа, который ждал замок папки, пока писал первый запрос, отдаёт его правку до
 // расчёта: по карте, где правка уже есть, расчёт отказал бы.
-func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by string) (*EditMapOutput, error) {
+func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (*EditMapOutput, error) {
 	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen)
 	if err != nil {
 		return nil, err
 	}
-	if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil {
+	if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil {
 		return done, err
 	}
 	journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by)
@@ -93,7 +94,7 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by string) (*EditM
 	}
 	drafts = append(drafts, Draft{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: edit.Items})
 	out, err := uc.d.Changes.Record(ctx, RecordInput{
-		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Drafts: drafts,
+		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: hash, Drafts: drafts,
 	})
 	if err != nil || out.Replayed {
 		return out, err

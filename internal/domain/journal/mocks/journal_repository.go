@@ -39,16 +39,16 @@ func (_m *MockJournalRepository) EXPECT() *MockJournalRepository_Expecter {
 }
 
 // Append provides a mock function for the type MockJournalRepository
-func (_mock *MockJournalRepository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string) error {
-	ret := _mock.Called(ctx, j, changes, requestID)
+func (_mock *MockJournalRepository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string, hash string) error {
+	ret := _mock.Called(ctx, j, changes, requestID, hash)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Append")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *journal.Journal, []journal.Change, string) error); ok {
-		r0 = returnFunc(ctx, j, changes, requestID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *journal.Journal, []journal.Change, string, string) error); ok {
+		r0 = returnFunc(ctx, j, changes, requestID, hash)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -65,11 +65,12 @@ type MockJournalRepository_Append_Call struct {
 //   - j *journal.Journal
 //   - changes []journal.Change
 //   - requestID string
-func (_e *MockJournalRepository_Expecter) Append(ctx interface{}, j interface{}, changes interface{}, requestID interface{}) *MockJournalRepository_Append_Call {
-	return &MockJournalRepository_Append_Call{Call: _e.mock.On("Append", ctx, j, changes, requestID)}
+//   - hash string
+func (_e *MockJournalRepository_Expecter) Append(ctx interface{}, j interface{}, changes interface{}, requestID interface{}, hash interface{}) *MockJournalRepository_Append_Call {
+	return &MockJournalRepository_Append_Call{Call: _e.mock.On("Append", ctx, j, changes, requestID, hash)}
 }
 
-func (_c *MockJournalRepository_Append_Call) Run(run func(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string)) *MockJournalRepository_Append_Call {
+func (_c *MockJournalRepository_Append_Call) Run(run func(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string, hash string)) *MockJournalRepository_Append_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -87,11 +88,16 @@ func (_c *MockJournalRepository_Append_Call) Run(run func(ctx context.Context, j
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -102,7 +108,7 @@ func (_c *MockJournalRepository_Append_Call) Return(err error) *MockJournalRepos
 	return _c
 }
 
-func (_c *MockJournalRepository_Append_Call) RunAndReturn(run func(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string) error) *MockJournalRepository_Append_Call {
+func (_c *MockJournalRepository_Append_Call) RunAndReturn(run func(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string, hash string) error) *MockJournalRepository_Append_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -336,7 +342,7 @@ func (_c *MockJournalRepository_Heads_Call) RunAndReturn(run func(ctx context.Co
 }
 
 // Request provides a mock function for the type MockJournalRepository
-func (_mock *MockJournalRepository) Request(ctx context.Context, journalID string, requestID string) (int, error) {
+func (_mock *MockJournalRepository) Request(ctx context.Context, journalID string, requestID string) (int, string, error) {
 	ret := _mock.Called(ctx, journalID, requestID)
 
 	if len(ret) == 0 {
@@ -344,8 +350,9 @@ func (_mock *MockJournalRepository) Request(ctx context.Context, journalID strin
 	}
 
 	var r0 int
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (int, error)); ok {
+	var r1 string
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (int, string, error)); ok {
 		return returnFunc(ctx, journalID, requestID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) int); ok {
@@ -353,12 +360,17 @@ func (_mock *MockJournalRepository) Request(ctx context.Context, journalID strin
 	} else {
 		r0 = ret.Get(0).(int)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) string); ok {
 		r1 = returnFunc(ctx, journalID, requestID)
 	} else {
-		r1 = ret.Error(1)
+		r1 = ret.Get(1).(string)
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+		r2 = returnFunc(ctx, journalID, requestID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // MockJournalRepository_Request_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Request'
@@ -397,12 +409,12 @@ func (_c *MockJournalRepository_Request_Call) Run(run func(ctx context.Context, 
 	return _c
 }
 
-func (_c *MockJournalRepository_Request_Call) Return(n int, err error) *MockJournalRepository_Request_Call {
-	_c.Call.Return(n, err)
+func (_c *MockJournalRepository_Request_Call) Return(n int, s string, err error) *MockJournalRepository_Request_Call {
+	_c.Call.Return(n, s, err)
 	return _c
 }
 
-func (_c *MockJournalRepository_Request_Call) RunAndReturn(run func(ctx context.Context, journalID string, requestID string) (int, error)) *MockJournalRepository_Request_Call {
+func (_c *MockJournalRepository_Request_Call) RunAndReturn(run func(ctx context.Context, journalID string, requestID string) (int, string, error)) *MockJournalRepository_Request_Call {
 	_c.Call.Return(run)
 	return _c
 }

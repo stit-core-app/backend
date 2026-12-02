@@ -72,7 +72,7 @@ func (q *Queries) GetJournalForUpdate(ctx context.Context, arg GetJournalForUpda
 }
 
 const getJournalRequest = `-- name: GetJournalRequest :one
-SELECT n
+SELECT n, body_hash
 FROM journal_requests
 WHERE journal_id = $1 AND request_id = $2
 `
@@ -82,11 +82,16 @@ type GetJournalRequestParams struct {
 	RequestID pgtype.UUID
 }
 
-func (q *Queries) GetJournalRequest(ctx context.Context, arg GetJournalRequestParams) (int32, error) {
+type GetJournalRequestRow struct {
+	N        int32
+	BodyHash string
+}
+
+func (q *Queries) GetJournalRequest(ctx context.Context, arg GetJournalRequestParams) (GetJournalRequestRow, error) {
 	row := q.db.QueryRow(ctx, getJournalRequest, arg.JournalID, arg.RequestID)
-	var n int32
-	err := row.Scan(&n)
-	return n, err
+	var i GetJournalRequestRow
+	err := row.Scan(&i.N, &i.BodyHash)
+	return i, err
 }
 
 const insertJournalChange = `-- name: InsertJournalChange :exec
@@ -126,18 +131,24 @@ func (q *Queries) InsertJournalChange(ctx context.Context, arg InsertJournalChan
 }
 
 const insertJournalRequest = `-- name: InsertJournalRequest :exec
-INSERT INTO journal_requests (journal_id, request_id, n)
-VALUES ($1, $2, $3)
+INSERT INTO journal_requests (journal_id, request_id, n, body_hash)
+VALUES ($1, $2, $3, $4)
 `
 
 type InsertJournalRequestParams struct {
 	JournalID pgtype.UUID
 	RequestID pgtype.UUID
 	N         int32
+	BodyHash  string
 }
 
 func (q *Queries) InsertJournalRequest(ctx context.Context, arg InsertJournalRequestParams) error {
-	_, err := q.db.Exec(ctx, insertJournalRequest, arg.JournalID, arg.RequestID, arg.N)
+	_, err := q.db.Exec(ctx, insertJournalRequest,
+		arg.JournalID,
+		arg.RequestID,
+		arg.N,
+		arg.BodyHash,
+	)
 	return err
 }
 

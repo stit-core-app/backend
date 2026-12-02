@@ -4198,9 +4198,9 @@ internal/domain/journal/trusted.go
 ## journal-219 trusted — Record: повтор отдаёт не ту правку
 internal/domain/journal/trusted.go
 - if err == nil {
-- 	return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
+- 	return replayOf(j.Changes[n-1], stored, in.Hash)
 + if err == nil {
-+ 	return &Recorded{Changes: []Change{j.Changes[n]}, Version: j.Version(), Replayed: true}, nil
++ 	return replayOf(j.Changes[n], stored, in.Hash)
 
 ## journal-220 trusted — Record: сбой поиска ключа запроса глотается
 internal/domain/journal/trusted.go
@@ -4219,8 +4219,8 @@ internal/domain/journal/trusted.go
 
 ## journal-223 trusted — Record: ключ запроса не сохраняется
 internal/domain/journal/trusted.go
-- if err := d.Journals.Append(ctx, j, changes, in.RequestID); err != nil {
-+ if err := d.Journals.Append(ctx, j, changes, ""); err != nil {
+- if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
++ if err := d.Journals.Append(ctx, j, changes, "", in.Hash); err != nil {
 
 ## journal-224 trusted — Record: запись вне транзакции
 internal/domain/journal/trusted.go
@@ -4260,17 +4260,17 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## journal-231 repository — Request: ключ запроса ведёт не к той правке
 internal/domain/journal/infra/postgres/repository.go
-- return int(n), nil
-+ return int(n) + 1, nil
+- return int(row.N), row.BodyHash, nil
++ return int(row.N) + 1, row.BodyHash, nil
 
 ## journal-232 repository — Request: битый ключ запроса — сбой (500), а не «нет такого»
 internal/domain/journal/infra/postgres/repository.go
 - request, err := pgkit.ParseUUID(requestID)
 - if err != nil {
-- return 0, journal.ErrNotFound
+- return 0, "", journal.ErrNotFound
 + request, err := pgkit.ParseUUID(requestID)
 + if err != nil {
-+ return 0, err
++ return 0, "", err
 
 ## journal-233 repository — Append: файл правок не обновляется
 internal/domain/journal/infra/postgres/repository.go
@@ -4284,8 +4284,8 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## journal-235 repository — insertRequest: ключ — не у последней правки запроса
 internal/domain/journal/infra/postgres/repository.go
-- return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n)})
-+ return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n - 1)})
+- return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n), BodyHash: hash})
++ return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n - 1), BodyHash: hash})
 
 ## journal-236 repository — Append: время журнала не обновляется
 internal/domain/journal/infra/postgres/repository.go
@@ -4904,19 +4904,15 @@ internal/domain/xpm/trusted.go
 internal/domain/journal/trusted.go
 - 	return nil, ErrNotFound
 - }
-- return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
+- return replayOf(j.Changes[n-1], stored, hash)
 + 	return nil, ErrNotFound
 + }
-+ return &Recorded{Changes: []Change{j.Changes[0]}, Version: j.Version() + n*0, Replayed: true}, nil
++ return replayOf(j.Changes[0], stored, hash)
 
 ## journal-301 trusted — Recorded: правка по ключу — не повтор
 internal/domain/journal/trusted.go
-- 	return nil, ErrNotFound
-- }
-- return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
-+ 	return nil, ErrNotFound
-+ }
-+ return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: false}, nil
+- return &Recorded{Changes: []Change{c}, Version: c.N, Replayed: true}, nil
++ return &Recorded{Changes: []Change{c}, Version: c.N, Replayed: false}, nil
 
 ## exchange-300 usecase — EditMap: правка агента принята
 internal/domain/exchange/usecase_edit.go
@@ -4960,8 +4956,8 @@ internal/domain/exchange/usecase_edit.go
 
 ## exchange-308 usecase — edit: ожидаемая версия не доходит до журнала
 internal/domain/exchange/usecase_edit.go
-- ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Drafts: drafts,
-+ ProjectID: in.ProjectID, Slug: in.Slug, Expected: 0, RequestID: in.RequestID, Drafts: drafts,
+- ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: hash, Drafts: drafts,
++ ProjectID: in.ProjectID, Slug: in.Slug, Expected: 0, RequestID: in.RequestID, Hash: hash, Drafts: drafts,
 
 ## exchange-309 usecase — edit: адреса журнала не доходят до правки
 internal/domain/exchange/usecase_edit.go
@@ -5494,6 +5490,31 @@ internal/domain/journal/trusted.go
 - if n > len(j.Changes) {
 + if n > len(j.Changes)+1 {
 
+## journal-411 trusted — replayOf: ключ без отпечатка сверяет тело
+internal/domain/journal/trusted.go
+- if stored != "" && stored != hash {
++ if stored != hash {
+
+## journal-412 trusted — replayOf: ключ, отданный другой правке, отдаёт её
+internal/domain/journal/trusted.go
+- if stored != "" && stored != hash {
++ if stored != "" && stored != hash && false {
+
+## journal-413 trusted — replayOf: версия повтора — не сразу после его правки
+internal/domain/journal/trusted.go
+- return &Recorded{Changes: []Change{c}, Version: c.N, Replayed: true}, nil
++ return &Recorded{Changes: []Change{c}, Version: c.N + 1, Replayed: true}, nil
+
+## journal-414 repository — Request: отпечаток тела ключа теряется
+internal/domain/journal/infra/postgres/repository.go
+- return int(row.N), row.BodyHash, nil
++ return int(row.N), row.BodyHash[:0], nil
+
+## journal-415 repository — insertRequest: отпечаток тела не хранится
+internal/domain/journal/infra/postgres/repository.go
+- return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n), BodyHash: hash})
++ return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n), BodyHash: hash[:0]})
+
 ## exchange-400 policy — undoable: номер не числом — не отказ
 internal/domain/exchange/policy.go
 - if json.Unmarshal(value, &n) != nil {
@@ -5845,13 +5866,54 @@ internal/domain/exchange/delivery/http/handler.go
 
 ## exchange-540 usecase — edit: повтор ключа под замком папки не отдаётся
 internal/domain/exchange/usecase_edit.go
-- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil {
-+ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil && false {
+- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil {
++ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil && false {
 
 ## exchange-541 usecase — edit: сбой поиска ключа под замком папки теряется
 internal/domain/exchange/usecase_edit.go
-- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil {
-+ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil && false || done != nil {
+- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil {
++ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil && false || done != nil {
+
+## exchange-542 policy — bodyHash: пробелы разметки значения — другой отпечаток
+internal/domain/exchange/policy.go
+- if json.Compact(&value, in.Value) != nil {
++ if json.Compact(&value, in.Value) != nil || true {
+
+## exchange-543 policy — bodyHash: поле не в отпечатке
+internal/domain/exchange/policy.go
+- sum := sha256.Sum256([]byte(strconv.Quote(in.Action) + strconv.Quote(in.Ref) + strconv.Quote(in.Field) +
++ sum := sha256.Sum256([]byte(strconv.Quote(in.Action) + strconv.Quote(in.Ref) + strconv.Quote(in.Field[:0]) +
+
+## exchange-544 usecase — EditMap: отпечаток тела не доходит до записи ключа
+internal/domain/exchange/usecase_edit.go
+- ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: hash, Drafts: drafts,
++ ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: hash[:0], Drafts: drafts,
+
+## exchange-545 adapters — Record: отпечаток тела теряется
+internal/domain/exchange/module/adapters.go
+- ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts,
++ ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash[:0], Drafts: drafts,
+
+## exchange-546 adapters — Recorded: ключ другой правки уходит ошибкой журнала
+internal/domain/exchange/module/adapters.go
+- 	return nil, nil
+- }
+- if err != nil {
+- 	return nil, mapWriterErr(err)
++ 	return nil, nil
++ }
++ if err != nil {
++ 	return nil, err
+
+## exchange-547 adapters — mapWriterErr: ключ другой правки — без перевода
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, journal.ErrRequestReused):
++ case errors.Is(err, journal.ErrRequestReused) && false:
+
+## exchange-548 handler — requestReusedRule: EXCHANGE_REQUEST_ID_REUSED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
++ requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusConflict, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go

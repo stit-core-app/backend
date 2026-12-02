@@ -212,6 +212,7 @@ type RecordInput struct {
 	Slug      string
 	Expected  int
 	RequestID string
+	Hash      string // отпечаток тела запроса правки
 	Drafts    []Draft
 }
 

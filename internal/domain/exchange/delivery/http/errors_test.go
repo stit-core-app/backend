@@ -21,7 +21,8 @@ func TestErrorMaps(t *testing.T) {
 	require.Empty(t, getMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, &policy.ForbiddenError{Reason: "test"}))
 	require.Empty(t, editMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
 		exchange.ErrFormatVersionMismatch, exchange.ErrLayerUtilityFailed, exchange.ErrInvalidMapFiles, exchange.ErrAgentEditsDisabled,
-		exchange.ErrInvalidRequestID, exchange.ErrNoSignature, exchange.ErrStaleVersion, exchange.ErrElementLocked, exchange.ErrReadOnly,
+		exchange.ErrInvalidRequestID, exchange.ErrRequestReused, exchange.ErrNoSignature, exchange.ErrStaleVersion,
+		exchange.ErrElementLocked, exchange.ErrReadOnly,
 		exchange.ErrFilesDiverged, exchange.ErrStaleView, exchange.ErrInvalidEdit, exchange.ErrElementNotFound, exchange.ErrIDTaken,
 		exchange.ErrNothingChanged, exchange.ErrMapStable, exchange.ErrEditCheckFailed, exchange.ErrInvalidResult,
 		exchange.ErrBrokenReference, exchange.ErrLinkExists, exchange.ErrElementChanged, exchange.ErrUndoUnavailable,

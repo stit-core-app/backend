@@ -248,7 +248,7 @@ func TestJournalsAdapter_Write(t *testing.T) {
 		{N: 1, At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{rename.Ref}, Items: []journal.Item{rename}},
 	}}
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Times(4)
-	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, "h1", nil).Once()
 	ctx := context.Background()
 
 	file, err := a.File(ctx, "p1", "clinic")
@@ -265,19 +265,19 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	require.Equal(t, &exchange.Replay{
 		Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref}, Own: &exchange.OwnChange{N: 1, Items: []exchange.ChangeItem{item}},
 	}, replay)
-	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
+	done, err := a.Recorded(ctx, "p1", "clinic", "r1", "h1")
 	require.NoError(t, err)
 	require.Equal(t, &exchange.EditMapOutput{N: 1, Items: []exchange.ChangeItem{item}, Version: 1, Replayed: true}, done)
 
 	repo.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(stored, nil).Once()
-	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r2").Return(0, journal.ErrNotFound).Once()
+	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r2").Return(0, "", journal.ErrNotFound).Once()
 	codec.EXPECT().Append(mock.Anything, "xpm:map:clinic", mock.Anything).Return([]byte("appended"), nil).Once()
 	repo.EXPECT().Append(mock.MatchedBy(pgkit.InTx), stored, mock.MatchedBy(func(c []journal.Change) bool {
 		return len(c) == 2 && c[0].Action == "pull" && c[1].By == "Аналитик" && c[1].Items[0].Field == "note" &&
 			c[1].Items[0].Op == journal.OpRemove && string(c[1].Items[0].Before) == `"x"`
-	}), "r2").Return(nil).Once()
+	}), "r2", "h2").Return(nil).Once()
 
-	got, err := a.Record(pgkit.WithTestTx(ctx), exchange.RecordInput{ProjectID: "p1", Slug: "clinic", Expected: 1, RequestID: "r2", Drafts: []exchange.Draft{
+	got, err := a.Record(pgkit.WithTestTx(ctx), exchange.RecordInput{ProjectID: "p1", Slug: "clinic", Expected: 1, RequestID: "r2", Hash: "h2", Drafts: []exchange.Draft{
 		{At: "2026-01-01T12:00:00Z", By: "агент", Action: "pull", Items: []exchange.ChangeItem{{Ref: "xpm:lane:clinic/patient", Op: "добавление", After: json.RawMessage(`{"id":"patient"}`)}}},
 		{At: "2026-01-01T12:01:00Z", By: "Аналитик", Action: "edit", Items: []exchange.ChangeItem{{Ref: "xpm:point:clinic/1", Field: "note", Op: "удаление", Before: json.RawMessage(`"x"`)}}},
 	}})
@@ -299,8 +299,9 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 		journal.ErrInvalidChange:         exchange.ErrInvalidEdit,
 		journal.ErrInvalidJournal:        exchange.ErrInvalidMapFiles,
 		journal.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
+		journal.ErrRequestReused:         exchange.ErrRequestReused,
 	}
-	for _, method := range []string{"Record", "Replay", "Journal"} {
+	for _, method := range []string{"Record", "Replay", "Journal", "Recorded"} {
 		for _, err := range journal.TrustedErrors[method] {
 			want, ok := translated[err]
 			require.True(t, ok, "%s: %v has no translation", method, err)
@@ -311,7 +312,7 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 	}
 	failure := errors.New("db down")
 	require.Equal(t, failure, mapWriterErr(failure))
-	require.Equal(t, []error{journal.ErrNotFound}, journal.TrustedErrors["Recorded"])
+	require.Equal(t, []error{journal.ErrNotFound, journal.ErrRequestReused}, journal.TrustedErrors["Recorded"])
 
 	a, repo, _ := newJournalsPorts(t)
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Times(3)
@@ -322,11 +323,16 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 	_, err = a.File(ctx, "p1", "clinic")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
-	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
+	done, err := a.Recorded(ctx, "p1", "clinic", "r1", "h1")
 	require.NoError(t, err)
 	require.Nil(t, done, "no journal: the request is not recorded")
-	_, err = a.Recorded(ctx, "p2", "clinic", "r1")
+	_, err = a.Recorded(ctx, "p2", "clinic", "r1", "h1")
 	require.ErrorIs(t, err, failure)
+	repo.EXPECT().Get(mock.Anything, "p3", "clinic").Return(&journal.Journal{ID: "j3", Changes: []journal.Change{{N: 1}}}, nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j3", "r1").Return(1, "h0", nil).Once()
+	_, err = a.Recorded(ctx, "p3", "clinic", "r1", "h1")
+	require.ErrorIs(t, err, exchange.ErrRequestReused, "the key went to another body")
+	require.NotErrorIs(t, err, journal.ErrRequestReused)
 	_, err = a.Record(ctx, exchange.RecordInput{ProjectID: "p1", Slug: "clinic", Drafts: []exchange.Draft{{Action: "edit"}}})
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }

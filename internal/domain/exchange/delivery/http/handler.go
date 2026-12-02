@@ -72,7 +72,9 @@ func Register(api huma.API, h *Handler) {
 			"первой. undo — отмена своей последней правки на карте, адрес — карта, value — её номер. Ответ — номер, " +
 			"статус и элементы правки и версия журнала после неё: у connect — поле links целиком, у узла в move — только " +
 			"изменённые поля места. Карту, начатую файлами, перед правкой переносит правка pull с отметкой загрузки. " +
-			"Итог проверяет утилита слоя образа на снимке форка с картой и журналом правки.",
+			"Итог проверяет утилита слоя образа на снимке форка с картой и журналом правки. Подпись правки — имя учётной " +
+			"записи. Повтор ключа request_id с тем же действием, адресом, полем и значением отдаёт записанную правку и " +
+			"версию сразу после неё, а не журнала сейчас; с другим телом — 422 EXCHANGE_REQUEST_ID_REUSED.",
 	})), h.editMap)
 }
 
@@ -136,6 +138,7 @@ var (
 	filesChangedRule  = httpkit.ErrorRule{Err: exchange.ErrFilesChanged, Status: http.StatusConflict, Code: "EXCHANGE_FILES_CHANGED", Detail: "Файлы карты менялись во время загрузки или её загрузил другой запрос. Повторите загрузку."}
 
 	agentEditsRule      = httpkit.ErrorRule{Err: exchange.ErrAgentEditsDisabled, Status: http.StatusForbidden, Code: "EXCHANGE_AGENT_EDITS_DISABLED", Detail: "Правки карты от агента кабинет пока не принимает: разобрать их ещё негде. Передайте правку человеку — он внесёт её в кабинете."}
+	requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 	requestIDRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidRequestID, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_REQUEST_ID", Detail: "Ключ запроса — не UUID. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 	noSignatureRule     = httpkit.ErrorRule{Err: exchange.ErrNoSignature, Status: http.StatusConflict, Code: "EXCHANGE_NO_SIGNATURE", Detail: "Правку нечем подписать: учётной записи нет. Войдите снова и повторите правку."}
 	staleVersionRule    = httpkit.ErrorRule{Err: exchange.ErrStaleVersion, Status: http.StatusConflict, Code: "EXCHANGE_STALE_VERSION", Detail: "Карту изменили после того, как вы её открыли. Обновите карту и повторите правку."}
@@ -156,7 +159,8 @@ var (
 	brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
-		invalidFilesRule, filesChangedRule, agentEditsRule, requestIDRule, noSignatureRule, staleVersionRule, elementLockedRule,
+		invalidFilesRule, filesChangedRule, agentEditsRule, requestIDRule, requestReusedRule, noSignatureRule, staleVersionRule,
+		elementLockedRule,
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
 		authgate.ForbiddenRule)
@@ -166,7 +170,8 @@ var (
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	editMapErrors  = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
-		invalidFilesRule, agentEditsRule, requestIDRule, noSignatureRule, staleVersionRule, elementLockedRule, readOnlyRule,
+		invalidFilesRule, agentEditsRule, requestIDRule, requestReusedRule, noSignatureRule, staleVersionRule, elementLockedRule,
+		readOnlyRule,
 		filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule, mapStableRule,
 		editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
 		authgate.ForbiddenRule)

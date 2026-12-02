@@ -152,6 +152,14 @@ func TestEditMap_Database(t *testing.T) {
 	require.Equal(t, []exchange.ChangeItem{{
 		Ref: "xpm:point:clinic/18", Field: "name", Op: xpm.OpChange, Before: json.RawMessage(`"Звонок в клинику"`), After: json.RawMessage(`"Звонок"`),
 	}}, next.Items)
+	late, err := uc.EditMap(ctx, add)
+	require.NoError(t, err)
+	require.Equal(t, []any{2, 2, true}, []any{late.N, late.Version, late.Replayed},
+		"a late replay gives the version right after its edit, not the journal now: the next edit of its author is checked")
+	reused := rename
+	reused.RequestID = add.RequestID
+	_, err = uc.EditMap(ctx, reused)
+	require.ErrorIs(t, err, exchange.ErrRequestReused, "the key went to another body")
 
 	steps := []struct {
 		action, ref, value string

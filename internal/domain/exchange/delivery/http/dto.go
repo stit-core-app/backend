@@ -154,7 +154,7 @@ type ExchangeEditMapOutput struct {
 
 type ExchangeChangeResultView struct {
 	N       int                      `json:"n"       doc:"Номер правки в журнале карты"`
-	Version int                      `json:"version" doc:"Версия журнала после правки — expected_version следующей"`
+	Version int                      `json:"version" doc:"Версия журнала сразу после правки — expected_version следующей; у повтора ключа — тоже после неё"`
 	State   *string                  `json:"state"   doc:"Статус правки: у правки человека — null"`
 	Items   []ExchangeChangeItemView `json:"items"   doc:"Элементы правки по порядку: адрес, поле, вид и значения до и после"`
 }

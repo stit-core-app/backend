@@ -20,6 +20,9 @@ var (
 	ErrFilesChanged = errors.New("exchange: map files changed while loading")
 	// ErrAgentEditsDisabled — правку карты от агента кабинет не принимает: разбора его правок ещё нет.
 	ErrAgentEditsDisabled = errors.New("exchange: agent edits are not accepted yet")
+	// ErrRequestReused — ключ запроса уже записан с правкой другого тела: повтор шлёт то же действие, адрес, поле и
+	// значение.
+	ErrRequestReused = errors.New("exchange: request id reused for another edit")
 	// ErrInvalidRequestID — ключ запроса правки не UUID.
 	ErrInvalidRequestID = errors.New("exchange: request id is not a UUID")
 	// ErrNoSignature — учётной записи вызывающего нет: правку нечем подписать.

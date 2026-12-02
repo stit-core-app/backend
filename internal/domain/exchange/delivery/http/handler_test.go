@@ -230,6 +230,7 @@ func TestEditMap_Errors(t *testing.T) {
 	}{
 		{exchange.ErrAgentEditsDisabled, http.StatusForbidden, "EXCHANGE_AGENT_EDITS_DISABLED"},
 		{exchange.ErrInvalidRequestID, http.StatusUnprocessableEntity, "EXCHANGE_INVALID_REQUEST_ID"},
+		{exchange.ErrRequestReused, http.StatusUnprocessableEntity, "EXCHANGE_REQUEST_ID_REUSED"},
 		{exchange.ErrElementNotFound, http.StatusNotFound, "EXCHANGE_ELEMENT_NOT_FOUND"},
 		{exchange.ErrStaleVersion, http.StatusConflict, "EXCHANGE_STALE_VERSION"},
 		{exchange.ErrElementLocked, http.StatusConflict, "EXCHANGE_ELEMENT_LOCKED"},

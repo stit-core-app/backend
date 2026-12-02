@@ -181,8 +181,8 @@ func (_c *MockJournalWriter_Record_Call) RunAndReturn(run func(ctx context.Conte
 }
 
 // Recorded provides a mock function for the type MockJournalWriter
-func (_mock *MockJournalWriter) Recorded(ctx context.Context, projectID string, slug string, requestID string) (*exchange.EditMapOutput, error) {
-	ret := _mock.Called(ctx, projectID, slug, requestID)
+func (_mock *MockJournalWriter) Recorded(ctx context.Context, projectID string, slug string, requestID string, hash string) (*exchange.EditMapOutput, error) {
+	ret := _mock.Called(ctx, projectID, slug, requestID, hash)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Recorded")
@@ -190,18 +190,18 @@ func (_mock *MockJournalWriter) Recorded(ctx context.Context, projectID string, 
 
 	var r0 *exchange.EditMapOutput
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*exchange.EditMapOutput, error)); ok {
-		return returnFunc(ctx, projectID, slug, requestID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) (*exchange.EditMapOutput, error)); ok {
+		return returnFunc(ctx, projectID, slug, requestID, hash)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *exchange.EditMapOutput); ok {
-		r0 = returnFunc(ctx, projectID, slug, requestID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) *exchange.EditMapOutput); ok {
+		r0 = returnFunc(ctx, projectID, slug, requestID, hash)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*exchange.EditMapOutput)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, projectID, slug, requestID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, requestID, hash)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -218,11 +218,12 @@ type MockJournalWriter_Recorded_Call struct {
 //   - projectID string
 //   - slug string
 //   - requestID string
-func (_e *MockJournalWriter_Expecter) Recorded(ctx interface{}, projectID interface{}, slug interface{}, requestID interface{}) *MockJournalWriter_Recorded_Call {
-	return &MockJournalWriter_Recorded_Call{Call: _e.mock.On("Recorded", ctx, projectID, slug, requestID)}
+//   - hash string
+func (_e *MockJournalWriter_Expecter) Recorded(ctx interface{}, projectID interface{}, slug interface{}, requestID interface{}, hash interface{}) *MockJournalWriter_Recorded_Call {
+	return &MockJournalWriter_Recorded_Call{Call: _e.mock.On("Recorded", ctx, projectID, slug, requestID, hash)}
 }
 
-func (_c *MockJournalWriter_Recorded_Call) Run(run func(ctx context.Context, projectID string, slug string, requestID string)) *MockJournalWriter_Recorded_Call {
+func (_c *MockJournalWriter_Recorded_Call) Run(run func(ctx context.Context, projectID string, slug string, requestID string, hash string)) *MockJournalWriter_Recorded_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -240,11 +241,16 @@ func (_c *MockJournalWriter_Recorded_Call) Run(run func(ctx context.Context, pro
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -255,7 +261,7 @@ func (_c *MockJournalWriter_Recorded_Call) Return(editMapOutput *exchange.EditMa
 	return _c
 }
 
-func (_c *MockJournalWriter_Recorded_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, requestID string) (*exchange.EditMapOutput, error)) *MockJournalWriter_Recorded_Call {
+func (_c *MockJournalWriter_Recorded_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, requestID string, hash string) (*exchange.EditMapOutput, error)) *MockJournalWriter_Recorded_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -23,6 +23,7 @@ type MapFolder struct {
 	Sync            string
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	WrittenAt       pgtype.Timestamptz
 }
 
 type Project struct {

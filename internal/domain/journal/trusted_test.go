@@ -124,7 +124,14 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		{"Record", []error{infra}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, outcome).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", outcome).Once()
+			_, err := tr.Record(context.Background(), recordInput(5))
+			return err
+		}},
+		{"Record", []error{journal.ErrRequestReused}, func(t *testing.T, _ error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, "h0", nil).Once()
 			_, err := tr.Record(context.Background(), recordInput(5))
 			return err
 		}},
@@ -138,7 +145,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		{"Record", []error{journal.ErrStale}, func(t *testing.T, _ error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, journal.ErrNotFound).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
 			_, err := tr.Record(context.Background(), recordInput(4))
 			return err
 		}},
@@ -147,14 +154,14 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			in := recordInput(5)
 			in.Drafts[0].Items[0].Ref = "xpm:point:clinic/1"
 			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, journal.ErrNotFound).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
 			_, err := tr.Record(context.Background(), in)
 			return err
 		}},
 		{"Record", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
 			tr, repo, codec := newTrusted(t)
 			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, journal.ErrNotFound).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
 			codec.EXPECT().Append(mock.Anything, mock.Anything, mock.Anything).Return(nil, outcome).Once()
 			_, err := tr.Record(context.Background(), recordInput(5))
 			return err
@@ -162,9 +169,9 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		{"Record", []error{infra}, func(t *testing.T, outcome error) error {
 			tr, repo, codec := newTrusted(t)
 			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, journal.ErrNotFound).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
 			codec.EXPECT().Append(mock.Anything, mock.Anything, mock.Anything).Return([]byte("x"), nil).Once()
-			repo.EXPECT().Append(mock.Anything, mock.Anything, mock.Anything, "r1").Return(outcome).Once()
+			repo.EXPECT().Append(mock.Anything, mock.Anything, mock.Anything, "r1", "h1").Return(outcome).Once()
 			_, err := tr.Record(context.Background(), recordInput(5))
 			return err
 		}},
@@ -191,14 +198,21 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		{"Recorded", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
-			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
 			return err
 		}},
 		{"Recorded", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, outcome).Once()
-			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", outcome).Once()
+			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
+			return err
+		}},
+		{"Recorded", []error{journal.ErrRequestReused}, func(t *testing.T, _ error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(2, "h0", nil).Once()
+			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
 			return err
 		}},
 	}
@@ -252,7 +266,7 @@ func stored(t *testing.T) *journal.Journal {
 }
 
 func recordInput(expected int) journal.RecordInput {
-	return journal.RecordInput{ProjectID: "p1", Slug: "clinic", Expected: expected, RequestID: "r1", Drafts: []journal.Draft{
+	return journal.RecordInput{ProjectID: "p1", Slug: "clinic", Expected: expected, RequestID: "r1", Hash: "h1", Drafts: []journal.Draft{
 		{At: "2026-12-01T10:00:00Z", By: "агент", Action: "pull", Items: []journal.Item{{
 			Ref: "xpm:point:clinic/7", Op: journal.OpAdd, After: json.RawMessage(`{"id":"7"}`),
 		}}},
@@ -269,11 +283,11 @@ func TestTrusted_Record(t *testing.T) {
 	pull := journal.Change{N: 6, At: in.Drafts[0].At, By: "агент", Action: "pull", Refs: []string{"xpm:point:clinic/7"}, Items: in.Drafts[0].Items}
 	edit := journal.Change{N: 7, At: in.Drafts[1].At, By: "Аналитик", Action: "edit", Refs: []string{"xpm:point:clinic/2"}, Items: in.Drafts[1].Items}
 	repo.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(stored(t), nil).Once()
-	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r1").Return(0, journal.ErrNotFound).Once()
+	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
 	codec.EXPECT().Append([]byte("context: 1\n"), "xpm:map:clinic", []journal.Change{pull, edit}).Return([]byte("appended"), nil).Once()
 	repo.EXPECT().Append(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(j *journal.Journal) bool {
 		return string(j.Source) == "appended" && j.Version() == 7
-	}), []journal.Change{pull, edit}, "r1").Return(nil).Once()
+	}), []journal.Change{pull, edit}, "r1", "h1").Return(nil).Once()
 
 	got, err := tr.Record(context.Background(), in)
 
@@ -281,30 +295,57 @@ func TestTrusted_Record(t *testing.T) {
 	require.Equal(t, &journal.Recorded{Changes: []journal.Change{pull, edit}, Version: 7}, got)
 }
 
-// Повтор ключа запроса отдаёт записанную по нему правку и версию журнала сейчас, без новой записи.
+// Повтор ключа запроса отдаёт записанную по нему правку и версию сразу после неё, без новой записи.
 func TestTrusted_Record_Replayed(t *testing.T) {
 	t.Parallel()
 	tr, repo, _ := newTrusted(t)
 	repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, "", nil).Once()
 
 	got, err := tr.Record(context.Background(), recordInput(0))
 
 	require.NoError(t, err)
-	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[0]}, Version: 5, Replayed: true}, got)
+	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[0]}, Version: 1, Replayed: true}, got)
 }
 
-// Правка, записанная по ключу запроса, — без замка журнала, с версией журнала сейчас.
+// Правка, записанная по ключу запроса, — без замка журнала, с версией сразу после неё, а не журнала сейчас.
 func TestTrusted_Recorded(t *testing.T) {
 	t.Parallel()
 	tr, repo, _ := newTrusted(t)
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(2, nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(2, "", nil).Once()
 
-	got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+	got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
 
 	require.NoError(t, err)
-	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[1]}, Version: 5, Replayed: true}, got)
+	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[1]}, Version: 2, Replayed: true}, got)
+}
+
+// Ключ с тем же отпечатком тела — повтор; ключ, записанный без отпечатка, тело не сверяет; другой отпечаток — ключ отдан
+// другой правке: ErrRequestReused.
+func TestTrusted_Recorded_Hash(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, stored string
+		want         error
+	}{
+		{"the same body", "h1", nil},
+		{"a key without a hash", "", nil},
+		{"another body", "h0", journal.ErrRequestReused},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(2, tc.stored, nil).Once()
+
+			got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
+
+			require.ErrorIs(t, err, tc.want)
+			require.Equal(t, tc.want == nil, got != nil)
+		})
+	}
 }
 
 // Ключ, записанный другим запросом между чтением журнала и ключа, указывает на правку, которой в прочитанном журнале
@@ -313,9 +354,9 @@ func TestTrusted_Recorded_AfterTheRead(t *testing.T) {
 	t.Parallel()
 	tr, repo, _ := newTrusted(t)
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
-	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(len(stored(t).Changes)+1, nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(len(stored(t).Changes)+1, "", nil).Once()
 
-	got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+	got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
 
 	require.ErrorIs(t, err, journal.ErrNotFound)
 	require.Nil(t, got)

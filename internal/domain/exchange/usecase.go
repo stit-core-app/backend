@@ -81,8 +81,9 @@ type JournalWriter interface {
 	// Replay — элементы действующих правок журнала карты slug проекта по порядку, адреса всех элементов журнала и
 	// последняя правка с подписью by.
 	Replay(ctx context.Context, projectID, slug, by string) (*Replay, error)
-	// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта; nil — такой нет.
-	Recorded(ctx context.Context, projectID, slug, requestID string) (*EditMapOutput, error)
+	// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта, и версия сразу после неё;
+	// nil — такой нет; тело с другим отпечатком hash — ErrRequestReused.
+	Recorded(ctx context.Context, projectID, slug, requestID, hash string) (*EditMapOutput, error)
 	// Record дописывает правки в журнал карты под замком строки в транзакции вызывающего и отдаёт последнюю — правку
 	// запроса; повтор ключа запроса отдаёт правку, записанную по нему.
 	Record(ctx context.Context, in RecordInput) (*EditMapOutput, error)

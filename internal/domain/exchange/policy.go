@@ -1,8 +1,12 @@
 package exchange
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"strconv"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
@@ -25,6 +29,19 @@ func (p *Policy) CanLoadProject(_ context.Context, caller identity.Identity) pol
 // Карту правит только админ.
 func (p *Policy) CanEditMap(_ context.Context, caller identity.Identity) policy.Decision {
 	return adminOnly(caller)
+}
+
+// bodyHash — отпечаток тела правки для ключа запроса: действие, адрес, поле и значение; пробелы разметки JSON значения
+// не в счёт. Ожидаемая версия и отметка загрузки — условия записи, а не тело: повтор после обновления вида — тот же.
+func bodyHash(in EditMapInput) string {
+	var value bytes.Buffer
+	if json.Compact(&value, in.Value) != nil {
+		value.Reset()
+		value.Write(in.Value)
+	}
+	sum := sha256.Sum256([]byte(strconv.Quote(in.Action) + strconv.Quote(in.Ref) + strconv.Quote(in.Field) +
+		strconv.Quote(value.String())))
+	return hex.EncodeToString(sum[:])
 }
 
 // severityError — тяжесть находки утилиты слоя, которая останавливает правку.

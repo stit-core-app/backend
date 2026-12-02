@@ -13,7 +13,7 @@ import (
 
 const getMapFolderForUpdate = `-- name: GetMapFolderForUpdate :one
 SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
-       loaded_by, loaded_at, sync, created_at, updated_at
+       loaded_by, loaded_at, sync, created_at, updated_at, written_at
 FROM map_folders
 WHERE project_id = $1 AND map_ref = $2
 FOR UPDATE
@@ -42,6 +42,7 @@ func (q *Queries) GetMapFolderForUpdate(ctx context.Context, arg GetMapFolderFor
 		&i.Sync,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WrittenAt,
 	)
 	return i, err
 }
@@ -85,7 +86,7 @@ func (q *Queries) InsertMapFolder(ctx context.Context, arg InsertMapFolderParams
 
 const listMapFolders = `-- name: ListMapFolders :many
 SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
-       loaded_by, loaded_at, sync, created_at, updated_at
+       loaded_by, loaded_at, sync, created_at, updated_at, written_at
 FROM map_folders
 WHERE project_id = $1
 ORDER BY map_ref
@@ -115,6 +116,7 @@ func (q *Queries) ListMapFolders(ctx context.Context, projectID pgtype.UUID) ([]
 			&i.Sync,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WrittenAt,
 		); err != nil {
 			return nil, err
 		}

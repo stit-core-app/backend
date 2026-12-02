@@ -126,26 +126,26 @@ func (r *Repository) get(ctx context.Context, projectID, slug string, lock bool)
 	return j, nil
 }
 
-func (r *Repository) Request(ctx context.Context, journalID, requestID string) (int, error) {
+func (r *Repository) Request(ctx context.Context, journalID, requestID string) (int, string, error) {
 	id, err := pgkit.ParseUUID(journalID)
 	if err != nil {
-		return 0, journal.ErrNotFound
+		return 0, "", journal.ErrNotFound
 	}
 	request, err := pgkit.ParseUUID(requestID)
 	if err != nil {
-		return 0, journal.ErrNotFound
+		return 0, "", journal.ErrNotFound
 	}
-	n, err := r.q.GetJournalRequest(ctx, db.GetJournalRequestParams{JournalID: id, RequestID: request})
+	row, err := r.q.GetJournalRequest(ctx, db.GetJournalRequestParams{JournalID: id, RequestID: request})
 	if pgkit.IsNoRows(err) {
-		return 0, journal.ErrNotFound
+		return 0, "", journal.ErrNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("journal repo: request: %w", err)
+		return 0, "", fmt.Errorf("journal repo: request: %w", err)
 	}
-	return int(n), nil
+	return int(row.N), row.BodyHash, nil
 }
 
-func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string) error {
+func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID, hash string) error {
 	id, err := pgkit.ParseUUID(j.ID)
 	if err != nil {
 		return fmt.Errorf("journal repo: append: journal id: %w", err)
@@ -155,7 +155,7 @@ func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []j
 		err = r.insertChanges(ctx, id, changes)
 	}
 	if err == nil && requestID != "" {
-		err = r.insertRequest(ctx, id, requestID, changes[len(changes)-1].N)
+		err = r.insertRequest(ctx, id, requestID, changes[len(changes)-1].N, hash)
 	}
 	if err != nil {
 		return fmt.Errorf("journal repo: append: %w", err)
@@ -164,12 +164,12 @@ func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []j
 	return nil
 }
 
-func (r *Repository) insertRequest(ctx context.Context, journalID pgtype.UUID, requestID string, n int) error {
+func (r *Repository) insertRequest(ctx context.Context, journalID pgtype.UUID, requestID string, n int, hash string) error {
 	request, err := pgkit.ParseUUID(requestID)
 	if err != nil {
 		return fmt.Errorf("request id: %w", err)
 	}
-	return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n)})
+	return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n), BodyHash: hash})
 }
 
 // itemRow — элемент правки в колонке items: ключи — контракт хранения; before и after — JSON значения, нет ключа — нет

@@ -30,9 +30,11 @@ var TrustedErrors = map[string][]error{
 	"SaveJournal":    {ErrNotFound},
 	"Journal":        {ErrNotFound},
 	"Heads":          {ErrNotFound},
-	"Record":         {ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch},
-	"Replay":         {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
-	"Recorded":       {ErrNotFound},
+	"Record": {
+		ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch, ErrRequestReused,
+	},
+	"Replay":   {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
+	"Recorded": {ErrNotFound, ErrRequestReused},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -87,6 +89,7 @@ type RecordInput struct {
 	Slug      string
 	Expected  int
 	RequestID string
+	Hash      string // отпечаток тела запроса: повтор ключа с другим — ErrRequestReused
 	Drafts    []Draft
 }
 
@@ -114,22 +117,33 @@ func (t *Trusted) Record(ctx context.Context, in RecordInput) (*Recorded, error)
 	return out, nil
 }
 
-// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта, и версия журнала сейчас; нет
-// журнала или правки по ключу — ErrNotFound. Без замка журнал и ключ читаются разными запросами: правка, записанная
-// между ними, — тоже ErrNotFound, её отдаст повтор под замком.
-func (t *Trusted) Recorded(ctx context.Context, projectID, slug, requestID string) (*Recorded, error) {
+// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта, и версия сразу после неё;
+// нет журнала или правки по ключу — ErrNotFound, тело запроса с другим отпечатком hash — ErrRequestReused. Без замка
+// журнал и ключ читаются разными запросами: правка, записанная между ними, — тоже ErrNotFound, её отдаст повтор под
+// замком.
+func (t *Trusted) Recorded(ctx context.Context, projectID, slug, requestID, hash string) (*Recorded, error) {
 	j, err := t.d.Journals.Get(ctx, projectID, slug)
 	if err != nil {
 		return nil, err
 	}
-	n, err := t.d.Journals.Request(ctx, j.ID, requestID)
+	n, stored, err := t.d.Journals.Request(ctx, j.ID, requestID)
 	if err != nil {
 		return nil, err
 	}
 	if n > len(j.Changes) {
 		return nil, ErrNotFound
 	}
-	return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
+	return replayOf(j.Changes[n-1], stored, hash)
+}
+
+// replayOf — правка ключа запроса для его повтора. Версия — сразу после неё, а не журнала сейчас: следующая правка
+// автора повтора сверится с тем, что он видел. Тело с другим отпечатком — ErrRequestReused; ключ без отпечатка тело
+// не сверяет.
+func replayOf(c Change, stored, hash string) (*Recorded, error) {
+	if stored != "" && stored != hash {
+		return nil, ErrRequestReused
+	}
+	return &Recorded{Changes: []Change{c}, Version: c.N, Replayed: true}, nil
 }
 
 // record — правки in в журнал под замком строки: повтор ключа, сверка версии, правки по порядку, дозапись файла.
@@ -142,9 +156,9 @@ func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, erro
 		return nil, err
 	}
 	if in.RequestID != "" {
-		n, err := d.Journals.Request(ctx, j.ID, in.RequestID)
+		n, stored, err := d.Journals.Request(ctx, j.ID, in.RequestID)
 		if err == nil {
-			return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
+			return replayOf(j.Changes[n-1], stored, in.Hash)
 		}
 		if !errors.Is(err, ErrNotFound) {
 			return nil, err
@@ -164,7 +178,7 @@ func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, erro
 	if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
 		return nil, err
 	}
-	if err := d.Journals.Append(ctx, j, changes, in.RequestID); err != nil {
+	if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
 		return nil, err
 	}
 	return &Recorded{Changes: changes, Version: j.Version()}, nil

@@ -16,4 +16,6 @@ var (
 	// ErrInvalidChange — правка не по схеме общего контекста: без элементов, элемент не по виду правки, подпись или время
 	// не по образцу.
 	ErrInvalidChange = errors.New("journal: invalid change")
+	// ErrRequestReused — ключ запроса уже записан с правкой другого тела: повтор шлёт то же тело.
+	ErrRequestReused = errors.New("journal: request id reused for another change")
 )

@@ -324,13 +324,13 @@ func (a *journalsAdapter) File(ctx context.Context, projectID, slug string) ([]b
 }
 
 // Recorded — правка по ключу запроса; нет журнала или правки по ключу — nil: запрос не записан.
-func (a *journalsAdapter) Recorded(ctx context.Context, projectID, slug, requestID string) (*exchange.EditMapOutput, error) {
-	rec, err := a.journals.Recorded(ctx, projectID, slug, requestID)
+func (a *journalsAdapter) Recorded(ctx context.Context, projectID, slug, requestID, hash string) (*exchange.EditMapOutput, error) {
+	rec, err := a.journals.Recorded(ctx, projectID, slug, requestID, hash)
 	if errors.Is(err, journal.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, mapWriterErr(err)
 	}
 	return recorded(rec), nil
 }
@@ -342,7 +342,7 @@ func (a *journalsAdapter) Record(ctx context.Context, in exchange.RecordInput) (
 		drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
 	}
 	rec, err := a.journals.Record(ctx, journal.RecordInput{
-		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Drafts: drafts,
+		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts,
 	})
 	if err != nil {
 		return nil, mapWriterErr(err)
@@ -369,6 +369,8 @@ func mapWriterErr(err error) error {
 		return exchange.ErrElementLocked
 	case errors.Is(err, journal.ErrInvalidChange):
 		return exchange.ErrInvalidEdit
+	case errors.Is(err, journal.ErrRequestReused):
+		return exchange.ErrRequestReused
 	}
 	return mapJournalErr(err)
 }
