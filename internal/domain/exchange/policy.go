@@ -59,6 +59,24 @@ func undoable(own *OwnChange, value json.RawMessage) ([]ChangeItem, error) {
 	return own.Items, nil
 }
 
+// CanOverwriteMap — перезапись файлов карты из базы решает человек; запрос шлёт он или агент после его «да».
+func (p *Policy) CanOverwriteMap(_ context.Context, caller identity.Identity) policy.Decision {
+	return adminOnly(caller)
+}
+
+// canOverwrite — правки файла есть в журнале базы тем же порядком: правку узнают по времени, автору и действию.
+func canOverwrite(file, base []Change) bool {
+	if len(file) > len(base) {
+		return false
+	}
+	for i, c := range file {
+		if c.At != base[i].At || c.By != base[i].By || c.Action != base[i].Action {
+			return false
+		}
+	}
+	return true
+}
+
 func adminOnly(caller identity.Identity) policy.Decision {
 	if caller.Role == identity.RoleAdmin {
 		return policy.Allow()

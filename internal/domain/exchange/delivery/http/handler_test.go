@@ -280,3 +280,36 @@ func TestEditMap_SchemaRefuses(t *testing.T) {
 		handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
 	}
 }
+
+// Показ и подтверждение перезаписи: mode — флаг подтверждения, seen_files — отпечатки показа; ответ — файлы папки и
+// что с ними станет, первым — чьё содержимое пропадёт; ошибки — таблицей операции.
+func TestOverwriteMapFiles_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	report := &exchange.OverwriteReport{Replaced: []string{"docs/xpm/clinic/map.yaml"}, Files: []exchange.OverwriteFile{
+		{Fingerprint: exchange.Fingerprint{Name: "docs/xpm/clinic/map.yaml", SHA256: "aa"}, State: exchange.FileReplace},
+		{Fingerprint: exchange.Fingerprint{Name: "docs/xpm/clinic/map.changes.yaml"}, State: exchange.FileKeep},
+	}}
+	uc.EXPECT().OverwriteMapFiles(mock.Anything, exchange.OverwriteMapFilesInput{
+		ProjectID: "p1", Slug: "clinic", Seen: []exchange.Fingerprint{},
+	}).Return(report, nil).Once()
+	uc.EXPECT().OverwriteMapFiles(mock.Anything, exchange.OverwriteMapFilesInput{
+		ProjectID: "p1", Slug: "clinic", Confirm: true, Seen: []exchange.Fingerprint{{Name: "docs/xpm/clinic/map.yaml", SHA256: "aa"}},
+	}).Return(&exchange.OverwriteReport{Replaced: report.Replaced, Files: report.Files, Written: true}, nil).Once()
+	uc.EXPECT().OverwriteMapFiles(mock.Anything, mock.Anything).Return(nil, exchange.ErrPreviewStale).Once()
+	api := setup(t, uc)
+
+	preview := api.PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/overwrite", strings.NewReader(`{"mode":"preview"}`))
+	confirm := api.PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/overwrite",
+		strings.NewReader(`{"mode":"confirm","seen_files":[{"name":"docs/xpm/clinic/map.yaml","sha256":"aa"}]}`))
+	stale := api.PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/overwrite", strings.NewReader(`{"mode":"confirm"}`))
+
+	handlertest.AssertStatus(t, preview, http.StatusOK)
+	files := `"files":[{"name":"docs/xpm/clinic/map.yaml","sha256":"aa","state":"replace"},` +
+		`{"name":"docs/xpm/clinic/map.changes.yaml","sha256":"","state":"keep"}]`
+	require.JSONEq(t, `{"data":{"replaced":["docs/xpm/clinic/map.yaml"],`+files+`,"written":false}}`, preview.Body.String())
+	handlertest.AssertStatus(t, confirm, http.StatusOK)
+	require.JSONEq(t, `{"data":{"replaced":["docs/xpm/clinic/map.yaml"],`+files+`,"written":true}}`, confirm.Body.String())
+	handlertest.AssertStatus(t, stale, http.StatusConflict)
+	require.Contains(t, stale.Body.String(), "EXCHANGE_OVERWRITE_PREVIEW_STALE")
+}

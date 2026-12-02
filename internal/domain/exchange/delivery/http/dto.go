@@ -211,3 +211,43 @@ func (v *ExchangeMapView) FromView(m *exchange.MapView) {
 	}
 	v.Locked = m.Locked
 }
+
+type ExchangeOverwriteMapInput struct {
+	ID   string `doc:"ID проекта"                        maxLength:"64"  path:"id"`
+	Map  string `doc:"Папка карты в docs/xpm"            maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+	Body struct {
+		Mode      string                    `json:"mode"                 doc:"preview — показ, confirm — запись после «да» человека"                                              enum:"preview,confirm"`
+		SeenFiles []ExchangeFingerprintView `json:"seen_files,omitempty" doc:"Файлы показа — files из ответа preview: name и sha256; нужны у confirm"                             maxItems:"32"`
+	}
+}
+
+type ExchangeFingerprintView struct {
+	Name   string `json:"name"   doc:"Файл от корня форка"                                                             maxLength:"300"`
+	SHA256 string `json:"sha256" doc:"sha256 содержимого на диске; файла нет — пусто"                                  maxLength:"64"`
+}
+
+type ExchangeOverwriteFileView struct {
+	Name   string `json:"name"   doc:"Файл от корня форка"`
+	SHA256 string `json:"sha256" doc:"sha256 содержимого на диске; файла нет — пусто"`
+	State  string `json:"state"  doc:"Что станет с файлом: replace — заменится, create — появится, same — уже такой, keep — остаётся как есть"                                                                 enum:"replace,create,same,keep"`
+}
+
+type ExchangeOverwriteView struct {
+	Replaced []string                    `json:"replaced" doc:"Файлы, чьё содержимое заменится картой базы и пропадёт"`
+	Files    []ExchangeOverwriteFileView `json:"files"    doc:"Файлы папки карты по порядку: отпечаток диска и что с файлом станет"`
+	Written  bool                        `json:"written"  doc:"Файлы заменены: ответ на confirm"`
+}
+
+func (v *ExchangeOverwriteView) FromReport(r *exchange.OverwriteReport) {
+	v.Replaced, v.Written = r.Replaced, r.Written
+	v.Files = make([]ExchangeOverwriteFileView, len(r.Files))
+	for i, f := range r.Files {
+		v.Files[i] = ExchangeOverwriteFileView{Name: f.Name, SHA256: f.SHA256, State: f.State}
+	}
+}
+
+type ExchangeOverwriteMapOutput struct {
+	Body struct {
+		Data ExchangeOverwriteView `json:"data"`
+	}
+}

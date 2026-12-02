@@ -3989,8 +3989,18 @@ internal/domain/exchange/module/adapters.go
 internal/domain/exchange/module/adapters.go
 - if errors.Is(err, journal.ErrNotFound) {
 - 	return nil, exchange.ErrMapNotFound
+- }
+- if err != nil {
+- 	return nil, err
+- }
+- out := &exchange.Journal{Version: j.Version(), Pending: []exchange.Change{}, Locked: j.Locked()}
 + if errors.Is(err, journal.ErrNotFound) && false {
 + 	return nil, exchange.ErrMapNotFound
++ }
++ if err != nil {
++ 	return nil, err
++ }
++ out := &exchange.Journal{Version: j.Version(), Pending: []exchange.Change{}, Locked: j.Locked()}
 
 ## exchange-56 adapters — Journal: неразобранные — все правки
 internal/domain/exchange/module/adapters.go
@@ -6652,9 +6662,9 @@ internal/domain/project/infra/postgres/map_folder_repository.go
 
 ## project-431 trusted — WriteMapFiles: запись файлов не отмечается у папки
 internal/domain/project/trusted.go
-- written = true
-- return t.d.Folders.Update(txCtx, f)
-+ written = true
+- f.RecordWritten(disk, Fingerprints(next), in.At)
+- return d.Folders.Update(ctx, f)
++ f.RecordWritten(disk, Fingerprints(next), in.At)
 + return nil
 
 ## project-432 trusted — WriteMapFiles: расхождение с диском не сохраняется
@@ -6717,19 +6727,19 @@ internal/platform/layertool/write.go
 
 ## project-433 trusted — WriteMapFiles: остатки оборванной записи не убираются
 internal/domain/project/trusted.go
-- if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
+- if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
 + if err := error(nil); err != nil && temps != nil {
 
 ## project-434 trusted — WriteMapFiles: порог уборки — само время записи
 internal/domain/project/trusted.go
-- if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
-+ if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At); err != nil {
+- if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
++ if err := d.Fork.Sweep(ctx, strategy, temps, in.At); err != nil {
 
 ## project-435 trusted — WriteMapFiles: отказ уборки не останавливает запись
 internal/domain/project/trusted.go
-- if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
+- if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
 - 	return err
-+ if err := t.d.Fork.Sweep(txCtx, p.Strategy, temps, in.At.Add(-staleTempAge)); err != nil {
++ if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
 + 	err = nil
 
 ## project-436 strategyfork — Sweep: отказ папки проектов — сбой, а не sentinel домена
@@ -6738,3 +6748,139 @@ internal/domain/project/infra/strategyfork/fork.go
 - 	return forkErr(err)
 + if err := f.tool.Sweep(strategy, files, before); err != nil {
 + 	return err
+
+## exchange-569 usecase — OverwriteMapFiles: подтверждение без показа пишет
+internal/domain/exchange/usecase_overwrite.go
+- if in.Confirm && len(in.Seen) == 0 {
++ if in.Confirm && len(in.Seen) == 0 && false {
+
+## exchange-570 usecase — OverwriteMapFiles: показ пишет файлы
+internal/domain/exchange/usecase_overwrite.go
+- if !in.Confirm {
+- 	return nil
++ if false && !in.Confirm {
++ 	return nil
+
+## exchange-571 usecase — OverwriteMapFiles: правки файла не сверяются с базой
+internal/domain/exchange/usecase_overwrite.go
+- if err := uc.overwritable(txCtx, in, files); err != nil {
++ if err := error(nil); err != nil && files != nil {
+
+## exchange-572 usecase — OverwriteMapFiles: замка папки нет
+internal/domain/exchange/usecase_overwrite.go
+- if _, err := uc.d.Folders.BeginFilesWrite(txCtx, in.ProjectID, in.Slug); err != nil {
++ if err := error(nil); err != nil {
+
+## exchange-573 usecase — overwritable: файл правок на диске не читается
+internal/domain/exchange/usecase_overwrite.go
+- if i < 0 || files[i].Absent {
++ if i < 0 || files[i].Absent || true {
+
+## exchange-574 usecase — overwriteReport: содержимое, что пропадёт, не названо
+internal/domain/exchange/usecase_overwrite.go
+- if state == FileReplace {
++ if state == FileCreate {
+
+## exchange-575 usecase — overwriteReport: файл правок без журнала базы — заменится
+internal/domain/exchange/usecase_overwrite.go
+- case f.Name == layerFile(slug, "map.changes.yaml") && changes != nil:
++ case f.Name == layerFile(slug, "map.changes.yaml"):
+
+## exchange-576 usecase — fileState: тот же файл — заменится
+internal/domain/exchange/usecase_overwrite.go
+- case bytes.Equal(f.Data, data):
++ case bytes.Equal(f.Data, data) && false:
+
+## exchange-577 usecase — fileState: файла нет — заменится
+internal/domain/exchange/usecase_overwrite.go
+- case f.Absent:
++ case f.Absent && false:
+
+## exchange-578 policy — canOverwrite: правка файла, которой нет в базе, — не помеха
+internal/domain/exchange/policy.go
+- if len(file) > len(base) {
+- 	return false
++ if len(file) > len(base) {
++ 	return len(file) >= 0
+
+## exchange-579 policy — canOverwrite: автор правки не сверяется
+internal/domain/exchange/policy.go
+- if c.At != base[i].At || c.By != base[i].By || c.Action != base[i].Action {
++ if c.At != base[i].At || c.Action != base[i].Action {
+
+## exchange-580 policy — canOverwrite: действие правки не сверяется
+internal/domain/exchange/policy.go
+- if c.At != base[i].At || c.By != base[i].By || c.Action != base[i].Action {
++ if c.At != base[i].At || c.By != base[i].By {
+
+## exchange-581 policy — canOverwrite: время правки не сверяется
+internal/domain/exchange/policy.go
+- if c.At != base[i].At || c.By != base[i].By || c.Action != base[i].Action {
++ if c.By != base[i].By || c.Action != base[i].Action {
+
+## exchange-582 adapters — Files: отпечаток диска теряется
+internal/domain/exchange/module/adapters.go
+- out[i] = exchange.DiskFile{File: exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}, SHA256: prints[i].SHA256}
++ out[i] = exchange.DiskFile{File: exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}, SHA256: prints[i].Name}
+
+## exchange-583 adapters — OverwriteFiles: диск не тот, что в показе, — «изменены мимо», а не «покажите снова»
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, project.ErrFilesChanged) {
++ if errors.Is(err, project.ErrFilesChanged) && false {
+
+## exchange-584 adapters — OverwriteFiles: отпечатки показа теряются
+internal/domain/exchange/module/adapters.go
+- prints[i] = project.Fingerprint{Name: s.Name, SHA256: s.SHA256}
++ prints[i] = project.Fingerprint{Name: s.Name}
+
+## exchange-585 adapters — changesOf: автор правки теряется
+internal/domain/exchange/module/adapters.go
+- out[i] = exchange.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs}
++ out[i] = exchange.Change{N: c.N, At: c.At, Action: c.Action, State: c.State, Refs: c.Refs}
+
+## exchange-586 adapters — Changes: нет журнала — сбой
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, journal.ErrNotFound) {
+- 	return nil, exchange.ErrMapNotFound
+- }
+- if err != nil {
+- 	return nil, err
+- }
+- return changesOf(j.Changes), nil
++ if errors.Is(err, journal.ErrNotFound) && false {
++ 	return nil, exchange.ErrMapNotFound
++ }
++ if err != nil {
++ 	return nil, err
++ }
++ return changesOf(j.Changes), nil
+
+## exchange-587 dto — FromReport: «записано» не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- v.Replaced, v.Written = r.Replaced, r.Written
++ v.Replaced, v.Written = r.Replaced, false
+
+## exchange-588 handler — overwriteMapFiles: confirm — показ
+internal/domain/exchange/delivery/http/handler.go
+- ProjectID: in.ID, Slug: in.Map, Confirm: in.Body.Mode == "confirm", Seen: seen,
++ ProjectID: in.ID, Slug: in.Map, Confirm: in.Body.Mode != "confirm", Seen: seen,
+
+## exchange-589 handler — overwriteMapFiles: отпечатки показа теряются
+internal/domain/exchange/delivery/http/handler.go
+- seen[i] = exchange.Fingerprint{Name: f.Name, SHA256: f.SHA256}
++ seen[i] = exchange.Fingerprint{Name: f.Name}
+
+## project-437 trusted — OverwriteMapFiles: карта только для чтения перезаписывается
+internal/domain/project/trusted.go
+- if f.Access != AccessEditable {
++ if f.Access != AccessEditable && false {
+
+## project-438 trusted — OverwriteMapFiles: диск не сверяется с показом
+internal/domain/project/trusted.go
+- if !slices.Equal(disk, in.Seen) {
++ if !slices.Equal(disk, disk) {
+
+## project-439 trusted — OverwriteMapFiles: файлы не пишутся
+internal/domain/project/trusted.go
+- return writeMapFiles(txCtx, t.d, f, p.Strategy, in.WriteMapFilesInput, disk)
++ return nil

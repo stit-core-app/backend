@@ -364,6 +364,26 @@
         ],
         "type": "object"
       },
+      "ExchangeFingerprintView": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Файл от корня форка",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "sha256": {
+            "description": "sha256 содержимого на диске; файла нет — пусто",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "type": "object"
+      },
       "ExchangeFolderView": {
         "additionalProperties": false,
         "properties": {
@@ -672,6 +692,110 @@
           "nodes",
           "zones",
           "corridors"
+        ],
+        "type": "object"
+      },
+      "ExchangeOverwriteFileView": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Файл от корня форка",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "sha256 содержимого на диске; файла нет — пусто",
+            "type": "string"
+          },
+          "state": {
+            "description": "Что станет с файлом: replace — заменится, create — появится, same — уже такой, keep — остаётся как есть",
+            "enum": [
+              "replace",
+              "create",
+              "same",
+              "keep"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sha256",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ExchangeOverwriteMapInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "description": "preview — показ, confirm — запись после «да» человека",
+            "enum": [
+              "preview",
+              "confirm"
+            ],
+            "type": "string"
+          },
+          "seen_files": {
+            "description": "Файлы показа — files из ответа preview: name и sha256; нужны у confirm",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeFingerprintView"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "ExchangeOverwriteMapOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExchangeOverwriteView"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ExchangeOverwriteView": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "description": "Файлы папки карты по порядку: отпечаток диска и что с файлом станет",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeOverwriteFileView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "replaced": {
+            "description": "Файлы, чьё содержимое заменится картой базы и пропадёт",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "written": {
+            "description": "Файлы заменены: ответ на confirm",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "replaced",
+          "files",
+          "written"
         ],
         "type": "object"
       },
@@ -2395,6 +2519,187 @@
           }
         ],
         "summary": "Правка карты человеком",
+        "tags": [
+          "maps"
+        ]
+      }
+    },
+    "/api/projects/{id}/maps/{map}/overwrite": {
+      "post": {
+        "description": "Файлы карты изменили мимо кабинета или их нет, а человек решил оставить то, что в базе. mode preview — показ: файлы папки карты по порядку с отпечатком диска и тем, что с каждым станет (replace — содержимое заменится картой базы и пропадёт, create — файла нет, он появится, same — уже такой, keep — кабинет его не пишет, он остаётся), replaced — файлы, чьё содержимое пропадёт. mode confirm — после «да» человека: файлы базы пишутся тем же путём, что после правки, если диск тот, что в показе (seen_files — files показа), иначе 409 EXCHANGE_OVERWRITE_PREVIEW_STALE — покажите снова. Правки файла правок, которых нет в журнале базы, перезапись стёрла бы — 409 EXCHANGE_OVERWRITE_NOT_ALLOWED. Журнала перезапись не пишет: прежнее содержимое файлов остаётся только в истории стратегии.",
+        "operationId": "overwriteMapFiles",
+        "parameters": [
+          {
+            "description": "ID проекта",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "ID проекта",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Папка карты в docs/xpm",
+            "in": "path",
+            "name": "map",
+            "required": true,
+            "schema": {
+              "description": "Папка карты в docs/xpm",
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeOverwriteMapInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeOverwriteMapOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized: AUTH_ACCESS_EXPIRED, UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Challenge of the operation's security schemes, sent with the 401 of the server authentication",
+                "example": "Cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden: FORBIDDEN, ORIGIN_NOT_ALLOWED"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found: EXCHANGE_PROJECT_NOT_FOUND, EXCHANGE_MAP_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict: EXCHANGE_MAP_READ_ONLY, EXCHANGE_OVERWRITE_NOT_ALLOWED, EXCHANGE_OVERWRITE_PREVIEW_STALE"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: BODY_TOO_LARGE"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: EXCHANGE_FORMAT_VERSION_MISMATCH, EXCHANGE_INVALID_MAP_FILES"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before repeating the request",
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Gateway: EXCHANGE_LAYER_UTILITY_FAILED"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Service Unavailable: EXCHANGE_STRATEGY_UNAVAILABLE, REQUEST_TIMEOUT"
+          }
+        },
+        "security": [
+          {
+            "Cookie": []
+          }
+        ],
+        "summary": "Перезапись файлов карты из базы",
         "tags": [
           "maps"
         ]

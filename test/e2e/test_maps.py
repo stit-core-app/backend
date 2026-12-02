@@ -119,3 +119,27 @@ def test_edit_map(admin: Api) -> None:
     assert after["folder"]["sync"] == "ok"
     written = [datetime.fromisoformat(f["written_at"]) for f in (edited["folder"], after["folder"])]
     assert written[1] >= written[0]
+
+
+@pytest.mark.e2e
+def test_overwrite_map(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic/overwrite"
+
+    shown = admin.expect("POST", path, json={"mode": "preview"}, expected=200).json()["data"]
+    assert shown["written"] is False
+    states = {f["name"]: f["state"] for f in shown["files"]}
+    assert states["docs/xpm/clinic/map.yaml"] == "same", "the files are the ones of the base"
+    seen = [{"name": f["name"], "sha256": f["sha256"]} for f in shown["files"]]
+
+    stale = {"mode": "confirm", "seen_files": seen[:1]}
+    refused = admin.expect("POST", path, json=stale, expected=409).json()
+    assert refused["code"] == "EXCHANGE_OVERWRITE_PREVIEW_STALE"
+    confirm = {"mode": "confirm", "seen_files": seen}
+    done = admin.expect("POST", path, json=confirm, expected=200).json()["data"]
+    assert done["written"] is True
+    view = admin.expect("GET", f"/api/projects/{pid}/maps/clinic", expected=200).json()["data"]
+    assert view["folder"]["sync"] == "ok"
+    assert view["folder"]["written_at"]
+

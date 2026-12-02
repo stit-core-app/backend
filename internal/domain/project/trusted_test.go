@@ -188,6 +188,41 @@ func TestTrusted_BeginMapFilesWrite(t *testing.T) {
 	}
 }
 
+// overwriteCase — перезапись карты clinic, чей файл слоя изменили руками: показ видел этот диск, папка под замком,
+// проект и файлы форка прочитаны.
+func overwriteCase(t *testing.T) (*project.Trusted, trustedMocks, project.OverwriteMapFilesInput) {
+	t.Helper()
+	tr, m := newTrusted(t)
+	files, f := onDisk(t, "xpm: 4\n")
+	files[0].Data = []byte("xpm: 4\n# руками\n")
+	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	in := project.OverwriteMapFilesInput{
+		WriteMapFilesInput: project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n# база\n")},
+		Seen:               project.Fingerprints(files),
+	}
+	return tr, m, in
+}
+
+// Перезапись: файл слоя, изменённый руками, заменяется картой базы тем же путём записи, что после правки, — по
+// диску, который видел показ; у папки — записанное, файлы в порядке.
+func TestTrusted_OverwriteMapFiles(t *testing.T) {
+	t.Parallel()
+	tr, m, in := overwriteCase(t)
+	in.At = time.Date(2026, 12, 2, 19, 0, 0, 0, time.UTC)
+	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), resolved, temps, in.At.Add(-time.Hour)).Return(nil).Once()
+	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), resolved, "clinic", in.Source).Return([]byte("# база\n"), nil).Once()
+	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), resolved, []project.MapFile{
+		{Name: "docs/xpm/clinic/map.yaml", Data: in.Source}, {Name: "docs/xpm/clinic/map.md", Data: []byte("# база\n")},
+	}).Return(nil).Once()
+	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
+		return f.Sync == project.SyncOK && f.WrittenAt.Equal(in.At) && f.Compare(in.Seen).Changed[0] == "docs/xpm/clinic/map.yaml"
+	})).Return(nil).Once()
+
+	require.NoError(t, tr.OverwriteMapFiles(context.Background(), in))
+}
+
 // temps — файлы записи карты clinic: их временные файлы старше часа убираются перед записью.
 var temps = []string{"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md"}
 
@@ -453,6 +488,77 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				ok, err := tr.WriteMapFiles(context.Background(), writeInput)
 				require.False(t, ok, "a written folder that is not recorded is not written")
 				return err
+			}},
+		},
+		"OverwriteMapFiles": {
+			{nil, func(t *testing.T, _ error) error {
+				tr, _ := newTrusted(t)
+				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: project.WriteMapFilesInput{Slug: "../etc"}})
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				_, f := onDisk(t, "xpm: 4\n")
+				f.Access = project.AccessReadOnly
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				err := tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
+				require.ErrorIs(t, err, project.ErrReadOnly)
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				_, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
+			}},
+			{forkErrs, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				_, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				files, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+				err := tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
+				require.ErrorIs(t, err, project.ErrFilesChanged, "the disk is not the one of the preview")
+				return err
+			}},
+			{forkErrs, func(t *testing.T, outcome error) error {
+				tr, m, in := overwriteCase(t)
+				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), in)
+			}},
+			{append(slices.Clone(forkErrs), project.ErrFormatVersionMismatch, project.ErrLayerUtilityFailed, project.ErrInvalidMapFolder), func(t *testing.T, outcome error) error {
+				tr, m, in := overwriteCase(t)
+				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", in.Source).Return(nil, outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), in)
+			}},
+			{forkErrs, func(t *testing.T, outcome error) error {
+				tr, m, in := overwriteCase(t)
+				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", in.Source).Return([]byte("# md\n"), nil).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), in)
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m, in := overwriteCase(t)
+				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", in.Source).Return([]byte("# md\n"), nil).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(nil).Once()
+				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), in)
 			}},
 		},
 		"BehindMapFolders": {

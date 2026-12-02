@@ -17,6 +17,7 @@ type Usecase interface {
 	ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error)
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 	EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error)
+	OverwriteMapFiles(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)
 }
 
 type Handler struct {
@@ -76,6 +77,22 @@ func Register(api huma.API, h *Handler) {
 			"записи. Повтор ключа request_id с тем же действием, адресом, полем и значением отдаёт записанную правку и " +
 			"версию сразу после неё, а не журнала сейчас; с другим телом — 422 EXCHANGE_REQUEST_ID_REUSED.",
 	})), h.editMap)
+
+	huma.Register(api, overwriteMapErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "overwriteMapFiles",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/overwrite",
+		Tags:        []string{"maps"},
+		Summary:     "Перезапись файлов карты из базы",
+		Description: "Файлы карты изменили мимо кабинета или их нет, а человек решил оставить то, что в базе. mode " +
+			"preview — показ: файлы папки карты по порядку с отпечатком диска и тем, что с каждым станет (replace — " +
+			"содержимое заменится картой базы и пропадёт, create — файла нет, он появится, same — уже такой, keep — " +
+			"кабинет его не пишет, он остаётся), replaced — файлы, чьё содержимое пропадёт. mode confirm — после «да» " +
+			"человека: файлы базы пишутся тем же путём, что после правки, если диск тот, что в показе (seen_files — " +
+			"files показа), иначе 409 EXCHANGE_OVERWRITE_PREVIEW_STALE — покажите снова. Правки файла правок, " +
+			"которых нет в журнале базы, перезапись стёрла бы — 409 EXCHANGE_OVERWRITE_NOT_ALLOWED. Журнала " +
+			"перезапись не пишет: прежнее содержимое файлов остаётся только в истории стратегии.",
+	})), h.overwriteMapFiles)
 }
 
 func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*ExchangeLoadOutput, error) {
@@ -99,6 +116,22 @@ func (h *Handler) listMaps(ctx context.Context, in *ExchangeMapsInput) (*Exchang
 	for i, m := range list {
 		out.Body.Data[i].FromCard(m)
 	}
+	return out, nil
+}
+
+func (h *Handler) overwriteMapFiles(ctx context.Context, in *ExchangeOverwriteMapInput) (*ExchangeOverwriteMapOutput, error) {
+	seen := make([]exchange.Fingerprint, len(in.Body.SeenFiles))
+	for i, f := range in.Body.SeenFiles {
+		seen[i] = exchange.Fingerprint{Name: f.Name, SHA256: f.SHA256}
+	}
+	report, err := h.uc.OverwriteMapFiles(ctx, exchange.OverwriteMapFilesInput{
+		ProjectID: in.ID, Slug: in.Map, Confirm: in.Body.Mode == "confirm", Seen: seen,
+	})
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeOverwriteMapOutput{}
+	out.Body.Data.FromReport(report)
 	return out, nil
 }
 
@@ -156,6 +189,8 @@ var (
 	linkExistsRule      = httpkit.ErrorRule{Err: exchange.ErrLinkExists, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_LINK_EXISTS", Detail: "Между этими узлами линия уже есть: между парой узлов линия одна. Измените ту линию или соедините другие узлы."}
 	elementChangedRule  = httpkit.ErrorRule{Err: exchange.ErrElementChanged, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_CHANGED", Detail: "Элемент изменили после вашей правки: отмена затёрла бы это изменение. Поправьте элемент новой правкой."}
 	undoRule            = httpkit.ErrorRule{Err: exchange.ErrUndoUnavailable, Status: http.StatusConflict, Code: "EXCHANGE_UNDO_UNAVAILABLE", Detail: "Отменить можно только свою последнюю правку на этой карте. Обновите карту и отмените её."}
+	overwriteDeniedRule = httpkit.ErrorRule{Err: exchange.ErrOverwriteNotAllowed, Status: http.StatusConflict, Code: "EXCHANGE_OVERWRITE_NOT_ALLOWED", Detail: "В файле правок карты есть правки, которых нет в кабинете: перезапись стёрла бы их. Загрузите карту из файлов и повторите."}
+	previewStaleRule    = httpkit.ErrorRule{Err: exchange.ErrPreviewStale, Status: http.StatusConflict, Code: "EXCHANGE_OVERWRITE_PREVIEW_STALE", Detail: "Файлы карты изменились после показа перезаписи или показа не было. Покажите перезапись снова и подтвердите то, что увидели."}
 	brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
@@ -163,8 +198,10 @@ var (
 		elementLockedRule,
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
-		authgate.ForbiddenRule)
+		overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
 
+	overwriteMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
+		invalidFilesRule, readOnlyRule, overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)

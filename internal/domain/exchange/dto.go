@@ -55,6 +55,49 @@ type Folder struct {
 	WrittenAt      *time.Time
 }
 
+// Fingerprint — отпечаток файла папки карты: имя от корня форка и sha256 содержимого; файла нет — пусто.
+type Fingerprint struct {
+	Name   string
+	SHA256 string
+}
+
+// DiskFile — файл папки карты на диске с отпечатком.
+type DiskFile struct {
+	File
+	SHA256 string
+}
+
+// OverwriteMapFilesInput — перезапись файлов карты slug проекта из базы: без Confirm — показ, с ним — запись по
+// отпечаткам Seen файлов, которые человек видел в показе.
+type OverwriteMapFilesInput struct {
+	ProjectID string
+	Slug      string
+	Confirm   bool
+	Seen      []Fingerprint
+}
+
+// Состояния файла в показе перезаписи.
+const (
+	FileReplace = "replace" // содержимое заменится картой базы и пропадёт
+	FileCreate  = "create"  // файла нет — он появится
+	FileSame    = "same"    // файл уже такой, как в базе
+	FileKeep    = "keep"    // приложение файл не пишет: он остаётся как есть
+)
+
+// OverwriteFile — файл папки карты в показе перезаписи: отпечаток диска и что с файлом станет.
+type OverwriteFile struct {
+	Fingerprint
+	State string
+}
+
+// OverwriteReport — показ перезаписи: Replaced — файлы, чьё содержимое пропадёт, Files — файлы папки по порядку,
+// Written — файлы уже заменены (подтверждение).
+type OverwriteReport struct {
+	Replaced []string
+	Files    []OverwriteFile
+	Written  bool
+}
+
 // FolderKey — папка карты slug проекта.
 type FolderKey struct {
 	ProjectID string

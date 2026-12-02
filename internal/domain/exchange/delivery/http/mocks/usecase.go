@@ -328,3 +328,71 @@ func (_c *MockUsecase_LoadProject_Call) RunAndReturn(run func(ctx context.Contex
 	_c.Call.Return(run)
 	return _c
 }
+
+// OverwriteMapFiles provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) OverwriteMapFiles(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OverwriteMapFiles")
+	}
+
+	var r0 *exchange.OverwriteReport
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.OverwriteMapFilesInput) *exchange.OverwriteReport); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.OverwriteReport)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.OverwriteMapFilesInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_OverwriteMapFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OverwriteMapFiles'
+type MockUsecase_OverwriteMapFiles_Call struct {
+	*mock.Call
+}
+
+// OverwriteMapFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.OverwriteMapFilesInput
+func (_e *MockUsecase_Expecter) OverwriteMapFiles(ctx interface{}, in interface{}) *MockUsecase_OverwriteMapFiles_Call {
+	return &MockUsecase_OverwriteMapFiles_Call{Call: _e.mock.On("OverwriteMapFiles", ctx, in)}
+}
+
+func (_c *MockUsecase_OverwriteMapFiles_Call) Run(run func(ctx context.Context, in exchange.OverwriteMapFilesInput)) *MockUsecase_OverwriteMapFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.OverwriteMapFilesInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.OverwriteMapFilesInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_OverwriteMapFiles_Call) Return(overwriteReport *exchange.OverwriteReport, err error) *MockUsecase_OverwriteMapFiles_Call {
+	_c.Call.Return(overwriteReport, err)
+	return _c
+}
+
+func (_c *MockUsecase_OverwriteMapFiles_Call) RunAndReturn(run func(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)) *MockUsecase_OverwriteMapFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}

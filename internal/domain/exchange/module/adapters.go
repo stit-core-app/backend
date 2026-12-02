@@ -153,6 +153,39 @@ func (a *projectAdapter) Behind(ctx context.Context) ([]exchange.FolderKey, erro
 }
 
 // mapWriteErr переводит ошибки записи в карту project.Trusted в ошибки exchange: нет папки — нет карты в базе.
+// Files — файлы папки карты на диске с отпечатками по порядку файлов карты.
+func (a *projectAdapter) Files(ctx context.Context, projectID, slug string) ([]exchange.DiskFile, error) {
+	files, err := a.projects.ReadMap(ctx, projectID, slug)
+	if err != nil {
+		return nil, mapWriteErr(err)
+	}
+	prints := project.Fingerprints(files)
+	out := make([]exchange.DiskFile, len(files))
+	for i, f := range files {
+		out[i] = exchange.DiskFile{File: exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}, SHA256: prints[i].SHA256}
+	}
+	return out, nil
+}
+
+// OverwriteFiles — файлы карты из базы на место файлов папки в транзакции вызывающего: диск не тот, что в показе, —
+// ErrPreviewStale.
+func (a *projectAdapter) OverwriteFiles(
+	ctx context.Context, projectID, slug string, source, changes []byte, seen []exchange.Fingerprint, at time.Time,
+) error {
+	prints := make([]project.Fingerprint, len(seen))
+	for i, s := range seen {
+		prints[i] = project.Fingerprint{Name: s.Name, SHA256: s.SHA256}
+	}
+	err := a.projects.OverwriteMapFiles(ctx, project.OverwriteMapFilesInput{
+		WriteMapFilesInput: project.WriteMapFilesInput{ProjectID: projectID, Slug: slug, Source: source, Changes: changes, At: at},
+		Seen:               prints,
+	})
+	if errors.Is(err, project.ErrFilesChanged) {
+		return exchange.ErrPreviewStale
+	}
+	return mapWriteErr(err)
+}
+
 func mapWriteErr(err error) error {
 	switch {
 	case errors.Is(err, project.ErrNotFound), errors.Is(err, project.ErrInvalidMapFolder):
@@ -328,6 +361,35 @@ func mapJournalErr(err error) error {
 		return exchange.ErrNotFound
 	}
 	return err
+}
+
+// Changes — правки журнала карты в базе по порядку.
+func (a *journalsAdapter) Changes(ctx context.Context, projectID, slug string) ([]exchange.Change, error) {
+	j, err := a.journals.Journal(ctx, projectID, slug)
+	if errors.Is(err, journal.ErrNotFound) {
+		return nil, exchange.ErrMapNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return changesOf(j.Changes), nil
+}
+
+// FileChanges — правки файла правок карты по порядку; файл не разобрать — ErrInvalidMapFiles.
+func (a *journalsAdapter) FileChanges(ctx context.Context, projectID, slug string, source []byte) ([]exchange.Change, error) {
+	j, err := a.journals.PrepareJournal(ctx, projectID, slug, source)
+	if err != nil {
+		return nil, mapJournalErr(err)
+	}
+	return changesOf(j.Changes), nil
+}
+
+func changesOf(cs []journal.Change) []exchange.Change {
+	out := make([]exchange.Change, len(cs))
+	for i, c := range cs {
+		out[i] = exchange.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs}
+	}
+	return out
 }
 
 // Replay — журнал карты для правки: элементы действующих правок, адреса всех элементов журнала и последняя правка by.

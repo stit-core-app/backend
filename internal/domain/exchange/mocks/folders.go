@@ -253,6 +253,80 @@ func (_c *MockFolders_Behind_Call) RunAndReturn(run func(ctx context.Context) ([
 	return _c
 }
 
+// Files provides a mock function for the type MockFolders
+func (_mock *MockFolders) Files(ctx context.Context, projectID string, slug string) ([]exchange.DiskFile, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Files")
+	}
+
+	var r0 []exchange.DiskFile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]exchange.DiskFile, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []exchange.DiskFile); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.DiskFile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFolders_Files_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Files'
+type MockFolders_Files_Call struct {
+	*mock.Call
+}
+
+// Files is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockFolders_Expecter) Files(ctx interface{}, projectID interface{}, slug interface{}) *MockFolders_Files_Call {
+	return &MockFolders_Files_Call{Call: _e.mock.On("Files", ctx, projectID, slug)}
+}
+
+func (_c *MockFolders_Files_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockFolders_Files_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_Files_Call) Return(diskFiles []exchange.DiskFile, err error) *MockFolders_Files_Call {
+	_c.Call.Return(diskFiles, err)
+	return _c
+}
+
+func (_c *MockFolders_Files_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) ([]exchange.DiskFile, error)) *MockFolders_Files_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // List provides a mock function for the type MockFolders
 func (_mock *MockFolders) List(ctx context.Context, projectID string) ([]exchange.Folder, error) {
 	ret := _mock.Called(ctx, projectID)
@@ -385,6 +459,93 @@ func (_c *MockFolders_Loaded_Call) Return(strings []string, err error) *MockFold
 }
 
 func (_c *MockFolders_Loaded_Call) RunAndReturn(run func(ctx context.Context, projectID string) ([]string, error)) *MockFolders_Loaded_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// OverwriteFiles provides a mock function for the type MockFolders
+func (_mock *MockFolders) OverwriteFiles(ctx context.Context, projectID string, slug string, source []byte, changes []byte, seen []exchange.Fingerprint, at time.Time) error {
+	ret := _mock.Called(ctx, projectID, slug, source, changes, seen, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OverwriteFiles")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, []exchange.Fingerprint, time.Time) error); ok {
+		r0 = returnFunc(ctx, projectID, slug, source, changes, seen, at)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockFolders_OverwriteFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OverwriteFiles'
+type MockFolders_OverwriteFiles_Call struct {
+	*mock.Call
+}
+
+// OverwriteFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - source []byte
+//   - changes []byte
+//   - seen []exchange.Fingerprint
+//   - at time.Time
+func (_e *MockFolders_Expecter) OverwriteFiles(ctx interface{}, projectID interface{}, slug interface{}, source interface{}, changes interface{}, seen interface{}, at interface{}) *MockFolders_OverwriteFiles_Call {
+	return &MockFolders_OverwriteFiles_Call{Call: _e.mock.On("OverwriteFiles", ctx, projectID, slug, source, changes, seen, at)}
+}
+
+func (_c *MockFolders_OverwriteFiles_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, seen []exchange.Fingerprint, at time.Time)) *MockFolders_OverwriteFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		var arg4 []byte
+		if args[4] != nil {
+			arg4 = args[4].([]byte)
+		}
+		var arg5 []exchange.Fingerprint
+		if args[5] != nil {
+			arg5 = args[5].([]exchange.Fingerprint)
+		}
+		var arg6 time.Time
+		if args[6] != nil {
+			arg6 = args[6].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+			arg6,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_OverwriteFiles_Call) Return(err error) *MockFolders_OverwriteFiles_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockFolders_OverwriteFiles_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, seen []exchange.Fingerprint, at time.Time) error) *MockFolders_OverwriteFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -50,6 +50,11 @@ type Folders interface {
 	WriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, at time.Time) (bool, error)
 	// Behind — папки карт всех проектов, у которых файлы отстают от базы.
 	Behind(ctx context.Context) ([]FolderKey, error)
+	// Files — файлы папки карты slug на диске с отпечатками по порядку файлов карты.
+	Files(ctx context.Context, projectID, slug string) ([]DiskFile, error)
+	// OverwriteFiles заменяет файлы карты файлом source и файлом правок changes (nil — его нет) в транзакции
+	// вызывающего — и изменённые мимо приложения, — когда диск тот, что видели в показе (seen), иначе ErrPreviewStale.
+	OverwriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, seen []Fingerprint, at time.Time) error
 }
 
 // Save — запись, подготовленная заранее: её зовут в транзакции загрузки.
@@ -76,6 +81,10 @@ type MapReader interface {
 // последняя правка и число неразобранных.
 type JournalReader interface {
 	Journal(ctx context.Context, projectID, slug string) (*Journal, error)
+	// Changes — правки журнала карты в базе по порядку.
+	Changes(ctx context.Context, projectID, slug string) ([]Change, error)
+	// FileChanges — правки файла правок source карты по порядку; файл не разобрать — ErrInvalidMapFiles.
+	FileChanges(ctx context.Context, projectID, slug string, source []byte) ([]Change, error)
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]JournalHead, error)
 }
 
@@ -108,6 +117,7 @@ type Authorizer interface {
 	CanLoadProject(ctx context.Context, caller identity.Identity) policy.Decision
 	CanReadMaps(ctx context.Context, caller identity.Identity) policy.Decision
 	CanEditMap(ctx context.Context, caller identity.Identity) policy.Decision
+	CanOverwriteMap(ctx context.Context, caller identity.Identity) policy.Decision
 }
 
 type UsecaseDeps struct {

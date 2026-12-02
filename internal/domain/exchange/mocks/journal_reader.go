@@ -38,6 +38,160 @@ func (_m *MockJournalReader) EXPECT() *MockJournalReader_Expecter {
 	return &MockJournalReader_Expecter{mock: &_m.Mock}
 }
 
+// Changes provides a mock function for the type MockJournalReader
+func (_mock *MockJournalReader) Changes(ctx context.Context, projectID string, slug string) ([]exchange.Change, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Changes")
+	}
+
+	var r0 []exchange.Change
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]exchange.Change, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []exchange.Change); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.Change)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalReader_Changes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Changes'
+type MockJournalReader_Changes_Call struct {
+	*mock.Call
+}
+
+// Changes is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockJournalReader_Expecter) Changes(ctx interface{}, projectID interface{}, slug interface{}) *MockJournalReader_Changes_Call {
+	return &MockJournalReader_Changes_Call{Call: _e.mock.On("Changes", ctx, projectID, slug)}
+}
+
+func (_c *MockJournalReader_Changes_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockJournalReader_Changes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalReader_Changes_Call) Return(changes []exchange.Change, err error) *MockJournalReader_Changes_Call {
+	_c.Call.Return(changes, err)
+	return _c
+}
+
+func (_c *MockJournalReader_Changes_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) ([]exchange.Change, error)) *MockJournalReader_Changes_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FileChanges provides a mock function for the type MockJournalReader
+func (_mock *MockJournalReader) FileChanges(ctx context.Context, projectID string, slug string, source []byte) ([]exchange.Change, error) {
+	ret := _mock.Called(ctx, projectID, slug, source)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FileChanges")
+	}
+
+	var r0 []exchange.Change
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) ([]exchange.Change, error)); ok {
+		return returnFunc(ctx, projectID, slug, source)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) []exchange.Change); ok {
+		r0 = returnFunc(ctx, projectID, slug, source)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.Change)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, source)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalReader_FileChanges_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FileChanges'
+type MockJournalReader_FileChanges_Call struct {
+	*mock.Call
+}
+
+// FileChanges is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - source []byte
+func (_e *MockJournalReader_Expecter) FileChanges(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockJournalReader_FileChanges_Call {
+	return &MockJournalReader_FileChanges_Call{Call: _e.mock.On("FileChanges", ctx, projectID, slug, source)}
+}
+
+func (_c *MockJournalReader_FileChanges_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockJournalReader_FileChanges_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalReader_FileChanges_Call) Return(changes []exchange.Change, err error) *MockJournalReader_FileChanges_Call {
+	_c.Call.Return(changes, err)
+	return _c
+}
+
+func (_c *MockJournalReader_FileChanges_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) ([]exchange.Change, error)) *MockJournalReader_FileChanges_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Heads provides a mock function for the type MockJournalReader
 func (_mock *MockJournalReader) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.JournalHead, error) {
 	ret := _mock.Called(ctx, projectID, slugs)

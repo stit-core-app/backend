@@ -57,6 +57,10 @@ var (
 	ErrLinkExists = errors.New("exchange: link exists")
 	// ErrElementChanged — элемент отменяемой правки изменили после неё.
 	ErrElementChanged = errors.New("exchange: element changed after the edit")
+	// ErrOverwriteNotAllowed — в файле правок карты есть правки, которых нет в журнале базы: перезапись их стёрла бы.
+	ErrOverwriteNotAllowed = errors.New("exchange: the files hold changes the base does not have")
+	// ErrPreviewStale — файлы карты изменились после показа перезаписи, или показа не было.
+	ErrPreviewStale = errors.New("exchange: map files changed since the overwrite preview")
 	// ErrUndoUnavailable — отменяют не свою последнюю правку на карте.
 	ErrUndoUnavailable = errors.New("exchange: only the last own edit is undone")
 )
