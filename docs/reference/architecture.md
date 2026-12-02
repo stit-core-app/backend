@@ -109,7 +109,7 @@ Generic-примитив, нужный не только этому сервис
 - **HTTP-DTO** (`delivery/http/dto.go`): `<Domain><Op>Input/Output` — глобально уникальные
   имена (huma registry, см. ниже). Response-envelope — `Body.Data` (`json:"data"`); списки —
   `data` + `total`.
-- **OperationID**: lowerCamel `<verb><Noun>` (`loginUser`, `listUsers`), уникален глобально.
+- **OperationID**: lowerCamel `<verb><Noun>` (`loginUser`, `getUser`), уникален глобально.
   Path-префикс и `Tags` роута могут не совпадать с доменом-владельцем: владелец = тот, чей usecase
   вызывается.
 - **Метрики** (`metrics.go`): первый аргумент bizmetric — имя домена = имени пакета

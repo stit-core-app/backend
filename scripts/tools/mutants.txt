@@ -1057,18 +1057,18 @@ internal/domain/user/delivery/http/handler.go
 - 		upd.Status = &s
 - 	}
 
-## M22 handler — listUsers: Security убран (ни Secured, ни Public)
+## M22 handler — updateUser: Security убран (ни Secured, ни Public)
 internal/domain/user/delivery/http/handler.go
-- huma.Register(api, listErrors.Declare(authgate.Secured(huma.Operation{
-+ huma.Register(api, listErrors.Declare(huma.Operation{
+- huma.Register(api, updateErrors.Declare(authgate.Secured(huma.Operation{
++ huma.Register(api, updateErrors.Declare(huma.Operation{
 internal/domain/user/delivery/http/handler.go
-- 	})), h.list)
-+ 	}), h.list)
+- 	})), h.update)
++ 	}), h.update)
 
-## M22b handler — listUsers помечена Public вместо Secured
+## M22b handler — updateUser помечена Public вместо Secured
 internal/domain/user/delivery/http/handler.go
-- listErrors.Declare(authgate.Secured(huma.Operation{
-+ listErrors.Declare(httpkit.Public(huma.Operation{
+- updateErrors.Declare(authgate.Secured(huma.Operation{
++ updateErrors.Declare(httpkit.Public(huma.Operation{
 
 ## AH1 handler — login: в usecase вместо пароля уходит адрес
 internal/domain/auth/delivery/http/handler.go
@@ -1182,16 +1182,6 @@ internal/domain/auth/delivery/http/handler.go
 - huma.Register(api, loginErrors.Declare(httpkit.IssuesSession(httpkit.Public(huma.Operation{
 + huma.Register(api, loginErrors.Declare((httpkit.Public(huma.Operation{
 
-## UH1 handler — list: в page — размер страницы
-internal/domain/user/delivery/http/handler.go
-- out.Body.Page = in.Number
-+ out.Body.Page = in.Size
-
-## UH2 handler — list: фильтр статуса не доходит до usecase
-internal/domain/user/delivery/http/handler.go
-- 	if in.Status != "" {
-+ 	if in.Status == "" {
-
 ## UH3 handler — update: версия клиента не доходит до usecase
 internal/domain/user/delivery/http/handler.go
 - upd := user.UpdateInput{Name: in.Body.Name, Version: in.Body.Version}
@@ -1206,11 +1196,6 @@ internal/domain/user/delivery/http/handler.go
 internal/domain/user/delivery/http/handler.go
 - noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, statusTransitionRule, authgate.ForbiddenRule)
 + noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, authgate.ForbiddenRule)
-
-## UH8 handler — list: схема пускает status=deleted
-internal/domain/user/delivery/http/dto.go
-- Status string `enum:"active,blocked" query:"status"`
-+ Status string `enum:"active,blocked,deleted" query:"status"`
 
 ## UH9 handler — update: version необязателен (0 по умолчанию)
 = huma считает поле без omitempty обязательным — openapi.json не меняется
@@ -1231,11 +1216,6 @@ internal/domain/user/delivery/http/view.go
 internal/domain/user/delivery/http/handler.go
 - upd := user.UpdateInput{Name: in.Body.Name, Version: in.Body.Version}
 + upd := user.UpdateInput{Name: nil, Version: in.Body.Version}
-
-## UH13 handler — list: total — размер страницы
-internal/domain/user/delivery/http/handler.go
-- out.Body.Total = total
-+ out.Body.Total = total - total + len(list)
 
 ## UH15 handler — устаревшая версия: 412 вместо 409
 internal/domain/user/delivery/http/handler.go

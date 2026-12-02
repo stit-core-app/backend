@@ -22,10 +22,8 @@ func TestErrorMaps(t *testing.T) {
 		errs []error
 	}{
 		{"getMe", meErrors, []error{user.ErrNotFound, forbidden}},
-		{"listUsers", listErrors, []error{forbidden}},
 		{"getUser", getErrors, []error{user.ErrNotFound, forbidden}},
 		{"updateUser", updateErrors, []error{user.ErrNotFound, user.ErrNoUpdateFields, user.ErrInvalidName, user.ErrConcurrentUpdate, user.ErrInvalidStatusTransition, forbidden}},
-		{"deleteUser", deleteErrors, []error{user.ErrNotFound, forbidden}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.op, func(t *testing.T) {

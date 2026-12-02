@@ -9,7 +9,6 @@ import (
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/user"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
-	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 )
@@ -17,9 +16,7 @@ import (
 type Usecase interface {
 	GetByID(ctx context.Context, id string) (*user.User, error)
 	Me(ctx context.Context) (*user.User, error)
-	List(ctx context.Context, filter user.ListFilter, page paging.Page) ([]*user.User, int, error)
 	Update(ctx context.Context, id string, in user.UpdateInput) (*user.User, error)
-	Delete(ctx context.Context, id string) error
 }
 
 type Handler struct {
@@ -37,14 +34,6 @@ func Register(api huma.API, h *Handler) {
 		Summary:     "Текущий пользователь",
 	})), h.me)
 
-	huma.Register(api, listErrors.Declare(authgate.Secured(huma.Operation{
-		OperationID: "listUsers",
-		Method:      http.MethodGet,
-		Path:        "/api/users",
-		Tags:        []string{"users"},
-		Summary:     "Список пользователей (admin)",
-	})), h.list)
-
 	huma.Register(api, getErrors.Declare(authgate.Secured(huma.Operation{
 		OperationID: "getUser",
 		Method:      http.MethodGet,
@@ -60,15 +49,6 @@ func Register(api huma.API, h *Handler) {
 		Tags:        []string{"users"},
 		Summary:     "Обновить пользователя",
 	})), h.update)
-
-	huma.Register(api, deleteErrors.Declare(authgate.Secured(huma.Operation{
-		OperationID:   "deleteUser",
-		Method:        http.MethodDelete,
-		Path:          "/api/users/{id}",
-		Tags:          []string{"users"},
-		Summary:       "Удалить пользователя (soft-delete)",
-		DefaultStatus: http.StatusNoContent,
-	})), h.delete)
 }
 
 func (h *Handler) getByID(ctx context.Context, in *UserGetInput) (*UserGetOutput, error) {
@@ -91,29 +71,6 @@ func (h *Handler) me(ctx context.Context, _ *struct{}) (*UserMeOutput, error) {
 	return out, nil
 }
 
-func (h *Handler) list(ctx context.Context, in *UserListInput) (*UserListOutput, error) {
-	filter := user.ListFilter{}
-	if in.Status != "" {
-		s := user.Status(in.Status)
-		filter.Status = &s
-	}
-
-	list, total, err := h.uc.List(ctx, filter, in.Page)
-	if err != nil {
-		return nil, userErrors.Map(err)
-	}
-
-	out := &UserListOutput{}
-	out.Body.Total = total
-	out.Body.Page = in.Number
-	out.Body.Size = in.Size
-	out.Body.Data = make([]UserView, len(list))
-	for i, u := range list {
-		out.Body.Data[i].FromEntity(u)
-	}
-	return out, nil
-}
-
 func (h *Handler) update(ctx context.Context, in *UserUpdateInput) (*UserUpdateOutput, error) {
 	upd := user.UpdateInput{Name: in.Body.Name, Version: in.Body.Version}
 	if in.Body.Status != nil {
@@ -127,13 +84,6 @@ func (h *Handler) update(ctx context.Context, in *UserUpdateInput) (*UserUpdateO
 	out := &UserUpdateOutput{}
 	out.Body.Data.FromEntity(u)
 	return out, nil
-}
-
-func (h *Handler) delete(ctx context.Context, in *UserDeleteInput) (*struct{}, error) {
-	if err := h.uc.Delete(ctx, in.ID); err != nil {
-		return nil, userErrors.Map(err)
-	}
-	return nil, nil
 }
 
 // userErrors переводит все ошибки домена (archtest), таблица операции объявляет коды своего usecase.
@@ -156,8 +106,6 @@ var (
 		anotherAccountRule, authgate.ForbiddenRule)
 
 	meErrors     = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
-	listErrors   = httpkit.NewErrorMap(authgate.ForbiddenRule)
 	getErrors    = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
 	updateErrors = httpkit.NewErrorMap(notFoundRule, noUpdateFieldsRule, invalidNameRule, concurrentUpdateRule, statusTransitionRule, authgate.ForbiddenRule)
-	deleteErrors = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
 )

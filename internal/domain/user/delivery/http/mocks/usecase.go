@@ -8,7 +8,6 @@ import (
 	"context"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/user"
-	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -37,63 +36,6 @@ type MockUsecase_Expecter struct {
 
 func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
-}
-
-// Delete provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) Delete(ctx context.Context, id string) error {
-	ret := _mock.Called(ctx, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Delete")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = returnFunc(ctx, id)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockUsecase_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
-type MockUsecase_Delete_Call struct {
-	*mock.Call
-}
-
-// Delete is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id string
-func (_e *MockUsecase_Expecter) Delete(ctx interface{}, id interface{}) *MockUsecase_Delete_Call {
-	return &MockUsecase_Delete_Call{Call: _e.mock.On("Delete", ctx, id)}
-}
-
-func (_c *MockUsecase_Delete_Call) Run(run func(ctx context.Context, id string)) *MockUsecase_Delete_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockUsecase_Delete_Call) Return(err error) *MockUsecase_Delete_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockUsecase_Delete_Call) RunAndReturn(run func(ctx context.Context, id string) error) *MockUsecase_Delete_Call {
-	_c.Call.Return(run)
-	return _c
 }
 
 // GetByID provides a mock function for the type MockUsecase
@@ -160,86 +102,6 @@ func (_c *MockUsecase_GetByID_Call) Return(user1 *user.User, err error) *MockUse
 }
 
 func (_c *MockUsecase_GetByID_Call) RunAndReturn(run func(ctx context.Context, id string) (*user.User, error)) *MockUsecase_GetByID_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// List provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) List(ctx context.Context, filter user.ListFilter, page paging.Page) ([]*user.User, int, error) {
-	ret := _mock.Called(ctx, filter, page)
-
-	if len(ret) == 0 {
-		panic("no return value specified for List")
-	}
-
-	var r0 []*user.User
-	var r1 int
-	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, user.ListFilter, paging.Page) ([]*user.User, int, error)); ok {
-		return returnFunc(ctx, filter, page)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, user.ListFilter, paging.Page) []*user.User); ok {
-		r0 = returnFunc(ctx, filter, page)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]*user.User)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, user.ListFilter, paging.Page) int); ok {
-		r1 = returnFunc(ctx, filter, page)
-	} else {
-		r1 = ret.Get(1).(int)
-	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, user.ListFilter, paging.Page) error); ok {
-		r2 = returnFunc(ctx, filter, page)
-	} else {
-		r2 = ret.Error(2)
-	}
-	return r0, r1, r2
-}
-
-// MockUsecase_List_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'List'
-type MockUsecase_List_Call struct {
-	*mock.Call
-}
-
-// List is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filter user.ListFilter
-//   - page paging.Page
-func (_e *MockUsecase_Expecter) List(ctx interface{}, filter interface{}, page interface{}) *MockUsecase_List_Call {
-	return &MockUsecase_List_Call{Call: _e.mock.On("List", ctx, filter, page)}
-}
-
-func (_c *MockUsecase_List_Call) Run(run func(ctx context.Context, filter user.ListFilter, page paging.Page)) *MockUsecase_List_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 user.ListFilter
-		if args[1] != nil {
-			arg1 = args[1].(user.ListFilter)
-		}
-		var arg2 paging.Page
-		if args[2] != nil {
-			arg2 = args[2].(paging.Page)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockUsecase_List_Call) Return(users []*user.User, n int, err error) *MockUsecase_List_Call {
-	_c.Call.Return(users, n, err)
-	return _c
-}
-
-func (_c *MockUsecase_List_Call) RunAndReturn(run func(ctx context.Context, filter user.ListFilter, page paging.Page) ([]*user.User, int, error)) *MockUsecase_List_Call {
 	_c.Call.Return(run)
 	return _c
 }

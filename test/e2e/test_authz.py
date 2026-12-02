@@ -1,5 +1,5 @@
-"""Authz-матрица user-домена (internal/domain/user/policy.go):
-CanList/CanChangeStatus = admin-only; CanGetByID/CanUpdate/CanDelete = selfOrAdmin.
+"""Authz-матрица ручек user-домена (internal/domain/user/policy.go): CanChangeStatus = admin-only;
+CanGetByID/CanUpdate = selfOrAdmin. Списка и удаления пользователей в API нет.
 """
 
 import pytest
@@ -12,14 +12,11 @@ from scenarios.auth import login
 
 @pytest.mark.smoke
 @pytest.mark.e2e
-def test_list_admin_only(api: Api, user: SeededUser, admin: Api) -> None:
+def test_no_user_list(api: Api, user: SeededUser, admin: Api) -> None:
     login(api, user.email, user.password)
-    # client → 403
-    assert api.status("GET", "/api/users") == 403
-    # admin → 200 + форма списка
-    body = admin.expect("GET", "/api/users", expected=200).json()
-    assert set(body) >= {"data", "total", "page", "size"}
-    assert isinstance(body["data"], list)
+    # списка пользователей нет ни у кого, и у admin тоже
+    assert api.status("GET", "/api/users") in (404, 405)
+    assert admin.status("GET", "/api/users") in (404, 405)
 
 
 @pytest.mark.smoke
@@ -41,8 +38,8 @@ def test_get_by_id_self_or_admin(
 
 @pytest.mark.smoke
 @pytest.mark.e2e
-def test_update_delete_cross_user_forbidden(
-    api: Api, user: SeededUser, other_user: SeededUser, pg: Pg
+def test_update_cross_user_forbidden_no_delete(
+    api: Api, user: SeededUser, other_user: SeededUser, admin: Api, pg: Pg
 ) -> None:
     login(api, user.email, user.password)
     other_row = pg.users_row(other_user.email)
@@ -57,7 +54,9 @@ def test_update_delete_cross_user_forbidden(
         )
         == 403
     )
-    assert api.status("DELETE", f"/api/users/{other_id}") == 403
+    # удаления пользователя в API нет: ни своим входом, ни входом admin
+    assert api.status("DELETE", f"/api/users/{other_id}") in (404, 405)
+    assert admin.status("DELETE", f"/api/users/{other_id}") in (404, 405)
 
     # целевая строка не изменилась
     after = pg.users_row(other_user.email)

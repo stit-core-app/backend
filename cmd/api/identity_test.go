@@ -549,12 +549,9 @@ func TestSessions(t *testing.T) {
 		seedUser(t, db, bob)
 		c := api.login(bob, sessionPassword)
 
-		status, body, _ := api.call(http.MethodGet, "/api/users", "", c)
-		require.Equal(t, http.StatusForbidden, status, "list users: %s", body)
-		require.Equal(t, "FORBIDDEN", errorCode(t, body))
 		var version int
 		require.NoError(t, db.QueryRow(t.Context(), `SELECT version FROM users WHERE id = $1`, aliceID).Scan(&version))
-		status, body, _ = api.call(http.MethodPatch, "/api/users/"+aliceID, `{"status":"blocked","version":`+strconv.Itoa(version)+`}`, c)
+		status, body, _ := api.call(http.MethodPatch, "/api/users/"+aliceID, `{"status":"blocked","version":`+strconv.Itoa(version)+`}`, c)
 		require.Equal(t, http.StatusForbidden, status, "block another user: %s", body)
 		require.Equal(t, "FORBIDDEN", errorCode(t, body))
 	})
@@ -713,18 +710,6 @@ func TestSessions(t *testing.T) {
 		require.NoError(t, err)
 
 		api.login(owner, "owner-new-password")
-	})
-
-	t.Run("deletion closes every session", func(t *testing.T) {
-		const dave = "dave@example.com"
-		daveID := seedUser(t, db, dave)
-		c := api.login(dave, sessionPassword)
-
-		status, body, _ := api.call(http.MethodDelete, "/api/users/"+daveID, "", c)
-		require.Equal(t, http.StatusNoContent, status, "delete: %s", body)
-		status, _ = api.refresh(c)
-		require.Equal(t, http.StatusUnauthorized, status)
-		require.Zero(t, openSessions(t, db, daveID))
 	})
 }
 

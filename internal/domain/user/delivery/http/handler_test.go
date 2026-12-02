@@ -21,7 +21,6 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 	"git.stit.tech/stit-core-app/backend/internal/testkit/identitytest"
-	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/ptrkit"
 	"git.stit.tech/stit-core/golibinfra/testkit/handlertest"
@@ -114,43 +113,6 @@ func TestGetByID_NotFound(t *testing.T) {
 	handlertest.AssertAPIError(t, resp, http.StatusNotFound, "USER_NOT_FOUND")
 }
 
-func TestDelete_NoContent(t *testing.T) {
-	t.Parallel()
-	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().Delete(callerIs("u1"), "u1").Return(nil).Once()
-	api := setup(t, uc)
-
-	resp := api.DeleteCtx(identitytest.Client("u1"), "/api/users/u1")
-	handlertest.AssertStatus(t, resp, http.StatusNoContent)
-	require.Empty(t, resp.Body.String())
-}
-
-func TestDelete_Errors(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		caller string
-		ctx    context.Context
-		err    error
-		status int
-		code   string
-	}{
-		{"not self, not admin", "u2", identitytest.Client("u2"), &policy.ForbiddenError{Reason: "not admin"}, http.StatusForbidden, "FORBIDDEN"},
-		{"unknown or already deleted", "a1", identitytest.Admin("a1"), user.ErrNotFound, http.StatusNotFound, "USER_NOT_FOUND"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			uc := mocks.NewMockUsecase(t)
-			uc.EXPECT().Delete(callerIs(tc.caller), "u1").Return(tc.err).Once()
-			api := setup(t, uc)
-
-			resp := api.DeleteCtx(tc.ctx, "/api/users/u1")
-			handlertest.AssertAPIError(t, resp, tc.status, tc.code)
-		})
-	}
-}
-
 func TestMe_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
@@ -169,61 +131,6 @@ func TestMe_Unauthenticated(t *testing.T) {
 
 	resp := api.Get("/api/users/me")
 	handlertest.AssertAPIError(t, resp, http.StatusUnauthorized, "UNAUTHORIZED")
-}
-
-func TestList_OK(t *testing.T) {
-	t.Parallel()
-	bob := &user.User{ID: "u2", Email: "c@d.com", Name: "Bob", Status: user.StatusActive, Version: 1, CreatedAt: createdAt, UpdatedAt: createdAt}
-	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().List(callerIs("a1"), user.ListFilter{Status: ptrkit.Of(user.StatusActive)}, paging.Page{Number: 2, Size: 5}).
-		Return([]*user.User{alice(), bob}, 7, nil).Once()
-	api := setup(t, uc)
-
-	resp := api.GetCtx(identitytest.Admin("a1"), "/api/users?page=2&size=5&status=active")
-	handlertest.AssertStatus(t, resp, http.StatusOK)
-	require.Equal(t, []view{aliceView, {ID: "u2", Email: "c@d.com", Name: "Bob", Status: "active", Version: 1, CreatedAt: createdAt, UpdatedAt: createdAt}},
-		data[[]view](t, resp))
-	var page struct {
-		Total int `json:"total"`
-		Page  int `json:"page"`
-		Size  int `json:"size"`
-	}
-	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &page))
-	require.Equal(t, 7, page.Total)
-	require.Equal(t, 2, page.Page)
-	require.Equal(t, 5, page.Size)
-}
-
-// Без query — первая страница по умолчанию и без фильтра статуса.
-func TestList_Defaults(t *testing.T) {
-	t.Parallel()
-	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().List(mock.Anything, user.ListFilter{}, paging.Page{Number: 1, Size: paging.DefaultSize}).Return(nil, 0, nil).Once()
-	api := setup(t, uc)
-
-	resp := api.GetCtx(identitytest.Admin("a1"), "/api/users")
-	handlertest.AssertStatus(t, resp, http.StatusOK)
-	require.Empty(t, data[[]view](t, resp))
-}
-
-// Список — только admin: отказ policy — 403.
-func TestList_Forbidden(t *testing.T) {
-	t.Parallel()
-	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().List(callerIs("u1"), user.ListFilter{}, paging.Page{Number: 1, Size: paging.DefaultSize}).
-		Return(nil, 0, &policy.ForbiddenError{Reason: "admin only"}).Once()
-	api := setup(t, uc)
-
-	resp := api.GetCtx(identitytest.Client("u1"), "/api/users")
-	handlertest.AssertAPIError(t, resp, http.StatusForbidden, "FORBIDDEN")
-}
-
-func TestList_InvalidStatus(t *testing.T) {
-	t.Parallel()
-	api := setup(t, mocks.NewMockUsecase(t))
-
-	resp := api.GetCtx(identitytest.Admin("a1"), "/api/users?status=deleted")
-	handlertest.AssertAPIError(t, resp, http.StatusUnprocessableEntity, "VALIDATION_FAILED")
 }
 
 func TestUpdate_OK(t *testing.T) {

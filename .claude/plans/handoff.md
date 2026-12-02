@@ -142,3 +142,15 @@ RISK   без PROJECTS_DIR проект не подключить и карты 
        чтение у UID 65532 — 503. Абсолютная ссылка на форк в папке проектов — «форка нет» (422). Откат 0010–0013
        удаляет таблицы карт с данными: карты снова грузят из файлов форка
 ===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   Операции API listUsers (GET /api/users) и deleteUser (DELETE /api/users/{id}) сняты — breaking для клиента,
+       который их зовёт. updateUser (PATCH /api/users/{id}), getUser и getMe — на месте
+WHY    пользователь у приложения один: агент с его входом через make api мог удалить единственную учётную запись —
+       план remove-user-handles
+ACTION нет: кабинет зовёт только users/me, команда агента инфры — проекты и карты
+WHO    проект (stit-core-app/infra), потребители API
+DECIDE —
+RISK   через PATCH агент может заблокировать единственную учётную запись (status=blocked); блокировку снимает
+       повторный seed-admin с её адресом
+===

@@ -1,4 +1,4 @@
-"""Write-ручки user-домена: PATCH (поля целиком, optimistic version) и DELETE (soft).
+"""Write-ручка user-домена: PATCH (поля целиком, optimistic version).
 Side-effects сверяем в Postgres + outbox.
 """
 
@@ -51,21 +51,3 @@ def test_patch_user(api: Api, user: SeededUser, admin: Api, pg: Pg) -> None:
         admin.status("PATCH", f"/api/users/{uuid.uuid4()}", json={"name": "Ghost", "version": 1})
         == 404
     )
-
-
-@pytest.mark.e2e
-def test_delete_user(api: Api, user: SeededUser, admin: Api, pg: Pg) -> None:
-    row = pg.users_row(user.email)
-    assert row is not None
-    uid = str(row["id"])
-
-    admin.expect("DELETE", f"/api/users/{uid}", expected=204)
-    gone = pg.users_row(user.email)  # users_email_uq partial: status!='deleted'
-    assert gone is None or gone["status"] == "deleted"
-    ev = outbox.wait_for(pg, "user.events.deleted", predicate=lambda p: p.get("ID") == uid)
-    assert ev["payload"]["ID"] == uid
-
-    # повторный GET → 404; удаление и правка удалённого → 404
-    assert admin.status("GET", f"/api/users/{uid}") == 404
-    assert admin.status("DELETE", f"/api/users/{uid}") == 404
-    assert admin.status("PATCH", f"/api/users/{uid}", json={"name": "Revived", "version": 2}) == 404

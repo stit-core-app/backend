@@ -1,7 +1,5 @@
 package http
 
-import "git.stit.tech/stit-core-app/backend/pkg/paging"
-
 type UserGetInput struct {
 	ID string `path:"id"`
 }
@@ -18,20 +16,6 @@ type UserMeOutput struct {
 	}
 }
 
-type UserListInput struct {
-	paging.Page
-	Status string `enum:"active,blocked" query:"status"`
-}
-
-type UserListOutput struct {
-	Body struct {
-		Data  []UserView `json:"data"`
-		Total int        `json:"total"`
-		Page  int        `json:"page"`
-		Size  int        `json:"size"`
-	}
-}
-
 type UserUpdateInput struct {
 	ID   string `path:"id"`
 	Body struct {
@@ -45,8 +29,4 @@ type UserUpdateOutput struct {
 	Body struct {
 		Data UserView `json:"data"`
 	}
-}
-
-type UserDeleteInput struct {
-	ID string `path:"id"`
 }
