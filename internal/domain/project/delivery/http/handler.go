@@ -1,0 +1,92 @@
+package http
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
+	"git.stit.tech/stit-core/golibinfra/httpkit"
+)
+
+type Usecase interface {
+	ConnectProject(ctx context.Context, in project.ConnectProjectInput) (*project.Project, error)
+	ListProjects(ctx context.Context, page paging.Page) ([]*project.Project, int, error)
+}
+
+type Handler struct {
+	uc Usecase
+}
+
+func NewHandler(uc Usecase) *Handler { return &Handler{uc: uc} }
+
+func Register(api huma.API, h *Handler) {
+	huma.Register(api, connectProjectErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "connectProject",
+		Method:      http.MethodPost,
+		Path:        "/api/projects",
+		Tags:        []string{"projects"},
+		Summary:     "Подключить стратегию заказчика из папки проектов",
+		Description: "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, " +
+			"другой путь проекта той же организации — проект переносится на него.",
+	})), h.connectProject)
+
+	huma.Register(api, listProjectsErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "listProjects",
+		Method:      http.MethodGet,
+		Path:        "/api/projects",
+		Tags:        []string{"projects"},
+		Summary:     "Проекты устройства",
+	})), h.listProjects)
+}
+
+func (h *Handler) connectProject(ctx context.Context, in *ProjectConnectInput) (*ProjectConnectOutput, error) {
+	p, err := h.uc.ConnectProject(ctx, project.ConnectProjectInput{Org: in.Body.Org, Name: in.Body.Name, Strategy: in.Body.Strategy})
+	if err != nil {
+		return nil, projectErrors.Map(err)
+	}
+	out := &ProjectConnectOutput{}
+	out.Body.Data.FromEntity(p)
+	return out, nil
+}
+
+func (h *Handler) listProjects(ctx context.Context, in *ProjectListInput) (*ProjectListOutput, error) {
+	list, total, err := h.uc.ListProjects(ctx, in.Page)
+	if err != nil {
+		return nil, projectErrors.Map(err)
+	}
+	out := &ProjectListOutput{}
+	out.Body.Total = total
+	out.Body.Page = in.Number
+	out.Body.Size = in.Size
+	out.Body.Data = make([]ProjectView, len(list))
+	for i, p := range list {
+		out.Body.Data[i].FromEntity(p)
+	}
+	return out, nil
+}
+
+// Правило каждой ошибки домена — одно. projectErrors переводит в хендлерах их все (ни одна не уходит 500 — archtest),
+// таблица операции объявляет в OpenAPI те, что отдаёт её usecase.
+var (
+	notFoundRule        = httpkit.ErrorRule{Err: project.ErrNotFound, Status: http.StatusNotFound, Code: "PROJECT_NOT_FOUND", Detail: "Проект не найден. Проверьте, что он подключён на этом устройстве."}
+	invalidOrgRule      = httpkit.ErrorRule{Err: project.ErrInvalidOrg, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_ORG", Detail: "Организация форка — строчные латинские буквы и цифры через дефис, до 64 знаков. Укажите организацию, как в адресе репозитория.", Field: "body.org"}
+	invalidNameRule     = httpkit.ErrorRule{Err: project.ErrInvalidName, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_NAME", Detail: "Имя заказчика пустое, длиннее 200 знаков или содержит недопустимый символ. Укажите имя от 1 до 200 знаков.", Field: "body.name"}
+	invalidStrategyRule = httpkit.ErrorRule{Err: project.ErrInvalidStrategy, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_STRATEGY", Detail: "Путь к форку — не абсолютный, с «..» или лишними разделителями, длиннее 4096 байт или с недопустимым символом. Укажите полный путь к папке форка.", Field: "body.strategy"}
+	outsideRule         = httpkit.ErrorRule{Err: project.ErrOutsideProjects, Status: http.StatusUnprocessableEntity, Code: "PROJECT_OUTSIDE_PROJECTS", Detail: "Форк лежит вне папки проектов устройства или это она сама. Положите форк в папку проектов и укажите путь к нему.", Field: "body.strategy"}
+	strategyMissingRule = httpkit.ErrorRule{Err: project.ErrStrategyNotFound, Status: http.StatusUnprocessableEntity, Code: "PROJECT_STRATEGY_NOT_FOUND", Detail: "По пути нет форка стратегии: нет папки или схем слоя. Проверьте путь к форку.", Field: "body.strategy"}
+	formatRule          = httpkit.ErrorRule{Err: project.ErrFormatVersionMismatch, Status: http.StatusUnprocessableEntity, Code: "PROJECT_FORMAT_VERSION_MISMATCH", Detail: "Правила слоя в стратегии новее, чем знает приложение, или изменены. Обновите приложение или верните схемы слоя из шаблона стратегии."}
+	unavailableRule     = httpkit.ErrorRule{Err: project.ErrStrategyUnavailable, Status: http.StatusServiceUnavailable, Code: "PROJECT_STRATEGY_UNAVAILABLE", Detail: "Папка проектов не задана или форк не читается. Проверьте установку и права на папку."}
+	strategyTakenRule   = httpkit.ErrorRule{Err: project.ErrStrategyTaken, Status: http.StatusConflict, Code: "PROJECT_STRATEGY_TAKEN", Detail: "Этот форк уже подключён проектом другой организации. Проверьте путь или организацию."}
+	concurrentRule      = httpkit.ErrorRule{Err: project.ErrConcurrentUpdate, Status: http.StatusConflict, Code: "PROJECT_CONCURRENT_UPDATE", Detail: "Проект в эту же минуту подключили или перенесли другим запросом. Повторите подключение."}
+
+	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
+		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, authgate.ForbiddenRule)
+
+	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
+		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, authgate.ForbiddenRule)
+	listProjectsErrors = httpkit.NewErrorMap(authgate.ForbiddenRule)
+)

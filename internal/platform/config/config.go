@@ -22,6 +22,9 @@ type App struct {
 	Env           Env `envconfig:"APP_ENV" required:"true"`
 	Cookie        authgate.CookieConfig
 	AuthRateLimit authlimit.Config
+	// ProjectsDir — папка проектов: форки стратегии заказчиков, абсолютный путь. Пусто — сервис работает, а подключить
+	// проект нельзя.
+	ProjectsDir string `envconfig:"PROJECTS_DIR"`
 }
 
 // Env — окружение сервиса (APP_ENV): вне Dev старт не пускает небезопасную конфигурацию (Guard).

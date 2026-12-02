@@ -1,0 +1,113 @@
+package project
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"go.uber.org/fx"
+
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
+	"git.stit.tech/stit-core-app/backend/pkg/policy"
+	"git.stit.tech/stit-core/golibinfra/logkit"
+)
+
+type ProjectRepository interface {
+	// Insert сохраняет проект и проставляет ему ID, версию и время.
+	Insert(ctx context.Context, p *Project) error
+	GetByOrg(ctx context.Context, org string) (*Project, error)
+	// UpdateStrategy пишет путь проекта, если версия в базе — версия p, и проставляет p новые версию и время.
+	UpdateStrategy(ctx context.Context, p *Project) error
+	// List — по организации.
+	List(ctx context.Context, page paging.Page) ([]*Project, error)
+	Count(ctx context.Context) (int, error)
+}
+
+// StrategyFork — форки стратегии в папке проектов.
+type StrategyFork interface {
+	// Inspect — путь к форку без ссылок: форк внутри папки проектов, формат его слоя знает утилита образа.
+	Inspect(ctx context.Context, path string) (string, error)
+}
+
+type Authorizer interface {
+	CanConnectProject(ctx context.Context, caller identity.Identity) policy.Decision
+	CanListProjects(ctx context.Context, caller identity.Identity) policy.Decision
+}
+
+type UsecaseDeps struct {
+	fx.In
+
+	Projects ProjectRepository
+	Fork     StrategyFork
+	Policy   Authorizer
+	Log      logkit.Logger
+}
+
+type Usecase struct {
+	d UsecaseDeps
+}
+
+func NewUsecase(d UsecaseDeps) *Usecase {
+	d.Log = d.Log.With("domain", "project")
+	return &Usecase{d: d}
+}
+
+// ConnectProject — проект организации по пути к форку: новый — подключается, тот же путь — как есть, другой путь того же
+// проекта — переносится на него. Путь хранится без ссылок: два пути к одному форку — один проект.
+func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (*Project, error) {
+	caller, ok := identity.From(ctx)
+	if !ok {
+		return nil, &policy.ForbiddenError{Reason: "no identity"}
+	}
+	if d := uc.d.Policy.CanConnectProject(ctx, caller); !d.IsAllowed {
+		return nil, &policy.ForbiddenError{Reason: d.Reason}
+	}
+	p, err := NewProject(in.Org, in.Name, in.Strategy)
+	if err != nil {
+		return nil, err
+	}
+	strategy, err := uc.d.Fork.Inspect(ctx, p.Strategy)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := uc.d.Projects.GetByOrg(ctx, p.Org)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		p.Strategy = strategy
+		if err := uc.d.Projects.Insert(ctx, p); err != nil {
+			return nil, err
+		}
+		uc.d.Log.Info(ctx, "project connected", "project_id", p.ID)
+		return p, nil
+	case err != nil:
+		return nil, err
+	case existing.Strategy == strategy:
+		return existing, nil
+	}
+	existing.Strategy = strategy
+	if err := uc.d.Projects.UpdateStrategy(ctx, existing); err != nil {
+		return nil, err
+	}
+	uc.d.Log.Info(ctx, "project moved to another path", "project_id", existing.ID)
+	return existing, nil
+}
+
+func (uc *Usecase) ListProjects(ctx context.Context, page paging.Page) ([]*Project, int, error) {
+	caller, ok := identity.From(ctx)
+	if !ok {
+		return nil, 0, &policy.ForbiddenError{Reason: "no identity"}
+	}
+	if d := uc.d.Policy.CanListProjects(ctx, caller); !d.IsAllowed {
+		return nil, 0, &policy.ForbiddenError{Reason: d.Reason}
+	}
+	total, err := uc.d.Projects.Count(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count projects: %w", err)
+	}
+	list, err := uc.d.Projects.List(ctx, page.Normalize())
+	if err != nil {
+		return nil, 0, fmt.Errorf("list projects: %w", err)
+	}
+	return list, total, nil
+}

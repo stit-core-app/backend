@@ -1,0 +1,103 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	"git.stit.tech/stit-core-app/backend/internal/domain/project/infra/postgres/db"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
+	"git.stit.tech/stit-core/golibinfra/pgkit"
+)
+
+type Repository struct {
+	q *db.Queries
+}
+
+func NewRepository(database *pgkit.DB) project.ProjectRepository {
+	return &Repository{q: db.New(database)}
+}
+
+func (r *Repository) Insert(ctx context.Context, p *project.Project) error {
+	row, err := r.q.InsertProject(ctx, db.InsertProjectParams{
+		Org: p.Org, Name: p.Name, Strategy: p.Strategy, State: string(p.State), Origin: string(p.Origin),
+	})
+	if err != nil {
+		return fmt.Errorf("project repo: insert: %w", uniqueErr(err))
+	}
+	p.ID = pgkit.UUIDString(row.ID)
+	p.Version = int(row.Version)
+	p.CreatedAt, p.UpdatedAt = row.CreatedAt.Time, row.UpdatedAt.Time
+	return nil
+}
+
+func (r *Repository) GetByOrg(ctx context.Context, org string) (*project.Project, error) {
+	row, err := r.q.GetProjectByOrg(ctx, org)
+	if pgkit.IsNoRows(err) {
+		return nil, project.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("project repo: get by org: %w", err)
+	}
+	return rowToProject(row), nil
+}
+
+func (r *Repository) UpdateStrategy(ctx context.Context, p *project.Project) error {
+	id, err := pgkit.ParseUUID(p.ID)
+	if err != nil {
+		return fmt.Errorf("project repo: update strategy: %w", err)
+	}
+	row, err := r.q.UpdateProjectStrategy(ctx, db.UpdateProjectStrategyParams{ID: id, Version: int32(p.Version), Strategy: p.Strategy})
+	if pgkit.IsNoRows(err) {
+		return project.ErrConcurrentUpdate
+	}
+	if err != nil {
+		return fmt.Errorf("project repo: update strategy: %w", uniqueErr(err))
+	}
+	p.Version, p.UpdatedAt = int(row.Version), row.UpdatedAt.Time
+	return nil
+}
+
+func (r *Repository) List(ctx context.Context, page paging.Page) ([]*project.Project, error) {
+	rows, err := r.q.ListProjects(ctx, db.ListProjectsParams{Limit: int32(page.Size), Offset: int32(page.Offset())})
+	if err != nil {
+		return nil, fmt.Errorf("project repo: list: %w", err)
+	}
+	out := make([]*project.Project, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, rowToProject(row))
+	}
+	return out, nil
+}
+
+func (r *Repository) Count(ctx context.Context) (int, error) {
+	n, err := r.q.CountProjects(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("project repo: count: %w", err)
+	}
+	return int(n), nil
+}
+
+// uniqueErr — нарушение уникальности пути — форк держит другой проект; организации — её проект подключили
+// параллельно.
+func uniqueErr(err error) error {
+	var pgErr *pgconn.PgError
+	switch {
+	case !pgkit.IsUniqueViolation(err) || !errors.As(err, &pgErr):
+		return err
+	case pgErr.ConstraintName == "projects_strategy_key":
+		return project.ErrStrategyTaken
+	}
+	return project.ErrConcurrentUpdate
+}
+
+func rowToProject(row db.Project) *project.Project {
+	return &project.Project{
+		ID: pgkit.UUIDString(row.ID), Org: row.Org, Name: row.Name, Strategy: row.Strategy,
+		State: project.State(row.State), Origin: project.Origin(row.Origin), Version: int(row.Version),
+		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+	}
+}

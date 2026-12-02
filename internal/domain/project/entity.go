@@ -1,0 +1,58 @@
+package project
+
+import (
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// State — состояние проекта на этом устройстве: архивный проект только читают.
+type State string
+
+const (
+	StateActive   State = "active"
+	StateArchived State = "archived"
+)
+
+// Origin — откуда проект: подключён по пути к форку или принесён приложением.
+type Origin string
+
+const (
+	OriginConnected Origin = "connected"
+	OriginBuiltin   Origin = "builtin"
+)
+
+// Project — стратегия заказчика на этом устройстве: форк в папке проектов. Org — организация форка, ключ проекта на
+// любом устройстве; Strategy — путь к форку без ссылок.
+type Project struct {
+	ID        string
+	Org       string
+	Name      string
+	Strategy  string
+	State     State
+	Origin    Origin
+	Version   int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// orgPattern — организация форка: kebab-case латиницей, как организация в Gitea и на GitHub.
+var orgPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// NewProject — подключённый проект до сохранения: ID, версию и время проставляет репозиторий. Путь — абсолютный и
+// чистый: без «..», «.» и лишних разделителей. NUL Postgres в TEXT не примет.
+func NewProject(org, name, strategy string) (*Project, error) {
+	if len(org) > maxOrgLen || !orgPattern.MatchString(org) {
+		return nil, ErrInvalidOrg
+	}
+	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > maxNameLen || strings.ContainsRune(name, 0) {
+		return nil, ErrInvalidName
+	}
+	if !filepath.IsAbs(strategy) || filepath.Clean(strategy) != strategy || len(strategy) > maxStrategyLen ||
+		strings.ContainsRune(strategy, 0) {
+		return nil, ErrInvalidStrategy
+	}
+	return &Project{Org: org, Name: name, Strategy: strategy, State: StateActive, Origin: OriginConnected}, nil
+}
