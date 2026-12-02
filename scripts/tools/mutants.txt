@@ -2825,3 +2825,360 @@ internal/platform/layertool/files.go
 - 	continue
 + case errors.Is(err, fs.ErrNotExist) && false:
 + 	continue
+
+# Домен xpm: карта КПО из файла — строгий разбор, адреса частей, порядок списков и ссылки внутри карты.
+
+## xpm-01 entity — NewMap: slug ровно в предел отвергнут (граница)
+internal/domain/xpm/entity.go
+- len(slug) > maxSlugLen
++ len(slug) >= maxSlugLen
+
+## xpm-02 entity — NewMap: slug не по образцу принят
+internal/domain/xpm/entity.go
+- || !slugPattern.MatchString(slug) {
++ || !slugPattern.MatchString(slug) && false {
+
+## xpm-03 entity — NewMap: документ не проверяется
+internal/domain/xpm/entity.go
+- if err := doc.Validate(); err != nil {
++ if err := doc.Validate(); err != nil && false {
+
+## xpm-04 entity — NewMap: исходник — чужой срез
+internal/domain/xpm/entity.go
+- Source: slices.Clone(source)
++ Source: slices.Clip(source)
+
+## xpm-05 entity — Ref: адрес без slug
+internal/domain/xpm/entity.go
+- return "xpm:map:" + m.Slug
++ return "xpm:map:" + m.Slug[:0]
+
+## xpm-06 document — Validate: одно нарушение схемы проходит
+internal/domain/xpm/document.go
+- if invalid := d.invalid(); len(invalid) > 0 {
++ if invalid := d.invalid(); len(invalid) > 1 {
+
+## xpm-07 document — Validate: одна битая ссылка проходит
+internal/domain/xpm/document.go
+- if broken := d.broken(); len(broken) > 0 {
++ if broken := d.broken(); len(broken) > 1 {
+
+## xpm-08 document — invalid: имя карты из пробелов принято
+internal/domain/xpm/document.go
+- strings.TrimSpace(d.Name) == ""
++ d.Name == ""
+
+## xpm-09 document — invalid: статус карты не проверяется
+internal/domain/xpm/document.go
+- || !slices.Contains(mapStatuses, d.Status) {
++ || !slices.Contains(mapStatuses, d.Status) && false {
+
+## xpm-10 document — invalid: карта без дорожек принята
+internal/domain/xpm/document.go
+- if len(d.Lanes) == 0 {
++ if len(d.Lanes) < 0 {
+
+## xpm-11 document — invalid: ряды дорожки не проверяются
+internal/domain/xpm/document.go
+- out = append(out, badIDs("rows of lane "+l.ID, rows)...)
+
+## xpm-12 document — invalid: вид узла не проверяется
+internal/domain/xpm/document.go
+- if !slices.Contains(nodeTypes, n.Type) {
++ if !slices.Contains(nodeTypes, n.Type) && false {
+
+## xpm-13 document — invalid: id коридоров не проверяются
+internal/domain/xpm/document.go
+- for _, name := range []string{"lanes", "stages", "channels", "nodes", "zones", "corridors"} {
++ for _, name := range []string{"lanes", "stages", "channels", "nodes", "zones"} {
+
+## xpm-14 document — badIDs: id не по образцу принят
+internal/domain/xpm/document.go
+- case !idPattern.MatchString(id):
++ case !idPattern.MatchString(id) && false:
+
+## xpm-15 document — badIDs: повтор id принят
+internal/domain/xpm/document.go
+- case slices.Contains(ids[:i], id):
++ case slices.Contains(ids[:i], id) && false:
+
+## xpm-16 policy — idPattern: id с дефиса принят
+internal/domain/xpm/policy.go
+- idPattern   = regexp.MustCompile(`^[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*$`)
++ idPattern   = regexp.MustCompile(`^[-0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*$`)
+
+## xpm-17 policy — mapStatuses: лишний статус карты
+internal/domain/xpm/policy.go
+- var mapStatuses = []string{"draft", "stable"}
++ var mapStatuses = []string{"draft", "stable", "done"}
+
+## xpm-18 policy — nodeTypes: лишний вид узла
+internal/domain/xpm/policy.go
+- var nodeTypes = []string{"point", "trigger", "event"}
++ var nodeTypes = []string{"point", "trigger", "event", "step"}
+
+## xpm-19 policy — FormatVersion: приложение знает другой формат
+internal/domain/xpm/policy.go
+- const FormatVersion = 4
++ const FormatVersion = 5
+
+## xpm-20 document — broken: каналы не проверяются
+internal/domain/xpm/document.go
+- id == "" || slices.Contains(d.Channels, id), id) }
++ id == "" || slices.Contains(d.Channels, id) || true, id) }
+
+## xpm-21 document — broken: ссылки на узлы не проверяются
+internal/domain/xpm/document.go
+- id == "" || nodes[id], id) }
++ id == "" || nodes[id] || true, id) }
+
+## xpm-22 document — broken: дорожка узла не проверяется
+internal/domain/xpm/document.go
+- missing(who, "lane", lanes[n.Lane], n.Lane)
++ missing(who, "lane", lanes[n.Lane] || true, n.Lane)
+
+## xpm-23 document — broken: ряд узла не проверяется
+internal/domain/xpm/document.go
+- missing(who, "row", n.Row == "" || !lanes[n.Lane] || rows[n.Lane][n.Row], n.Row)
++ missing(who, "row", n.Row == "" || !lanes[n.Lane] || rows[n.Lane][n.Row] || true, n.Row)
+
+## xpm-24 document — broken: ряд узла ищется в первой дорожке
+internal/domain/xpm/document.go
+- || rows[n.Lane][n.Row], n.Row)
++ || rows[d.Lanes[0].ID][n.Row], n.Row)
+
+## xpm-25 document — broken: веха не проверяется
+internal/domain/xpm/document.go
+- node(who, n.Attach)
+
+## xpm-26 document — broken: строки таблицы решений не проверяются
+internal/domain/xpm/document.go
+- node(who, t)
++ node(who, t[:0])
+
+## xpm-27 document — broken: начало этапа не проверяется
+internal/domain/xpm/document.go
+- node("stage "+s.ID, s.From)
++ node("stage "+s.ID, s.From[:0])
+
+## xpm-28 document — broken: начало линии не проверяется
+internal/domain/xpm/document.go
+- missing(who, "node", nodes[l.From], l.From)
++ missing(who, "node", true, l.From)
+
+## xpm-29 document — broken: конец линии не проверяется
+internal/domain/xpm/document.go
+- missing(who, "node", nodes[l.To], l.To)
++ missing(who, "node", true, l.To)
+
+## xpm-30 document — broken: канал линии не проверяется
+internal/domain/xpm/document.go
+- channel(who, l.Channel)
+
+## xpm-31 document — broken: начало зоны не проверяется
+internal/domain/xpm/document.go
+- missing("zone "+z.ID, "node", nodes[z.From], z.From)
++ missing("zone "+z.ID, "node", true, z.From)
+
+## xpm-32 document — broken: конец зоны не проверяется
+internal/domain/xpm/document.go
+- missing("zone "+z.ID, "node", nodes[z.To], z.To)
++ missing("zone "+z.ID, "node", true, z.To)
+
+## xpm-33 document — broken: дорожки зоны не проверяются
+internal/domain/xpm/document.go
+- missing("zone "+z.ID, "lane", lanes[l], l)
++ missing("zone "+z.ID, "lane", true, l)
+
+## xpm-34 document — broken: начало коридора не проверяется
+internal/domain/xpm/document.go
+- missing("corridor "+c.ID, "node", nodes[c.From], c.From)
++ missing("corridor "+c.ID, "node", true, c.From)
+
+## xpm-35 document — broken: конец коридора не проверяется
+internal/domain/xpm/document.go
+- node("corridor "+c.ID, c.To)
+
+## xpm-36 document — broken: событие коридора не проверяется
+internal/domain/xpm/document.go
+- missing("corridor "+c.ID, "node", nodes[c.Event], c.Event)
++ missing("corridor "+c.ID, "node", true, c.Event)
+
+## xpm-37 document — broken: канал ряда не проверяется
+internal/domain/xpm/document.go
+- channel("lane "+l.ID+" row "+r.ID, r.Channel)
++ channel("lane "+l.ID+" row "+r.ID, "")
+
+## xpm-38 document — broken: каналы узла не проверяются
+internal/domain/xpm/document.go
+- channel(who, c)
++ channel(who, c[:0])
+
+## xpm-39 document — Order: узлов нет в порядке
+internal/domain/xpm/document.go
+- o.Nodes = append(o.Nodes, n.ID)
++ o.Nodes = append(o.Nodes, n.ID)[:0]
+
+## xpm-40 document — Order: каналов нет в порядке
+internal/domain/xpm/document.go
+- Channels: append([]string{}, d.Channels...)
++ Channels: append([]string{}, d.Channels[:0]...)
+
+## xpm-41 document — Parts: узел — без вида
+internal/domain/xpm/document.go
+- add(n.Type, n.ID)
++ add("node", n.ID)
+
+## xpm-42 document — Parts: нет карты целиком
+internal/domain/xpm/document.go
+- parts := []Part{{Kind: "map", Ref: "xpm:map:" + slug}}
++ parts := []Part{}
+
+## xpm-43 document — Parts: адрес части не по канону
+internal/domain/xpm/document.go
+- ":" + slug + "/" + id})
++ ":" + slug + ":" + id})
+
+## xpm-44 trusted — RestoreMap: отказ разбора не доходит до вызывающего
+internal/domain/xpm/trusted.go
+- doc, err := t.d.Codec.Parse(source)
++ doc, err := t.d.Codec.Parse(source)
++ err = nil
+
+## xpm-45 trusted — RestoreMap: сбой записи глотается
+internal/domain/xpm/trusted.go
+- if err := t.d.Maps.Save(ctx, m); err != nil {
++ if err := t.d.Maps.Save(ctx, m); err != nil && false {
+
+## xpm-46 mapfile — Parse: лишние ключи пропускаются
+internal/domain/xpm/infra/mapfile/mapfile.go
+- dec.KnownFields(true)
++ dec.KnownFields(false)
+
+## xpm-47 mapfile — Parse: второй документ пропускается
+internal/domain/xpm/infra/mapfile/mapfile.go
+- !errors.Is(err, io.EOF) {
++ !errors.Is(err, io.EOF) && false {
+
+## xpm-48 mapfile — Parse: карта без паспорта
+internal/domain/xpm/infra/mapfile/mapfile.go
+- case f.XPM == nil || f.Map == nil:
++ case f.XPM == nil:
+
+## xpm-49 mapfile — Parse: номер формата не сверяется
+internal/domain/xpm/infra/mapfile/mapfile.go
+- case *f.XPM != xpm.FormatVersion:
++ case *f.XPM > xpm.FormatVersion+1:
+
+## xpm-50 mapfile — Parse: одно поле не своего вида проходит
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if misplaced := f.misplaced(); len(misplaced) > 0 {
++ if misplaced := f.misplaced(); len(misplaced) > 1 {
+
+## xpm-51 mapfile — textOr: объект разбирается без проверки ключей
+internal/domain/xpm/infra/mapfile/mapfile.go
+- err = strict(data, t.Object)
++ err = yaml.Unmarshal(data, t.Object)
+
+## xpm-52 mapfile — textOr: строка — тоже объект
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if n.Kind == yaml.ScalarNode {
++ if n.Kind == yaml.MappingNode {
+
+## xpm-53 mapfile — notFor: пристыковка точки принята
+internal/domain/xpm/infra/mapfile/document.go
+- "point":   {"role", "source", "code", "attach"},
++ "point":   {"role", "source", "code"},
+
+## xpm-54 mapfile — notFor: необязательный триггер принят
+internal/domain/xpm/infra/mapfile/document.go
+- "trigger": {"role", "attach", "optional", "condition", "control", "joint"},
++ "trigger": {"role", "attach", "condition", "control", "joint"},
+
+## xpm-55 mapfile — notFor: таблица события принята
+internal/domain/xpm/infra/mapfile/document.go
+- "event":   {"table", "optional", "condition", "control", "joint"},
++ "event":   {"optional", "condition", "control", "joint"},
+
+## xpm-56 mapfile — misplaced: пристыковка не видна
+internal/domain/xpm/infra/mapfile/document.go
+- "attach": n.Attach != nil,
++ "attach": n.Attach != nil && false,
+
+## xpm-57 mapfile — misplaced: вердикт в строке триггера принят
+internal/domain/xpm/infra/mapfile/document.go
+- if n.Type == "point" && r.To != nil || n.Type == "trigger" && r.Verdict != nil {
++ if n.Type == "point" && r.To != nil {
+
+## xpm-58 mapfile — misplaced: переход в строке точки принят
+internal/domain/xpm/infra/mapfile/document.go
+- if n.Type == "point" && r.To != nil || n.Type == "trigger" && r.Verdict != nil {
++ if n.Type == "trigger" && r.Verdict != nil {
+
+## xpm-59 mapfile — document: пристыковка теряется
+internal/domain/xpm/infra/mapfile/document.go
+- Attach: deref(n.Attach),
++ Attach: deref(nil),
+
+## xpm-60 mapfile — nodeChannels: каналы входов не видны
+internal/domain/xpm/infra/mapfile/document.go
+- if it.Object != nil && it.Object.Channel != "" {
++ if it.Object != nil && it.Object.Channel != "" && false {
+
+## xpm-61 mapfile — nodeChannels: каналы средств не видны
+internal/domain/xpm/infra/mapfile/document.go
+- if m.Channel != "" {
++ if m.Channel == "" {
+
+## xpm-62 mapfile — targets: переходы таблицы решений теряются
+internal/domain/xpm/infra/mapfile/document.go
+- out = append(out, *r.To)
+
+## xpm-63 mapfile — deref: значение теряется
+internal/domain/xpm/infra/mapfile/document.go
+- return *s
++ return (*s)[:0]
+
+## xpm-64 mapfile — document: канал ряда теряется
+internal/domain/xpm/infra/mapfile/document.go
+- rows = append(rows, xpm.Row{ID: r.ID, Channel: r.Channel})
++ rows = append(rows, xpm.Row{ID: r.ID})
+
+## xpm-65 mapfile — document: дорожки зоны теряются
+internal/domain/xpm/infra/mapfile/document.go
+- Lanes: append([]string{}, z.Lanes...)
++ Lanes: append([]string{}, z.Lanes[:0]...)
+
+## xpm-66 repository — Save: нет проекта — сбой (500), а не «нет такого»
+internal/domain/xpm/infra/postgres/repository.go
+- if pgkit.IsForeignKeyViolation(err) {
++ if pgkit.IsForeignKeyViolation(err) && false {
+
+## xpm-67 repository — Save: битый id проекта — сбой (500), а не «нет такого»
+internal/domain/xpm/infra/postgres/repository.go
+- projectID, err := pgkit.ParseUUID(m.ProjectID)
+- if err != nil {
+- 	return xpm.ErrNotFound
++ projectID, err := pgkit.ParseUUID(m.ProjectID)
++ if err != nil {
++ 	return err
+
+## xpm-68 repository — Get: порядок узлов — порядок каналов
+internal/domain/xpm/infra/postgres/repository.go
+- Nodes: row.NodesOrder,
++ Nodes: row.ChannelsOrder,
+
+## xpm-69 repository — Get: снимок файла не читается
+internal/domain/xpm/infra/postgres/repository.go
+- Source: row.Source,
++ Source: row.Source[:0],
+
+## xpm-70 sql — SaveMap: повтор не заменяет статус
+internal/domain/xpm/infra/postgres/queries/map.sql
+- status = EXCLUDED.status,
++ status = maps.status,
+
+## xpm-71 sql — GetMap: чужая карта проекта
+internal/domain/xpm/infra/postgres/queries/map.sql
+- WHERE project_id = $1 AND map_ref = $2;
++ WHERE project_id = $1 AND map_ref <> $2;

@@ -30,6 +30,7 @@ import (
 	authmod "git.stit.tech/stit-core-app/backend/internal/domain/auth/module"
 	projectmod "git.stit.tech/stit-core-app/backend/internal/domain/project/module"
 	usermod "git.stit.tech/stit-core-app/backend/internal/domain/user/module"
+	xpmmod "git.stit.tech/stit-core-app/backend/internal/domain/xpm/module"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	appevents "git.stit.tech/stit-core-app/backend/internal/platform/events"
@@ -89,6 +90,7 @@ var (
 		usermod.Module,
 		authmod.Module,
 		projectmod.Module,
+		xpmmod.Module,
 	)
 )
 

@@ -31,3 +31,7 @@ packages:
   git.stit.tech/stit-core-app/backend/internal/domain/project/delivery/http:
     interfaces:
       Usecase:
+  git.stit.tech/stit-core-app/backend/internal/domain/xpm:
+    interfaces:
+      MapRepository:
+      MapCodec:
