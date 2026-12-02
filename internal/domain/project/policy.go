@@ -12,6 +12,7 @@ const (
 	maxOrgLen      = 64
 	maxNameLen     = 200
 	maxStrategyLen = 4096
+	maxSlugLen     = 100
 )
 
 type Policy struct{}

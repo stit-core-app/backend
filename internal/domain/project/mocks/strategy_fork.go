@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -99,6 +100,148 @@ func (_c *MockStrategyFork_Inspect_Call) Return(s string, err error) *MockStrate
 }
 
 func (_c *MockStrategyFork_Inspect_Call) RunAndReturn(run func(ctx context.Context, path string) (string, error)) *MockStrategyFork_Inspect_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Maps provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) Maps(ctx context.Context, strategy string) ([]string, error) {
+	ret := _mock.Called(ctx, strategy)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Maps")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
+		return returnFunc(ctx, strategy)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []string); ok {
+		r0 = returnFunc(ctx, strategy)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, strategy)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategyFork_Maps_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Maps'
+type MockStrategyFork_Maps_Call struct {
+	*mock.Call
+}
+
+// Maps is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+func (_e *MockStrategyFork_Expecter) Maps(ctx interface{}, strategy interface{}) *MockStrategyFork_Maps_Call {
+	return &MockStrategyFork_Maps_Call{Call: _e.mock.On("Maps", ctx, strategy)}
+}
+
+func (_c *MockStrategyFork_Maps_Call) Run(run func(ctx context.Context, strategy string)) *MockStrategyFork_Maps_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_Maps_Call) Return(strings []string, err error) *MockStrategyFork_Maps_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockStrategyFork_Maps_Call) RunAndReturn(run func(ctx context.Context, strategy string) ([]string, error)) *MockStrategyFork_Maps_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReadMap provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) ReadMap(ctx context.Context, strategy string, slug string) ([]project.MapFile, error) {
+	ret := _mock.Called(ctx, strategy, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadMap")
+	}
+
+	var r0 []project.MapFile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]project.MapFile, error)); ok {
+		return returnFunc(ctx, strategy, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []project.MapFile); ok {
+		r0 = returnFunc(ctx, strategy, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]project.MapFile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, strategy, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategyFork_ReadMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadMap'
+type MockStrategyFork_ReadMap_Call struct {
+	*mock.Call
+}
+
+// ReadMap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+//   - slug string
+func (_e *MockStrategyFork_Expecter) ReadMap(ctx interface{}, strategy interface{}, slug interface{}) *MockStrategyFork_ReadMap_Call {
+	return &MockStrategyFork_ReadMap_Call{Call: _e.mock.On("ReadMap", ctx, strategy, slug)}
+}
+
+func (_c *MockStrategyFork_ReadMap_Call) Run(run func(ctx context.Context, strategy string, slug string)) *MockStrategyFork_ReadMap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_ReadMap_Call) Return(mapFiles []project.MapFile, err error) *MockStrategyFork_ReadMap_Call {
+	_c.Call.Return(mapFiles, err)
+	return _c
+}
+
+func (_c *MockStrategyFork_ReadMap_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string) ([]project.MapFile, error)) *MockStrategyFork_ReadMap_Call {
 	_c.Call.Return(run)
 	return _c
 }

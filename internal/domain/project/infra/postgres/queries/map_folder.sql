@@ -1,0 +1,18 @@
+-- name: InsertMapFolder :one
+INSERT INTO map_folders (project_id, map_ref, access, read_only_reason, file_names, file_hashes, sync)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, created_at, updated_at;
+
+-- name: GetMapFolderForUpdate :one
+SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
+       loaded_by, loaded_at, sync, created_at, updated_at
+FROM map_folders
+WHERE project_id = $1 AND map_ref = $2
+FOR UPDATE;
+
+-- name: UpdateMapFolder :one
+UPDATE map_folders
+SET file_names = $2, file_hashes = $3, revision = $4, written_revision = $5, loaded_by = $6, loaded_at = $7,
+    sync = $8, updated_at = NOW()
+WHERE id = $1
+RETURNING updated_at;

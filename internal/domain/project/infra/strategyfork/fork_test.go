@@ -127,3 +127,88 @@ func TestNew(t *testing.T) {
 	_, err = strategyfork.New(layertool.Config{ProjectsDir: t.TempDir(), ToolsDir: t.TempDir()})
 	require.Error(t, err, "no manifest.json in the tools directory")
 }
+
+// Карты форка — по алфавиту; файлы карты — по порядку MapFiles, содержимое как есть, пропавших нет.
+func TestMapsAndReadMap(t *testing.T) {
+	t.Parallel()
+	projects := projectsDir(t)
+	fork := filepath.Join(projects, "strategy")
+	f := newFork(t, projects)
+
+	slugs, err := f.Maps(t.Context(), fork)
+	require.NoError(t, err)
+	require.Equal(t, []string{"clinic"}, slugs)
+
+	files, err := f.ReadMap(t.Context(), fork, "clinic")
+	require.NoError(t, err)
+	want, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"))
+	require.NoError(t, err)
+	present := map[string]bool{"docs/xpm/clinic/map.yaml": true, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml": true}
+	require.Len(t, files, len(project.MapFiles("clinic")))
+	for i, file := range files {
+		require.Equal(t, project.MapFiles("clinic")[i], file.Name)
+		require.Equal(t, !present[file.Name], file.Absent, file.Name)
+	}
+	require.Equal(t, want, files[0].Data)
+}
+
+// Отказы чтения файлов форка — свои sentinel домена; без папки проектов — «недоступна».
+func TestMapsAndReadMap_Refused(t *testing.T) {
+	t.Parallel()
+	projects := projectsDir(t)
+	fork := filepath.Join(projects, "strategy")
+	link := filepath.Join(fork, "docs", "xpm", "clinic", "map.comments.yaml")
+	require.NoError(t, os.Symlink(filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"), link))
+	other := filepath.Join(fork, "docs", "xpm", "other")
+	require.NoError(t, os.Mkdir(other, 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"), filepath.Join(other, "map.yaml")))
+	locked := filepath.Join(projects, "locked")
+	require.NoError(t, os.Mkdir(locked, 0o000))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(locked, 0o755)) })
+	f := newFork(t, projects)
+
+	tests := []struct {
+		name string
+		path string
+		want error
+	}{
+		{"outside the projects", t.TempDir(), project.ErrOutsideProjects},
+		{"fork gone", filepath.Join(projects, "missing"), project.ErrStrategyNotFound},
+		{"map file is a link", fork, project.ErrUnreadableMapFile},
+		{"no access", locked, project.ErrStrategyUnavailable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := f.ReadMap(t.Context(), tc.path, "clinic")
+			require.ErrorIs(t, err, tc.want)
+			_, err = f.Maps(t.Context(), tc.path)
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	_, err = none.Maps(t.Context(), fork)
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+	_, err = none.ReadMap(t.Context(), fork, "clinic")
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}
+
+// Сбой, который не отказ форка, — ошибка с причиной, а не sentinel домена.
+func TestMaps_Failure(t *testing.T) {
+	t.Parallel()
+	projects := projectsDir(t)
+	plain := filepath.Join(projects, "plain")
+	require.NoError(t, os.MkdirAll(filepath.Join(plain, "docs"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(plain, "docs", "xpm"), []byte("x"), 0o644))
+
+	_, err := newFork(t, projects).Maps(t.Context(), plain)
+
+	require.Error(t, err)
+	for _, sentinel := range []error{
+		project.ErrOutsideProjects, project.ErrStrategyNotFound, project.ErrUnreadableMapFile, project.ErrStrategyUnavailable,
+	} {
+		require.NotErrorIs(t, err, sentinel)
+	}
+}

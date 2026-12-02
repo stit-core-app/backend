@@ -26,6 +26,7 @@ packages:
   git.stit.tech/stit-core-app/backend/internal/domain/project:
     interfaces:
       ProjectRepository:
+      MapFolderRepository:
       StrategyFork:
   git.stit.tech/stit-core-app/backend/internal/domain/project/delivery/http:
     interfaces:

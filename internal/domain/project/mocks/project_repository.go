@@ -99,6 +99,74 @@ func (_c *MockProjectRepository_Count_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// GetByID provides a mock function for the type MockProjectRepository
+func (_mock *MockProjectRepository) GetByID(ctx context.Context, id string) (*project.Project, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByID")
+	}
+
+	var r0 *project.Project
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*project.Project, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *project.Project); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*project.Project)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockProjectRepository_GetByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByID'
+type MockProjectRepository_GetByID_Call struct {
+	*mock.Call
+}
+
+// GetByID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+func (_e *MockProjectRepository_Expecter) GetByID(ctx interface{}, id interface{}) *MockProjectRepository_GetByID_Call {
+	return &MockProjectRepository_GetByID_Call{Call: _e.mock.On("GetByID", ctx, id)}
+}
+
+func (_c *MockProjectRepository_GetByID_Call) Run(run func(ctx context.Context, id string)) *MockProjectRepository_GetByID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockProjectRepository_GetByID_Call) Return(project1 *project.Project, err error) *MockProjectRepository_GetByID_Call {
+	_c.Call.Return(project1, err)
+	return _c
+}
+
+func (_c *MockProjectRepository_GetByID_Call) RunAndReturn(run func(ctx context.Context, id string) (*project.Project, error)) *MockProjectRepository_GetByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByOrg provides a mock function for the type MockProjectRepository
 func (_mock *MockProjectRepository) GetByOrg(ctx context.Context, org string) (*project.Project, error) {
 	ret := _mock.Called(ctx, org)

@@ -16,6 +16,7 @@ import (
 type ProjectRepository interface {
 	// Insert сохраняет проект и проставляет ему ID, версию и время.
 	Insert(ctx context.Context, p *Project) error
+	GetByID(ctx context.Context, id string) (*Project, error)
 	GetByOrg(ctx context.Context, org string) (*Project, error)
 	// UpdateStrategy пишет путь проекта, если версия в базе — версия p, и проставляет p новые версию и время.
 	UpdateStrategy(ctx context.Context, p *Project) error
@@ -24,10 +25,23 @@ type ProjectRepository interface {
 	Count(ctx context.Context) (int, error)
 }
 
+type MapFolderRepository interface {
+	// Insert сохраняет папку и проставляет ей ID и время.
+	Insert(ctx context.Context, f *MapFolder) error
+	// GetForUpdate — папка карты slug проекта под замком строки до конца транзакции из ctx.
+	GetForUpdate(ctx context.Context, projectID, slug string) (*MapFolder, error)
+	// Update пишет отпечатки, счётчики, отметку загрузки и состояние папки и проставляет ей время.
+	Update(ctx context.Context, f *MapFolder) error
+}
+
 // StrategyFork — форки стратегии в папке проектов.
 type StrategyFork interface {
 	// Inspect — путь к форку без ссылок: форк внутри папки проектов, формат его слоя знает утилита образа.
 	Inspect(ctx context.Context, path string) (string, error)
+	// Maps — slug карт форка по алфавиту.
+	Maps(ctx context.Context, strategy string) ([]string, error)
+	// ReadMap — файлы карты slug форка по порядку MapFiles: содержимое или его нет.
+	ReadMap(ctx context.Context, strategy, slug string) ([]MapFile, error)
 }
 
 type Authorizer interface {

@@ -1,0 +1,91 @@
+//go:build integration
+
+package postgres_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	projectpg "git.stit.tech/stit-core-app/backend/internal/domain/project/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
+	sessionpg "git.stit.tech/stit-core/golibinfra/authnkit/session/pgstore"
+	"git.stit.tech/stit-core/golibinfra/testkit"
+)
+
+func TestMapFolderRepository(t *testing.T) {
+	t.Parallel()
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
+	projects, repo := projectpg.NewRepository(pg.DB(t)), projectpg.NewMapFolderRepository(pg.DB(t))
+	tx := pg.Transactor(t)
+	ctx := context.Background()
+	acme := newProject(t, "acme", "/projects/acme")
+	require.NoError(t, projects.Insert(ctx, acme))
+
+	clinic, err := project.NewMapFolder(acme.ID, "clinic", project.AccessEditable, "")
+	require.NoError(t, err)
+	require.NoError(t, repo.Insert(ctx, clinic))
+	require.NotEmpty(t, clinic.ID)
+	require.WithinDuration(t, time.Now(), clinic.CreatedAt, time.Minute, "the database sets the creation time")
+
+	t.Run("get for update", func(t *testing.T) {
+		require.NoError(t, tx.WithTx(ctx, func(txCtx context.Context) error {
+			got, err := repo.GetForUpdate(txCtx, acme.ID, "clinic")
+			require.NoError(t, err)
+			require.Equal(t, clinic, got)
+			return nil
+		}))
+		for _, key := range [][2]string{{acme.ID, "other"}, {"00000000-0000-0000-0000-000000000000", "clinic"}, {"not-a-uuid", "clinic"}} {
+			_, err := repo.GetForUpdate(ctx, key[0], key[1])
+			require.ErrorIs(t, err, project.ErrNotFound, "key %v", key)
+		}
+	})
+
+	t.Run("update keeps fingerprints, counters and the load stamp", func(t *testing.T) {
+		loaded := *clinic
+		at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+		require.NoError(t, loaded.RecordLoaded([]project.Fingerprint{{Name: "docs/xpm/clinic/map.yaml", SHA256: "aa"}, {Name: "docs/xpm/clinic/map.marks.yaml"}},
+			project.LoadStamp{By: "агент", At: at}))
+		loaded.Revision, loaded.WrittenRevision, loaded.Sync = 2, 1, project.SyncBehind
+		require.NoError(t, repo.Update(ctx, &loaded))
+		require.True(t, loaded.UpdatedAt.After(clinic.UpdatedAt), "the database sets the update time")
+
+		got, err := repo.GetForUpdate(ctx, acme.ID, "clinic")
+		require.NoError(t, err)
+		require.True(t, at.Equal(got.Loaded.At), "the load time is the stamp's, in the database time zone")
+		got.Loaded.At = at
+		require.Equal(t, &loaded, got)
+
+		require.ErrorIs(t, repo.Update(ctx, &project.MapFolder{ID: "00000000-0000-0000-0000-000000000000", Files: []project.Fingerprint{}}), project.ErrNotFound)
+		require.Error(t, repo.Update(ctx, &project.MapFolder{ID: "not-a-uuid"}), "an id not from the client is a failure")
+		broken := loaded
+		broken.WrittenRevision = 3
+		require.Error(t, repo.Update(ctx, &broken), "written revision over the revision")
+	})
+
+	t.Run("one folder per map of a project", func(t *testing.T) {
+		again, err := project.NewMapFolder(acme.ID, "clinic", project.AccessEditable, "")
+		require.NoError(t, err)
+		require.ErrorIs(t, repo.Insert(ctx, again), project.ErrConcurrentUpdate)
+		for _, id := range []string{"00000000-0000-0000-0000-000000000000", "not-a-uuid"} {
+			orphan, err := project.NewMapFolder(id, "clinic", project.AccessEditable, "")
+			require.NoError(t, err)
+			require.ErrorIs(t, repo.Insert(ctx, orphan), project.ErrNotFound, "project %q", id)
+		}
+	})
+
+	t.Run("database failure is not a domain error", func(t *testing.T) {
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		other, err := project.NewMapFolder(acme.ID, "other", project.AccessEditable, "")
+		require.NoError(t, err)
+		require.ErrorIs(t, repo.Insert(canceled, other), context.Canceled)
+		_, err = repo.GetForUpdate(canceled, acme.ID, "clinic")
+		require.ErrorIs(t, err, context.Canceled)
+		require.NotErrorIs(t, err, project.ErrNotFound)
+		require.ErrorIs(t, repo.Update(canceled, clinic), context.Canceled)
+	})
+}

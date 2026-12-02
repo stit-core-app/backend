@@ -19,4 +19,8 @@ var (
 	// ErrStrategyTaken — форк по этому пути держит проект другой организации.
 	ErrStrategyTaken    = errors.New("project: strategy taken by another project")
 	ErrConcurrentUpdate = errors.New("project: concurrent update")
+	// ErrInvalidMapFolder — папка карты не по образцу slug, доступ без причины или исход обмена неизвестен.
+	ErrInvalidMapFolder = errors.New("project: invalid map folder")
+	// ErrUnreadableMapFile — файл карты — ссылка, не обычный файл или больше предела.
+	ErrUnreadableMapFile = errors.New("project: unreadable map file")
 )

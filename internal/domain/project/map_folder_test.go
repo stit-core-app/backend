@@ -1,0 +1,201 @@
+package project_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+)
+
+func TestNewMapFolder(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		slug    string
+		access  project.Access
+		reason  string
+		wantErr error
+	}{
+		{"editable", "clinic", project.AccessEditable, "", nil},
+		{"read only with a reason", "how-to-2", project.AccessReadOnly, "Карту приносит приложение", nil},
+		{"slug at the limit", strings.Repeat("a", 100), project.AccessEditable, "", nil},
+		{"slug over the limit", strings.Repeat("a", 101), project.AccessEditable, "", project.ErrInvalidMapFolder},
+		{"empty slug", "", project.AccessEditable, "", project.ErrInvalidMapFolder},
+		{"slug in capitals", "Clinic", project.AccessEditable, "", project.ErrInvalidMapFolder},
+		{"slug with a dot", "..", project.AccessEditable, "", project.ErrInvalidMapFolder},
+		{"unknown access", "clinic", project.Access("hidden"), "", project.ErrInvalidMapFolder},
+		{"read only without a reason", "clinic", project.AccessReadOnly, " ", project.ErrInvalidMapFolder},
+		{"editable with a reason", "clinic", project.AccessEditable, "why", project.ErrInvalidMapFolder},
+		{"reason over the limit", "clinic", project.AccessReadOnly, strings.Repeat("я", 201), project.ErrInvalidMapFolder},
+		{"reason at the limit", "clinic", project.AccessReadOnly, strings.Repeat("я", 200), nil},
+		{"NUL in the reason", "clinic", project.AccessReadOnly, "a\x00b", project.ErrInvalidMapFolder},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := project.NewMapFolder("p1", tc.slug, tc.access, tc.reason)
+			require.ErrorIs(t, err, tc.wantErr)
+			if tc.wantErr == nil {
+				require.Equal(t, &project.MapFolder{
+					ProjectID: "p1", Slug: tc.slug, Access: tc.access, ReadOnlyReason: tc.reason, Files: []project.Fingerprint{}, Sync: project.SyncOK,
+				}, got)
+				require.Equal(t, "xpm:map:"+tc.slug, got.Ref())
+			}
+		})
+	}
+}
+
+// Файлы карты — файл слоя и файлы общего контекста в папке карты, подготовка и учёт записей — в ветке state.
+func TestMapFiles(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, []string{
+		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml",
+		"docs/xpm/clinic/map.marks.yaml", "docs/xpm/clinic/map.findings.yaml",
+		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml", ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml",
+	}, project.MapFiles("clinic"))
+}
+
+// Отпечаток — sha256 содержимого по порядку файлов; у файла, которого нет, хэша нет, у пустого файла — есть.
+func TestFingerprints(t *testing.T) {
+	t.Parallel()
+	got := project.Fingerprints([]project.MapFile{
+		{Name: "a", Data: []byte("abc")}, {Name: "b", Absent: true}, {Name: "c", Data: []byte{}},
+	})
+	require.Equal(t, []project.Fingerprint{
+		{Name: "a", SHA256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+		{Name: "b"},
+		{Name: "c", SHA256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+	}, got)
+	require.Equal(t, []project.Fingerprint{}, project.Fingerprints(nil))
+}
+
+// loadedFolder — папка после загрузки: map.yaml и подготовка есть, остальных файлов нет.
+func loadedFolder(t *testing.T) *project.MapFolder {
+	t.Helper()
+	f, err := project.NewMapFolder("p1", "clinic", project.AccessEditable, "")
+	require.NoError(t, err)
+	require.NoError(t, f.RecordLoaded(disk(map[string]string{"map.yaml": "m1", "prep.yaml": "p1"}), stamp))
+	return f
+}
+
+var stamp = project.LoadStamp{By: "агент", At: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+
+// disk — отпечатки всех файлов карты clinic: из hashes по имени файла, остальных нет.
+func disk(hashes map[string]string) []project.Fingerprint {
+	out := []project.Fingerprint{}
+	for _, name := range project.MapFiles("clinic") {
+		out = append(out, project.Fingerprint{Name: name, SHA256: hashes[name[strings.LastIndex(name, "/")+1:]]})
+	}
+	return out
+}
+
+// Сверка видит изменённый, появившийся и пропавший файл; без файла слоя файлов нет.
+func TestMapFolder_Compare(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	tests := []struct {
+		name string
+		disk map[string]string
+		want project.Comparison
+	}{
+		{"same files", map[string]string{"map.yaml": "m1", "prep.yaml": "p1"}, project.Comparison{Changed: []string{}}},
+		{
+			"edited map",
+			map[string]string{"map.yaml": "m2", "prep.yaml": "p1"},
+			project.Comparison{Changed: []string{"docs/xpm/clinic/map.yaml"}},
+		},
+		{
+			"new comments file",
+			map[string]string{"map.yaml": "m1", "prep.yaml": "p1", "map.comments.yaml": "c1"},
+			project.Comparison{Changed: []string{"docs/xpm/clinic/map.comments.yaml"}},
+		},
+		{
+			"prep removed",
+			map[string]string{"map.yaml": "m1"},
+			project.Comparison{Changed: []string{".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"}},
+		},
+		{
+			"no map file",
+			map[string]string{"prep.yaml": "p1"},
+			project.Comparison{Missing: true, Changed: []string{"docs/xpm/clinic/map.yaml"}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, f.Compare(disk(tc.disk)))
+		})
+	}
+	before := *loadedFolder(t)
+	f.Compare(disk(nil))
+	require.Equal(t, &before, f, "the comparison does not change the folder")
+
+	fresh, err := project.NewMapFolder("p1", "clinic", project.AccessEditable, "")
+	require.NoError(t, err)
+	require.Equal(t, project.Comparison{Changed: []string{"docs/xpm/clinic/map.yaml"}},
+		fresh.Compare(disk(map[string]string{"map.yaml": "m1"})), "a folder without loads sees every file on the disk as new")
+}
+
+// Итог сверки: нет файла слоя — нет файлов, изменения — изменены, записи без файлов — отстают, иначе — в порядке.
+func TestMapFolder_NoteDisk(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		c        project.Comparison
+		revision int
+		want     project.Sync
+	}{
+		{"missing wins", project.Comparison{Missing: true, Changed: []string{"x"}}, 1, project.SyncMissing},
+		{"changed", project.Comparison{Changed: []string{"x"}}, 1, project.SyncChanged},
+		{"behind", project.Comparison{}, 1, project.SyncBehind},
+		{"in order", project.Comparison{}, 0, project.SyncOK},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := loadedFolder(t)
+			f.Revision = tc.revision
+			f.NoteDisk(tc.c)
+			require.Equal(t, tc.want, f.Sync)
+		})
+	}
+}
+
+// Загрузка: отпечатки и отметка — новые, файлы совпадают с базой, состояние — в порядке.
+func TestMapFolder_RecordLoaded(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	f.Revision, f.Sync = 3, project.SyncChanged
+	files := disk(map[string]string{"map.yaml": "m2"})
+	later := project.LoadStamp{By: "Анна", At: stamp.At.Add(time.Hour)}
+
+	require.NoError(t, f.RecordLoaded(files, later))
+
+	require.Equal(t, files, f.Files)
+	require.Equal(t, &later, f.Loaded)
+	require.Equal(t, 3, f.WrittenRevision)
+	require.Equal(t, project.SyncOK, f.Sync)
+	files[0].SHA256 = "changed later"
+	require.Equal(t, "m2", f.Files[0].SHA256, "the folder keeps its own copy of the fingerprints")
+}
+
+func TestMapFolder_RecordLoaded_InvalidStamp(t *testing.T) {
+	t.Parallel()
+	for _, s := range []project.LoadStamp{
+		{By: "", At: stamp.At},
+		{By: " ", At: stamp.At},
+		{By: "a\x00b", At: stamp.At},
+		{By: strings.Repeat("я", 201), At: stamp.At},
+		{By: "агент"},
+	} {
+		f := loadedFolder(t)
+		before := *f
+		require.ErrorIs(t, f.RecordLoaded(disk(nil), s), project.ErrInvalidMapFolder, "stamp %+v", s)
+		require.Equal(t, &before, f, "a refused load changes nothing")
+	}
+	f := loadedFolder(t)
+	require.NoError(t, f.RecordLoaded(disk(nil), project.LoadStamp{By: strings.Repeat("я", 200), At: stamp.At}))
+}

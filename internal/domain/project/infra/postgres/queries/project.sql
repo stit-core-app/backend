@@ -3,6 +3,11 @@ INSERT INTO projects (org, name, strategy, state, origin)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING id, version, created_at, updated_at;
 
+-- name: GetProjectByID :one
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+FROM projects
+WHERE id = $1;
+
 -- name: GetProjectByOrg :one
 SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
 FROM projects

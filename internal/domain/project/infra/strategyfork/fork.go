@@ -14,6 +14,9 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
 )
 
+// errNoProjects — папка проектов не задана.
+var errNoProjects = fmt.Errorf("%w: PROJECTS_DIR is not set", project.ErrStrategyUnavailable)
+
 type Fork struct {
 	tool *layertool.Tool // nil — папка проектов не задана: подключить форк нельзя, сервис работает
 }
@@ -33,25 +36,61 @@ func New(cfg layertool.Config) (project.StrategyFork, error) {
 
 func (f *Fork) Inspect(ctx context.Context, path string) (string, error) {
 	if f.tool == nil {
-		return "", fmt.Errorf("%w: PROJECTS_DIR is not set", project.ErrStrategyUnavailable)
+		return "", errNoProjects
 	}
 	resolved, err := folder(path)
 	if err == nil {
 		err = f.tool.VerifyFork(ctx, resolved)
 	}
-	switch {
-	case err == nil:
+	if err == nil {
 		return resolved, nil
-	case errors.Is(err, layertool.ErrOutsideProjects):
-		return "", fmt.Errorf("%w: %w", project.ErrOutsideProjects, err)
-	case errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Errorf("%w: %w", project.ErrStrategyNotFound, err)
-	case errors.Is(err, layertool.ErrFormatVersionMismatch), errors.Is(err, layertool.ErrForkFile):
-		return "", fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
-	case errors.Is(err, fs.ErrPermission):
-		return "", fmt.Errorf("%w: %w", project.ErrStrategyUnavailable, err)
 	}
-	return "", fmt.Errorf("strategy fork: %w", err)
+	// Папка без схем слоя — не форк: сверка отдаёт и «формат не тот», и «нет файла».
+	if !errors.Is(err, fs.ErrNotExist) && (errors.Is(err, layertool.ErrFormatVersionMismatch) || errors.Is(err, layertool.ErrForkFile)) {
+		return "", fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
+	}
+	return "", forkErr(err)
+}
+
+func (f *Fork) Maps(_ context.Context, strategy string) ([]string, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	slugs, err := f.tool.Maps(strategy)
+	if err != nil {
+		return nil, forkErr(err)
+	}
+	return slugs, nil
+}
+
+func (f *Fork) ReadMap(_ context.Context, strategy, slug string) ([]project.MapFile, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	files, err := f.tool.Files(strategy, project.MapFiles(slug))
+	if err != nil {
+		return nil, forkErr(err)
+	}
+	out := make([]project.MapFile, len(files))
+	for i, file := range files {
+		out[i] = project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}
+	}
+	return out, nil
+}
+
+// forkErr — отказ папки проектов: форк вне её или пропал, файл карты не читается, нет прав.
+func forkErr(err error) error {
+	switch {
+	case errors.Is(err, layertool.ErrOutsideProjects):
+		return fmt.Errorf("%w: %w", project.ErrOutsideProjects, err)
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%w: %w", project.ErrStrategyNotFound, err)
+	case errors.Is(err, layertool.ErrForkFile):
+		return fmt.Errorf("%w: %w", project.ErrUnreadableMapFile, err)
+	case errors.Is(err, fs.ErrPermission):
+		return fmt.Errorf("%w: %w", project.ErrStrategyUnavailable, err)
+	}
+	return fmt.Errorf("strategy fork: %w", err)
 }
 
 // folder — путь без ссылок к папке; файл на месте папки — её нет.

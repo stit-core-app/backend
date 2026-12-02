@@ -2465,8 +2465,12 @@ internal/domain/project/infra/postgres/repository.go
 
 ## project-28 repository — GetByOrg: нет строки — сбой (500), а не «нет такого»
 internal/domain/project/infra/postgres/repository.go
-- return nil, project.ErrNotFound
-+ return nil, err
+- row, err := r.q.GetProjectByOrg(ctx, org)
+- if pgkit.IsNoRows(err) {
+- 	return nil, project.ErrNotFound
++ row, err := r.q.GetProjectByOrg(ctx, org)
++ if pgkit.IsNoRows(err) {
++ 	return nil, err
 
 ## project-29 repository — UpdateStrategy: устаревшая версия — сбой (500), а не конфликт
 internal/domain/project/infra/postgres/repository.go
@@ -2547,22 +2551,22 @@ internal/domain/project/infra/strategyfork/fork.go
 internal/domain/project/infra/strategyfork/fork.go
 - err = f.tool.VerifyFork(ctx, resolved)
 
-## project-45 strategyfork — Inspect: форк вне папки проектов — сбой (500), а не отказ
+## project-45 strategyfork — forkErr: форк вне папки проектов — сбой (500), а не отказ
 internal/domain/project/infra/strategyfork/fork.go
 - case errors.Is(err, layertool.ErrOutsideProjects):
 + case errors.Is(err, layertool.ErrOutsideProjects) && false:
 
-## project-46 strategyfork — Inspect: папка без схем слоя — «формат не тот», а не «нет форка»
+## project-46 strategyfork — forkErr: папки или схем слоя нет — сбой (500), а не «нет форка»
 internal/domain/project/infra/strategyfork/fork.go
 - case errors.Is(err, fs.ErrNotExist):
 + case errors.Is(err, fs.ErrNotExist) && false:
 
-## project-47 strategyfork — Inspect: схема-ссылка — сбой (500), а не «формат не тот»
+## project-47 strategyfork — Inspect: папка без схем слоя — «формат не тот», а не «нет форка»
 internal/domain/project/infra/strategyfork/fork.go
-- case errors.Is(err, layertool.ErrFormatVersionMismatch), errors.Is(err, layertool.ErrForkFile):
-+ case errors.Is(err, layertool.ErrFormatVersionMismatch):
+- if !errors.Is(err, fs.ErrNotExist) && (errors.Is(err, layertool.ErrFormatVersionMismatch) || errors.Is(err, layertool.ErrForkFile)) {
++ if errors.Is(err, layertool.ErrFormatVersionMismatch) || errors.Is(err, layertool.ErrForkFile) {
 
-## project-48 strategyfork — Inspect: нет прав — сбой (500), а не «недоступна»
+## project-48 strategyfork — forkErr: нет прав — сбой (500), а не «недоступна»
 internal/domain/project/infra/strategyfork/fork.go
 - case errors.Is(err, fs.ErrPermission):
 + case errors.Is(err, fs.ErrPermission) && false:
@@ -2581,3 +2585,243 @@ internal/domain/project/infra/strategyfork/fork.go
 internal/platform/config/config.go
 - ProjectsDir string `envconfig:"PROJECTS_DIR"`
 + ProjectsDir string `envconfig:"PROJECT_DIR"`
+
+# Домен project: папки карт, отпечатки файлов и Trusted для обмена с файлами.
+
+## project-52 strategyfork — Inspect: схема-ссылка — «файл карты не читается», а не «формат не тот»
+internal/domain/project/infra/strategyfork/fork.go
+- || errors.Is(err, layertool.ErrForkFile)) {
++ || false) {
+
+## project-53 strategyfork — forkErr: файл карты — ссылка — сбой (500), а не отказ
+internal/domain/project/infra/strategyfork/fork.go
+- case errors.Is(err, layertool.ErrForkFile):
++ case errors.Is(err, layertool.ErrForkFile) && false:
+
+## project-54 strategyfork — ReadMap: файлы карты — не по её перечню
+internal/domain/project/infra/strategyfork/fork.go
+- files, err := f.tool.Files(strategy, project.MapFiles(slug))
++ files, err := f.tool.Files(strategy, project.MapFiles(slug)[:1])
+
+## project-55 strategyfork — ReadMap: содержимое файла теряется
+internal/domain/project/infra/strategyfork/fork.go
+- out[i] = project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}
++ out[i] = project.MapFile{Name: file.Name, Absent: file.Absent}
+
+## project-56 entity — NewMapFolder: slug ровно в предел отвергнут (граница)
+internal/domain/project/map_folder.go
+- len(slug) > maxSlugLen
++ len(slug) >= maxSlugLen
+
+## project-57 entity — NewMapFolder: slug не по образцу принят
+internal/domain/project/map_folder.go
+- || !slugPattern.MatchString(slug):
++ || !slugPattern.MatchString(slug) && false:
+
+## project-58 entity — NewMapFolder: неизвестный доступ принят
+internal/domain/project/map_folder.go
+- case access != AccessEditable && access != AccessReadOnly:
++ case access != AccessEditable && access != AccessReadOnly && false:
+
+## project-59 entity — NewMapFolder: причина у карты, которая правится, принята
+internal/domain/project/map_folder.go
+- case (access == AccessReadOnly) != (strings.TrimSpace(reason) != ""),
++ case (access == AccessReadOnly) && (strings.TrimSpace(reason) == ""),
+
+## project-60 entity — NewMapFolder: причина ровно в предел отвергнута (граница)
+internal/domain/project/map_folder.go
+- utf8.RuneCountInString(reason) > maxNameLen
++ utf8.RuneCountInString(reason) >= maxNameLen
+
+## project-61 entity — NewMapFolder: NUL в причине пропускается
+internal/domain/project/map_folder.go
+- strings.ContainsRune(reason, 0)
++ strings.ContainsRune(reason, 1)
+
+## project-62 entity — Fingerprints: у файла, которого нет, — хэш пустого
+internal/domain/project/map_folder.go
+- if !file.Absent {
++ if !file.Absent || true {
+
+## project-63 entity — Compare: любой пропавший файл — «нет файлов»
+internal/domain/project/map_folder.go
+- c.Missing = c.Missing || a.Name == layer && a.SHA256 == ""
++ c.Missing = c.Missing || a.SHA256 == "" && layer != ""
+
+## project-64 entity — Compare: файл, которого не было в записанном, не виден
+internal/domain/project/map_folder.go
+- if i < 0 && a.SHA256 != "" || i >= 0 && f.Files[i].SHA256 != a.SHA256 {
++ if i >= 0 && f.Files[i].SHA256 != a.SHA256 {
+
+## project-65 entity — NoteDisk: изменения важнее пропажи файла слоя
+internal/domain/project/map_folder.go
+- case c.Missing:
++ case c.Missing && len(c.Changed) == 0:
+
+## project-66 entity — NoteDisk: записи без файлов не видны
+internal/domain/project/map_folder.go
+- case f.WrittenRevision < f.Revision:
++ case f.WrittenRevision > f.Revision:
+
+## project-67 entity — RecordLoaded: файлы не догоняют базу
+internal/domain/project/map_folder.go
+- f.WrittenRevision = f.Revision
+
+## project-68 entity — RecordLoaded: отметка загрузки не ставится
+internal/domain/project/map_folder.go
+- f.Loaded = &stamp
+
+## project-69 entity — RecordLoaded: отметка без времени принята
+internal/domain/project/map_folder.go
+- stamp.At.IsZero() {
++ stamp.At.IsZero() && false {
+
+## project-70 entity — RecordLoaded: отпечатки — чужой срез
+internal/domain/project/map_folder.go
+- f.Files = slices.Clone(files)
++ f.Files = files[:len(files):len(files)]
+
+## project-71 entity — RecordLoaded: отметка из пробелов принята
+internal/domain/project/map_folder.go
+- if strings.TrimSpace(stamp.By) == "" ||
++ if stamp.By == "" ||
+
+## project-72 entity — Ref: адрес без slug
+internal/domain/project/map_folder.go
+- return "xpm:map:" + f.Slug
++ return "xpm:map:" + f.Slug[:0]
+
+## project-73 trusted — ReadMap: slug не проверяется
+internal/domain/project/trusted.go
+- if !slugPattern.MatchString(slug) {
++ if !slugPattern.MatchString(slug) && false {
+
+## project-74 trusted — ListMaps: проекта нет — карты пустого пути
+internal/domain/project/trusted.go
+- func (t *Trusted) ListMaps(ctx context.Context, projectID string) ([]string, error) {
+- 	p, err := t.d.Projects.GetByID(ctx, projectID)
+- 	if err != nil {
+- 		return nil, err
++ func (t *Trusted) ListMaps(ctx context.Context, projectID string) ([]string, error) {
++ 	p, err := t.d.Projects.GetByID(ctx, projectID)
++ 	if err != nil {
++ 		p, err = &Project{}, nil
+
+## project-75 trusted — RecordMapFolderSync: запись мимо транзакции
+internal/domain/project/trusted.go
+- folder, err = syncFolder(txCtx, t.d.Folders, in)
++ folder, err = syncFolder(ctx, t.d.Folders, in)
+
+## project-76 trusted — syncFolder: неизвестный исход — загрузка
+internal/domain/project/trusted.go
+- case OutcomeLoaded:
++ default:
+
+## project-77 trusted — syncFolder: негодная отметка загрузки пишется
+internal/domain/project/trusted.go
+- if err := f.RecordLoaded(in.Files, in.Stamp); err != nil {
++ if err := f.RecordLoaded(in.Files, in.Stamp); err != nil && false {
+
+## project-78 repository — MapFolder Insert: нет проекта — сбой (500), а не «нет такого»
+internal/domain/project/infra/postgres/map_folder_repository.go
+- case pgkit.IsForeignKeyViolation(err):
++ case pgkit.IsForeignKeyViolation(err) && false:
+
+## project-79 repository — MapFolder Insert: вторая папка карты — сбой (500), а не конфликт
+internal/domain/project/infra/postgres/map_folder_repository.go
+- case pgkit.IsUniqueViolation(err):
++ case pgkit.IsUniqueViolation(err) && false:
+
+## project-80 repository — GetForUpdate: хэши не читаются
+internal/domain/project/infra/postgres/map_folder_repository.go
+- f.Files[i] = project.Fingerprint{Name: name, SHA256: row.FileHashes[i]}
++ f.Files[i] = project.Fingerprint{Name: name, SHA256: row.FileHashes[i][:0]}
+
+## project-81 repository — GetForUpdate: отметка загрузки не читается
+internal/domain/project/infra/postgres/map_folder_repository.go
+- f.Loaded = &project.LoadStamp{By: *row.LoadedBy, At: row.LoadedAt.Time}
++ f.Loaded = &project.LoadStamp{By: *row.LoadedBy}
+
+## project-82 repository — Update: отметка загрузки не пишется
+internal/domain/project/infra/postgres/map_folder_repository.go
+- params.LoadedBy, params.LoadedAt = &f.Loaded.By, pgtype.Timestamptz{Time: f.Loaded.At, Valid: true}
++ params.LoadedAt = pgtype.Timestamptz{Time: f.Loaded.At, Valid: false}
+
+## project-83 repository — Update: нет папки — сбой (500), а не «нет такого»
+internal/domain/project/infra/postgres/map_folder_repository.go
+- updatedAt, err := r.q.UpdateMapFolder(ctx, params)
+- if pgkit.IsNoRows(err) {
+- 	return project.ErrNotFound
++ updatedAt, err := r.q.UpdateMapFolder(ctx, params)
++ if pgkit.IsNoRows(err) {
++ 	return err
+
+## project-84 sql — GetMapFolderForUpdate: чужая карта проекта
+internal/domain/project/infra/postgres/queries/map_folder.sql
+- WHERE project_id = $1 AND map_ref = $2
++ WHERE project_id = $1 AND map_ref <> $2
+
+## project-85 migration — две папки одной карты проекта
+migrations/0011_map_folders.up.sql
+- CONSTRAINT map_folders_map_key UNIQUE (project_id, map_ref),
++ CONSTRAINT map_folders_map_key CHECK (map_ref <> ''),
+
+## project-86 migration — записанных больше, чем записей
+migrations/0011_map_folders.up.sql
+- CHECK (written_revision >= 0 AND written_revision <= revision)
++ CHECK (written_revision >= 0)
+
+## project-87 repository — GetByID: битый id — сбой (500), а не «нет такого»
+internal/domain/project/infra/postgres/repository.go
+- uid, err := pgkit.ParseUUID(id)
+- if err != nil {
+- 	return nil, project.ErrNotFound
++ uid, err := pgkit.ParseUUID(id)
++ if err != nil {
++ 	return nil, err
+
+## project-88 sql — GetProjectByID: условие перевёрнуто
+internal/domain/project/infra/postgres/queries/project.sql
+- WHERE id = $1;
++ WHERE id <> $1;
+
+## LT46 platform/layertool — Files: файла нет — пустой файл
+internal/platform/layertool/files.go
+- files = append(files, File{Name: name, Absent: true})
++ files = append(files, File{Name: name})
+
+## LT47 platform/layertool — Files: файл, который нельзя читать, пропускается
+internal/platform/layertool/files.go
+- case err != nil:
+- 	return nil, err
++ case err != nil:
++ 	continue
+
+## LT48 platform/layertool — Files: предел файла — предел снимка
+internal/platform/layertool/files.go
+- files, err := readFiles(r, names, t.cfg.MaxFile)
++ files, err := readFiles(r, names, t.cfg.MaxSnapshot)
+
+## LT49 platform/layertool — Maps: нет слоя — сбой
+internal/platform/layertool/files.go
+- case errors.Is(err, fs.ErrNotExist):
+- 	return []string{}, nil
++ case errors.Is(err, fs.ErrNotExist) && false:
++ 	return []string{}, nil
+
+## LT50 platform/layertool — Maps: папка не по образцу slug — карта
+internal/platform/layertool/files.go
+- if !e.IsDir() || !slugPattern.MatchString(e.Name()) {
++ if !e.IsDir() {
+
+## LT51 platform/layertool — Maps: map.yaml-ссылка — карта
+internal/platform/layertool/files.go
+- case !info.Mode().IsRegular():
++ case !info.Mode().IsRegular() && false:
+
+## LT52 platform/layertool — Maps: папка без map.yaml — карта
+internal/platform/layertool/files.go
+- case errors.Is(err, fs.ErrNotExist):
+- 	continue
++ case errors.Is(err, fs.ErrNotExist) && false:
++ 	continue

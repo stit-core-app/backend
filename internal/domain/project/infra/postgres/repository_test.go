@@ -46,6 +46,16 @@ func TestRepository(t *testing.T) {
 		require.ErrorIs(t, err, project.ErrNotFound)
 	})
 
+	t.Run("get by id", func(t *testing.T) {
+		got, err := repo.GetByID(ctx, acme.ID)
+		require.NoError(t, err)
+		require.Equal(t, acme, got)
+		for _, id := range []string{"00000000-0000-0000-0000-000000000000", "not-a-uuid"} {
+			_, err := repo.GetByID(ctx, id)
+			require.ErrorIs(t, err, project.ErrNotFound, "id %q", id)
+		}
+	})
+
 	t.Run("unique organization and fork", func(t *testing.T) {
 		require.ErrorIs(t, repo.Insert(ctx, newProject(t, "beta", "/projects/acme")), project.ErrStrategyTaken)
 		require.ErrorIs(t, repo.Insert(ctx, newProject(t, "acme", "/projects/other")), project.ErrConcurrentUpdate)
@@ -95,6 +105,9 @@ func TestRepository(t *testing.T) {
 		cancel()
 		require.ErrorIs(t, repo.Insert(canceled, newProject(t, "gamma", "/projects/gamma")), context.Canceled)
 		_, err := repo.GetByOrg(canceled, "acme")
+		require.ErrorIs(t, err, context.Canceled)
+		require.NotErrorIs(t, err, project.ErrNotFound)
+		_, err = repo.GetByID(canceled, acme.ID)
 		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, project.ErrNotFound)
 		require.ErrorIs(t, repo.UpdateStrategy(canceled, acme), context.Canceled)

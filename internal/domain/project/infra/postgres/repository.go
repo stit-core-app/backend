@@ -34,6 +34,21 @@ func (r *Repository) Insert(ctx context.Context, p *project.Project) error {
 	return nil
 }
 
+func (r *Repository) GetByID(ctx context.Context, id string) (*project.Project, error) {
+	uid, err := pgkit.ParseUUID(id)
+	if err != nil {
+		return nil, project.ErrNotFound
+	}
+	row, err := r.q.GetProjectByID(ctx, uid)
+	if pgkit.IsNoRows(err) {
+		return nil, project.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("project repo: get by id: %w", err)
+	}
+	return rowToProject(row), nil
+}
+
 func (r *Repository) GetByOrg(ctx context.Context, org string) (*project.Project, error) {
 	row, err := r.q.GetProjectByOrg(ctx, org)
 	if pgkit.IsNoRows(err) {

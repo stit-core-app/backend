@@ -8,6 +8,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type MapFolder struct {
+	ID              pgtype.UUID
+	ProjectID       pgtype.UUID
+	MapRef          string
+	Access          string
+	ReadOnlyReason  string
+	FileNames       []string
+	FileHashes      []string
+	Revision        int32
+	WrittenRevision int32
+	LoadedBy        *string
+	LoadedAt        pgtype.Timestamptz
+	Sync            string
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type Project struct {
 	ID        pgtype.UUID
 	Org       string

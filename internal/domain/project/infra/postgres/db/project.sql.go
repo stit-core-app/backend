@@ -23,6 +23,29 @@ func (q *Queries) CountProjects(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const getProjectByID = `-- name: GetProjectByID :one
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+FROM projects
+WHERE id = $1
+`
+
+func (q *Queries) GetProjectByID(ctx context.Context, id pgtype.UUID) (Project, error) {
+	row := q.db.QueryRow(ctx, getProjectByID, id)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.Org,
+		&i.Name,
+		&i.Strategy,
+		&i.State,
+		&i.Origin,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getProjectByOrg = `-- name: GetProjectByOrg :one
 SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
 FROM projects

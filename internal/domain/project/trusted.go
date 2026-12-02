@@ -1,0 +1,92 @@
+package project
+
+import (
+	"context"
+
+	"go.uber.org/fx"
+
+	"git.stit.tech/stit-core/golibinfra/pgkit"
+)
+
+type TrustedDeps struct {
+	fx.In
+
+	Projects ProjectRepository
+	Folders  MapFolderRepository
+	Fork     StrategyFork
+	Tx       pgkit.Transactor
+}
+
+// Trusted — операции project для обмена с файлами и доменов карт, без policy: решение принял вызывающий, и берут их
+// только адаптеры module/ потребителей (archtest).
+type Trusted struct {
+	d TrustedDeps
+}
+
+// TrustedErrors — ошибки каждого метода Trusted, кроме сбоев инфраструктуры: адаптер потребителя переводит ошибки
+// методов, которые зовёт; перечень держат тест Trusted и archtest.
+var TrustedErrors = map[string][]error{
+	"ListMaps":            {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
+	"ReadMap":             {ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
+	"RecordMapFolderSync": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate},
+}
+
+func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
+
+// ListMaps — slug карт форка проекта по алфавиту.
+func (t *Trusted) ListMaps(ctx context.Context, projectID string) ([]string, error) {
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return t.d.Fork.Maps(ctx, p.Strategy)
+}
+
+// ReadMap — файлы карты slug форка проекта по порядку MapFiles: содержимое или его нет; отпечатки — Fingerprints.
+func (t *Trusted) ReadMap(ctx context.Context, projectID, slug string) ([]MapFile, error) {
+	if !slugPattern.MatchString(slug) {
+		return nil, ErrInvalidMapFolder
+	}
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return t.d.Fork.ReadMap(ctx, p.Strategy, slug)
+}
+
+// RecordMapFolderSync отмечает, что обмен с файлами сделал с папкой карты: завёл её при первой загрузке или загрузил
+// файлы. Папка — под замком строки до конца транзакции вызывающего.
+func (t *Trusted) RecordMapFolderSync(ctx context.Context, in RecordMapFolderSyncInput) (*MapFolder, error) {
+	var folder *MapFolder
+	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		var err error
+		folder, err = syncFolder(txCtx, t.d.Folders, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return folder, nil
+}
+
+// syncFolder — папка карты по исходу обмена: новая заводится, у загруженной — отпечатки и отметка загрузки.
+func syncFolder(ctx context.Context, folders MapFolderRepository, in RecordMapFolderSyncInput) (*MapFolder, error) {
+	switch in.Outcome {
+	case OutcomeNew:
+		f, err := NewMapFolder(in.ProjectID, in.Slug, in.Access, in.Reason)
+		if err != nil {
+			return nil, err
+		}
+		return f, folders.Insert(ctx, f)
+	case OutcomeLoaded:
+		f, err := folders.GetForUpdate(ctx, in.ProjectID, in.Slug)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.RecordLoaded(in.Files, in.Stamp); err != nil {
+			return nil, err
+		}
+		return f, folders.Update(ctx, f)
+	}
+	return nil, ErrInvalidMapFolder
+}

@@ -1,0 +1,162 @@
+package project
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Access — доступ к карте папки: карта «только чтение» не принимает записей.
+type Access string
+
+const (
+	AccessEditable Access = "editable"
+	AccessReadOnly Access = "read-only"
+)
+
+// Sync — файлы карты против базы: в порядке, отстают от базы, изменены мимо приложения, их нет на диске.
+type Sync string
+
+const (
+	SyncOK      Sync = "ok"
+	SyncBehind  Sync = "behind"
+	SyncChanged Sync = "changed"
+	SyncMissing Sync = "missing"
+)
+
+// Fingerprint — отпечаток файла карты: путь от корня форка и sha256 содержимого; пустой SHA256 — файла нет.
+type Fingerprint struct {
+	Name   string
+	SHA256 string
+}
+
+// MapFile — файл карты на диске: путь от корня форка и содержимое; Absent — файла нет.
+type MapFile struct {
+	Name   string
+	Data   []byte
+	Absent bool
+}
+
+// Fingerprints — отпечатки файлов по порядку: sha256 содержимого, у файла, которого нет, — без хэша.
+func Fingerprints(files []MapFile) []Fingerprint {
+	out := make([]Fingerprint, 0, len(files))
+	for _, file := range files {
+		fp := Fingerprint{Name: file.Name}
+		if !file.Absent {
+			sum := sha256.Sum256(file.Data)
+			fp.SHA256 = hex.EncodeToString(sum[:])
+		}
+		out = append(out, fp)
+	}
+	return out
+}
+
+// LoadStamp — отметка загрузки, которая что-то изменила: кто и когда. Вид карты, открытый до неё, устарел.
+type LoadStamp struct {
+	By string
+	At time.Time
+}
+
+// MapFolder — папка одной карты в стратегии: доступ, отпечатки файлов, записанных или загруженных последними, счётчики
+// записей в базе и отметка загрузки. Revision растёт с каждой записью в карту, WrittenRevision — при каком Revision
+// файлы собраны или загружены: меньше — в базе есть записи, которых нет в файлах.
+type MapFolder struct {
+	ID              string
+	ProjectID       string
+	Slug            string
+	Access          Access
+	ReadOnlyReason  string
+	Files           []Fingerprint
+	Revision        int
+	WrittenRevision int
+	Loaded          *LoadStamp
+	Sync            Sync
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// slugPattern — папка карты в docs/xpm, как её называет утилита слоя.
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// MapFiles — файлы карты slug от корня форка, кроме читаемого map.md (его собирает утилита): файл слоя и файлы общего
+// контекста в папке карты, подготовка и учёт записей встреч — в ветке state.
+func MapFiles(slug string) []string {
+	layer, state := "docs/xpm/"+slug+"/", ".claude/skills/entrypoint/state/xpm/"+slug+"/"
+	return []string{
+		layer + "map.yaml", layer + "map.comments.yaml", layer + "map.changes.yaml", layer + "map.marks.yaml",
+		layer + "map.findings.yaml", state + "prep.yaml", state + "transcripts.yaml",
+	}
+}
+
+// NewMapFolder — папка карты при первой загрузке: файлов ещё нет, счётчики — 0, состояние — в порядке. Причина есть ровно
+// у «только чтение».
+func NewMapFolder(projectID, slug string, access Access, reason string) (*MapFolder, error) {
+	switch {
+	case len(slug) > maxSlugLen || !slugPattern.MatchString(slug):
+		return nil, ErrInvalidMapFolder
+	case access != AccessEditable && access != AccessReadOnly:
+		return nil, ErrInvalidMapFolder
+	case (access == AccessReadOnly) != (strings.TrimSpace(reason) != ""),
+		utf8.RuneCountInString(reason) > maxNameLen, strings.ContainsRune(reason, 0):
+		return nil, ErrInvalidMapFolder
+	}
+	return &MapFolder{ProjectID: projectID, Slug: slug, Access: access, ReadOnlyReason: reason, Files: []Fingerprint{}, Sync: SyncOK}, nil
+}
+
+// Ref — адрес карты целиком по канону слоёв методов.
+func (f *MapFolder) Ref() string { return "xpm:map:" + f.Slug }
+
+// Comparison — диск против записанного: Missing — файла слоя нет; Changed — файлы, чей отпечаток другой, по порядку
+// диска.
+type Comparison struct {
+	Missing bool
+	Changed []string
+}
+
+// Compare сверяет отпечатки диска с записанными: файл, которого не было и он появился, и файл, который пропал, — тоже
+// изменения. Состояние не меняется.
+func (f *MapFolder) Compare(actual []Fingerprint) Comparison {
+	layer := MapFiles(f.Slug)[0]
+	c := Comparison{Changed: []string{}}
+	for _, a := range actual {
+		c.Missing = c.Missing || a.Name == layer && a.SHA256 == ""
+		i := slices.IndexFunc(f.Files, func(r Fingerprint) bool { return r.Name == a.Name })
+		if i < 0 && a.SHA256 != "" || i >= 0 && f.Files[i].SHA256 != a.SHA256 {
+			c.Changed = append(c.Changed, a.Name)
+		}
+	}
+	return c
+}
+
+// NoteDisk отмечает итог сверки: нет файла слоя — нет файлов, есть изменения — изменены, иначе — отстают, если в базе
+// есть записи, которых нет в файлах, или в порядке.
+func (f *MapFolder) NoteDisk(c Comparison) {
+	switch {
+	case c.Missing:
+		f.Sync = SyncMissing
+	case len(c.Changed) > 0:
+		f.Sync = SyncChanged
+	case f.WrittenRevision < f.Revision:
+		f.Sync = SyncBehind
+	default:
+		f.Sync = SyncOK
+	}
+}
+
+// RecordLoaded запоминает загруженные файлы: их отпечатки и отметка загрузки — новые, файлы совпадают с базой. Зовут
+// его, только когда загрузка что-то изменила: повтор тех же файлов не трогает ни папку, ни отметку.
+func (f *MapFolder) RecordLoaded(files []Fingerprint, stamp LoadStamp) error {
+	if strings.TrimSpace(stamp.By) == "" || utf8.RuneCountInString(stamp.By) > maxNameLen || strings.ContainsRune(stamp.By, 0) ||
+		stamp.At.IsZero() {
+		return ErrInvalidMapFolder
+	}
+	f.Files = slices.Clone(files)
+	f.Loaded = &stamp
+	f.WrittenRevision = f.Revision
+	f.Sync = SyncOK
+	return nil
+}

@@ -15,10 +15,12 @@ var Module = fx.Module(
 	"internal/domain/project/module",
 	fx.Provide(
 		projectpg.NewRepository,
+		projectpg.NewMapFolderRepository,
 		func(a *appconfig.App) layertool.Config { return layertool.Config{ProjectsDir: a.ProjectsDir} },
 		strategyfork.New,
 		project.NewPolicy,
 		project.NewUsecase,
+		project.NewTrusted,
 		projecthttp.NewHandler,
 		func(u *project.Usecase) projecthttp.Usecase { return u },
 	),
