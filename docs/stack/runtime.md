@@ -16,8 +16,8 @@ status: draft
 ## Lifecycle
 Композиция `cmd/api/main.go` — как в скелете: `infraModules` (telemetry первым, logkit, pgkit, natskit, httpkit,
 timerkit), `platformModules` (config, authgate, сессии, brute-force, аудит, часы, платформа событий, пробы
-`/ready` Postgres и NATS), `domainModules` (`user`, `auth`), затем `httpModule`; `fx.Invoke` —
-`checkStopBudget` и `logStart`. Модули доменов карт встают в `domainModules` через `scaffold`.
+`/ready` Postgres и NATS), `domainModules` (`user`, `auth`, `project`, `xpm`, `journal`, `exchange`), затем
+`httpModule`; `fx.Invoke` — `checkStopBudget` и `logStart`. Новый домен встаёт в `domainModules` через `scaffold`.
 
 Условия старта и исключения — в `config.md` § Required env. Частям графа выше нужны три условия:
 - джобу очистки аудита — срок `AUDIT_RETENTION_DAYS`;

@@ -31,10 +31,12 @@ blocked-by: —
 - Встроенный проект с учебными картами, архив проекта, отключение проекта, подпись.
 
 ## Критерии приёмки
-- [ ] **AC1** — проект подключается по пути к форку внутри `PROJECTS_DIR`: путь вне папки проектов, без форка или с
+- [x] **AC1** — проект подключается по пути к форку внутри `PROJECTS_DIR`: путь вне папки проектов, без форка или с
   форматом слоя, которого не знает утилита образа, — отказ с кодом. Проверка: тесты домена `project` —
   `ErrOutsideProjects`, `ErrStrategyNotFound`, `ErrFormatVersionMismatch`, `ErrStrategyTaken`; `make check` →
   `✓ check clean`
+  - Подтверждено: `TestInspect_Refused` — `ErrOutsideProjects`, `ErrStrategyNotFound`, `ErrFormatVersionMismatch`;
+    `TestConnectProject_Errors` и `TestRepository` — `ErrStrategyTaken`; `make check` → `✓ check clean`
 - [x] **AC2** — карта клиники из файлов разобрана строго по схеме слоя: адреса частей совпадают с эталоном утилиты,
   лишнее поле и битая ссылка — отказ. Проверка: `make test PKG=./internal/domain/xpm/...` → PASS
   - Подтверждено: `make test PKG=./internal/domain/xpm/...` → `PASS: 2 пакет(ов) с тестами`, `OK`; `TestParse_Clinic`
@@ -155,9 +157,9 @@ blocked-by: —
 —
 
 ## Handoff
-- S8: код читает `PROJECTS_DIR` — блок INFRA-HANDOFF в `.claude/plans/handoff.md`.
+- Блок INFRA-HANDOFF о `PROJECTS_DIR`, операциях карт и миграциях `0010`–`0013` — в `.claude/plans/handoff.md`.
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка S1–S4.
-S7 закрыт: карты проекта и карта целиком — по API. Следующий — S8: ревью, документы стека, INFRA-HANDOFF и отметки
-плана `onboarding`.
+S1–S7 закрыты, AC1–AC4 подтверждены. S8: документы стека, INFRA-HANDOFF и отметки S4 и AC3 плана `onboarding` —
+по коду; ревью кода и безопасности ведёт отдельный агент, его итог закрывает S8 и AC5.

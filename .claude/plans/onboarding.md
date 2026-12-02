@@ -35,8 +35,11 @@ blocked-by: stable стека (Q1)
 - [x] **AC2** — module path, README, CONTRIBUTING и SECURITY — проекта. Проверка: `head -1 go.mod` →
   `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
   - Подтверждено: `head -1 go.mod` → `module git.stit.tech/stit-core-app/backend`; `make check` → `✓ check clean`
-- [ ] **AC3** — домены карт КПО в графе `cmd/api`. Проверка: `make check` → `✓ check clean`, модули доменов в
+- [x] **AC3** — домены карт КПО в графе `cmd/api`. Проверка: `make check` → `✓ check clean`, модули доменов в
   `domainModules`
+  - Подтверждено: `domainModules` в `cmd/api/main.go` — `project`, `xpm`, `journal` и `exchange` рядом с `user` и
+    `auth`; `make check` → `✓ check clean`; `make e2e` → 17 passed: `test_connect_load_read_maps` подключает
+    учебный форк, грузит и читает его карту через стек
 - [ ] **AC4** — канал обвязки без push. Проверка: `git remote get-url --push template` → `no_push`; `make doctor` →
   строка `template:`
 - [ ] **AC5** — A.3 и Phase B `/de-template` сделаны по stable-стеку. Проверка: в `.env.example` есть каждая строка
@@ -92,9 +95,14 @@ blocked-by: stable стека (Q1)
     `make e2e` → 16 passed. Review: отдельный агент, `/security-review` S8 — high 0, medium 0, low 1 (L1 — выкатка,
     закрыт блоком INFRA-HANDOFF)
 ### Домены и финал
-- [ ] **S4** — домены карт КПО по черновику доменов — карта из файлов в базе, чтение по API
+- [x] **S4** — домены карт КПО по черновику доменов — карта из файлов в базе, чтение по API
   - Ведёт план `kpo-maps-read`, сроки — в нём.
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC3 · Зависит от: S3, S7
+  - Сделано: план `kpo-maps-read` — домены `project`, `xpm`, `journal` и `exchange`, миграции `0010`–`0013`: проект
+    подключает форк из папки проектов, «сборка» грузит карты в базу после проверки утилитой слоя, карты проекта и
+    карта целиком — по API; документы стека и INFRA-HANDOFF — по коду; коммиты от `a176b05`. `make check` →
+    `✓ check clean`, `make e2e` → 17 passed. Review: ревью кода и безопасности — шаг S8 плана `kpo-maps-read`,
+    отдельным агентом; итог — в нём
 - [ ] **S5** — 10 мин: домены идентичности — `own`: `auth` и `user` остаются доменами проекта, `verification` снят в S7
   - Проверка: `make check` → `✓ check clean` · Зависит от: S4
 - [ ] **S6** — 5 мин: финал — версия обвязки в `make doctor`, push в шаблон закрыт, план удалён
@@ -140,4 +148,5 @@ blocked-by: stable стека (Q1)
 `/de-template` пройден целиком: S3 закрыл A.3 и Phase B по стеку с «да», AC2 подтверждён, seed INFRA-HANDOFF — в
 `handoff.md`. Стек — `draft`: S2, AC1 и AC5 ждут слова `stable`. S7 и S8 закрыты: регистрации и `verification` нет,
 учётная запись одна; правки агента отличаются по метке входа; ревью безопасности обоих шагов пройдено, проверки AC7
-прошли — в «Сделано» S8. В работе — S4: домены карт КПО, план `kpo-maps-read`.
+прошли — в «Сделано» S8. S4 закрыт: карты КПО из файлов форка — в базе, чтение — по API, AC3 подтверждён; ревью
+диффа — шаг S8 плана `kpo-maps-read`. Следующий — S5: домены идентичности.
