@@ -36,8 +36,10 @@ var (
 	}
 	pulled   = []exchange.ChangeItem{{Ref: "xpm:lane:clinic/patient", Op: "добавление", After: json.RawMessage(`{"id":"patient"}`)}}
 	added    = []exchange.ChangeItem{{Ref: "xpm:point:clinic/18", Op: "добавление", After: json.RawMessage(`{"id":"18"}`)}}
-	replayed = &exchange.Replay{Items: []exchange.ChangeItem{{Ref: "xpm:map:clinic", Op: "добавление"}}, Refs: []string{"xpm:map:clinic"}}
-	edited   = []byte("xpm: 4\n# правка\n")
+	replayed = &exchange.Replay{
+		Items: []exchange.ChangeItem{{Ref: "xpm:map:clinic", Op: "добавление"}}, Refs: []string{"xpm:map:clinic"}, Version: 4,
+	}
+	edited = []byte("xpm: 4\n# правка\n")
 )
 
 // arrangeCheck — итог правки на снимке форка: файл правок журнала после записи и проверка утилитой слоя без ошибок.
@@ -192,6 +194,25 @@ func TestEditMap_BodyHash(t *testing.T) {
 	}
 }
 
+// Вид устарел — журнал ушёл вперёд от версии, которую видел автор: 409 до расчёта правки, а не отказ расчёта по
+// карте, которую автор не видел.
+func TestEditMap_StaleBeforePlan(t *testing.T) {
+	t.Parallel()
+	uc, m := newUC(t)
+	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
+	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
+	ahead := *replayed
+	ahead.Version = 5
+	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(&ahead, nil).Once()
+
+	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
+
+	require.ErrorIs(t, err, exchange.ErrStaleVersion)
+	require.Nil(t, got)
+}
+
 // Не админ и запрос без личности — отказ до портов; агент — свой отказ: правки агента разобрать ещё негде; ключ
 // запроса не UUID — отказ до журнала.
 func TestEditMap_Refused(t *testing.T) {
@@ -212,8 +233,8 @@ func TestEditMap_Refused(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrInvalidRequestID)
 }
 
-// Ошибка любого шага — ошибка правки: подпись, замок папки, журнал, расчёт, перенос без отметки загрузки, запись в
-// журнал, файл правок, проверка итога утилитой слоя и запись карты.
+// Ошибка любого шага — ошибка правки: подпись, замок папки, журнал, расчёт, запись в журнал, файл правок, проверка итога
+// утилитой слоя и запись карты.
 func TestEditMap_Fails(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
@@ -255,15 +276,6 @@ func TestEditMap_Fails(t *testing.T) {
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(nil, exchange.ErrBrokenReference).Once()
 		}, exchange.ErrBrokenReference},
-		{"pull without a load", func(t *testing.T, m ucMocks) {
-			saved := 0
-			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
-			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
-			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
-			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
-			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{Pull: pulled, Items: added, Save: saveIn(t, &saved)}, nil).Once()
-		}, exchange.ErrMapNotFound},
 		{"record", func(t *testing.T, m ucMocks) {
 			saved := 0
 			arrangeEdit(t, m, &saved)
@@ -318,12 +330,33 @@ func TestEditMap_Fails(t *testing.T) {
 	}
 }
 
+// Перенос у папки без отметки загрузки — сбой состояния папки, а не «карты нет»: 409 с выходом — загрузить карту,
+// которая поставит отметку, а не 404.
+func TestEditMap_PullWithoutLoad(t *testing.T) {
+	t.Parallel()
+	uc, m := newUC(t)
+	saved := 0
+	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
+	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
+	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
+	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{Pull: pulled, Items: added, Save: saveIn(t, &saved)}, nil).Once()
+
+	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
+
+	require.ErrorIs(t, err, exchange.ErrFilesDiverged)
+	require.ErrorContains(t, err, "map clinic has a pull without a load stamp")
+	require.Nil(t, got)
+	require.Zero(t, saved)
+}
+
 // Отмена своей последней правки: её номер — значение, элементы правки — расчёту отмены; в журнал ложится правка undo.
 func TestEditMap_Undo(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
 	saved := 0
-	own := &exchange.Replay{Items: replayed.Items, Refs: replayed.Refs, Own: &exchange.OwnChange{N: 5, Items: added}}
+	own := &exchange.Replay{Items: replayed.Items, Refs: replayed.Refs, Own: &exchange.OwnChange{N: 5, Items: added}, Version: 5}
 	undo := exchange.EditMapInput{
 		ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: json.RawMessage(`5`), Expected: 5, Seen: &seen,
 		RequestID: requestID,
@@ -376,7 +409,7 @@ func TestEditMap_UndoRefused(t *testing.T) {
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, mock.Anything).Return(nil, nil).Once()
-			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(&exchange.Replay{Own: tc.own}, nil).Once()
+			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(&exchange.Replay{Own: tc.own, Version: 5}, nil).Once()
 			undo := exchange.EditMapInput{
 				ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: json.RawMessage(tc.value), Expected: 5,
 				Seen: &seen, RequestID: requestID,

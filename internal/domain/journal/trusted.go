@@ -79,7 +79,7 @@ func (t *Trusted) Replay(ctx context.Context, projectID, slug, by string) (*Repl
 	if err := withItems(j, t.d.Codec); err != nil {
 		return nil, err
 	}
-	return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by)}, nil
+	return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}, nil
 }
 
 // RecordInput — правки в журнал карты slug проекта по порядку: отложенный перенос, за ним правка. Expected — версия

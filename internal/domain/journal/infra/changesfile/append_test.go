@@ -107,6 +107,25 @@ func TestAppend_Rewrites(t *testing.T) {
 	}
 }
 
+// Последнее значение файла без перевода строки в конце — блок «|»: дозапись дала бы ему перевод строки, поэтому файл
+// пишется целиком, и прежние правки читаются как были.
+func TestAppend_BlockAtTheEnd(t *testing.T) {
+	t.Parallel()
+	codec := changesfile.New()
+	src := "context: 1\nmap: xpm:map:clinic\nchanges:\n  - n: 1\n    at: \"2026-11-29T14:05:00+03:00\"\n    by: агент\n" +
+		"    action: confirm\n    items:\n      - ref: xpm:point:clinic/3\n        op: удаление\n        before: |\n          текст"
+	old, err := codec.Parse([]byte(src))
+	require.NoError(t, err)
+	require.JSONEq(t, `"текст"`, string(old.Changes[0].Items[0].Before))
+
+	got, err := codec.Append([]byte(src), "xpm:map:clinic", added)
+
+	require.NoError(t, err)
+	doc, err := codec.Parse(got)
+	require.NoError(t, err)
+	require.Equal(t, append(old.Changes, added...), doc.Changes, "the old block value keeps its text")
+}
+
 // Файл не YAML или не по схеме и значение элемента не JSON — ErrInvalidJournal; файл больше предела писателя — тоже.
 func TestAppend_Invalid(t *testing.T) {
 	t.Parallel()

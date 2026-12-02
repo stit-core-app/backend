@@ -1,6 +1,7 @@
 package journal
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -90,6 +91,8 @@ func invalid(c Change, n int, changes []Change) string {
 		return "at, by or action not by the schema"
 	case len(c.Refs) == 0 || slices.ContainsFunc(c.Refs, func(r string) bool { return !refPattern.MatchString(r) }):
 		return "no items or an item address not by the schema"
+	case slices.ContainsFunc(c.Items, func(it Item) bool { return withNUL(it.Before) || withNUL(it.After) }):
+		return "a value with the NUL character"
 	case !slices.Contains([]string{"", StateAssumed, StateCollision, StateConfirmed, StateRejected}, c.State):
 		return fmt.Sprintf("unknown state %q", c.State)
 	case (c.Decided != nil) != (c.State == StateConfirmed || c.State == StateRejected):
@@ -98,6 +101,20 @@ func invalid(c Change, n int, changes []Change) string {
 		return "decided is not a later confirm or reject of this journal"
 	}
 	return ""
+}
+
+// withNUL — есть ли в значении JSON символ NUL: его не держат ни JSONB, ни строки базы.
+func withNUL(v json.RawMessage) bool {
+	dec := json.NewDecoder(bytes.NewReader(v))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if s, ok := tok.(string); ok && strings.ContainsRune(s, 0) {
+			return true
+		}
+	}
 }
 
 func decidedBy(d Decision, n int, changes []Change) bool {

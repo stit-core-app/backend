@@ -39,7 +39,7 @@ func (c Codec) Append(source []byte, mapRef string, changes []journal.Change) ([
 	if err != nil {
 		return nil, err
 	}
-	if out, ok := c.appendTail(source, &doc, items, len(old.Changes)+len(changes)); ok {
+	if out, ok := c.appendTail(source, &doc, items, old.Changes); ok {
 		return out, nil
 	}
 	layeryaml.Order(&doc, reflect.TypeFor[file]())
@@ -63,8 +63,9 @@ func written(out []byte, err error) ([]byte, error) {
 }
 
 // appendTail — дозапись в конец: список правок — последний ключ, пишется блоком, его первый пункт начинается с «- »,
-// а итог читается с want правками.
-func (c Codec) appendTail(source []byte, doc *yaml.Node, items []*yaml.Node, want int) ([]byte, bool) {
+// а итог читается прежними правками old как были и всеми новыми: перевод строки, который дозапись ставит в конец
+// файла, меняет значение блока «|» в конце.
+func (c Codec) appendTail(source []byte, doc *yaml.Node, items []*yaml.Node, old []journal.Change) ([]byte, bool) {
 	root := doc.Content[0]
 	last := root.Content[len(root.Content)-1]
 	if root.Content[len(root.Content)-2].Value != "changes" || last.Kind != yaml.SequenceNode ||
@@ -85,7 +86,8 @@ func (c Codec) appendTail(source []byte, doc *yaml.Node, items []*yaml.Node, wan
 		out = append(out, '\n')
 	}
 	out = append(out, tail...)
-	if d, err := c.Parse(out); err != nil || len(d.Changes) != want {
+	d, err := c.Parse(out)
+	if err != nil || len(d.Changes) != len(old)+len(items) || !reflect.DeepEqual(d.Changes[:len(old)], old) {
 		return nil, false
 	}
 	return out, true

@@ -3,6 +3,7 @@ package exchange
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
@@ -57,8 +58,9 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 	return out, nil
 }
 
-// edit — правка в транзакции: замок папки и сверка с диском, журнал для сборки карты, расчёт правки, перенос и правка
-// в журнал, карта в базу. Повтор ключа, который ждал замок папки, пока писал первый запрос, отдаёт его правку до
+// edit — правка в транзакции: замок папки и сверка с диском, журнал для сборки карты и сверка его версии с той, что
+// видел автор, — до расчёта: устаревший вид получает 409, а не отказ расчёта, — расчёт правки, перенос и правка в
+// журнал, карта в базу. Повтор ключа, который ждал замок папки, пока писал первый запрос, отдаёт его правку до
 // расчёта: по карте, где правка уже есть, расчёт отказал бы.
 func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (*EditMapOutput, error) {
 	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen)
@@ -71,6 +73,9 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (
 	journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by)
 	if err != nil {
 		return nil, err
+	}
+	if in.Expected != journal.Version {
+		return nil, ErrStaleVersion
 	}
 	input := MapEditInput{
 		ProjectID: in.ProjectID, Slug: in.Slug, Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value,
@@ -88,7 +93,7 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (
 	drafts := []Draft{}
 	if len(edit.Pull) > 0 {
 		if loaded == nil {
-			return nil, ErrMapNotFound
+			return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrFilesDiverged, in.Slug)
 		}
 		drafts = append(drafts, Draft{At: stamp(loaded.At), By: loaded.By, Action: actionPull, Items: edit.Pull})
 	}

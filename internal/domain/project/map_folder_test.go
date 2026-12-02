@@ -205,6 +205,8 @@ func TestMapFolder_RecordLoaded_InvalidStamp(t *testing.T) {
 func TestMapFolder_GateWrite(t *testing.T) {
 	t.Parallel()
 	seen, earlier := stamp.At, stamp.At.Add(-time.Second)
+	nearLater, nearEarlier := stamp.At.Add(999*time.Microsecond), stamp.At.Add(-999*time.Microsecond)
+	msLater, msEarlier := stamp.At.Add(time.Millisecond), stamp.At.Add(-time.Millisecond)
 	tests := []struct {
 		name   string
 		folder func(f *project.MapFolder)
@@ -214,10 +216,14 @@ func TestMapFolder_GateWrite(t *testing.T) {
 		{"view after the last load", func(*project.MapFolder) {}, &seen, nil},
 		{"files behind the base", func(f *project.MapFolder) { f.Sync = project.SyncBehind }, &seen, nil},
 		{"never loaded, view without a load", func(f *project.MapFolder) { f.Loaded = nil }, nil, nil},
+		{"the load through a millisecond clock, later", func(*project.MapFolder) {}, &nearLater, nil},
+		{"the load through a millisecond clock, earlier", func(*project.MapFolder) {}, &nearEarlier, nil},
 		{"read-only", func(f *project.MapFolder) { f.Access, f.Sync = project.AccessReadOnly, project.SyncChanged }, &seen, project.ErrReadOnly},
 		{"files changed", func(f *project.MapFolder) { f.Sync = project.SyncChanged }, &earlier, project.ErrFilesChanged},
 		{"files missing", func(f *project.MapFolder) { f.Sync = project.SyncMissing }, &seen, project.ErrFilesChanged},
 		{"view before the last load", func(*project.MapFolder) {}, &earlier, project.ErrStaleView},
+		{"a millisecond after the load", func(*project.MapFolder) {}, &msLater, project.ErrStaleView},
+		{"a millisecond before the load", func(*project.MapFolder) {}, &msEarlier, project.ErrStaleView},
 		{"view without the load", func(*project.MapFolder) {}, nil, project.ErrStaleView},
 		{"view of a load the folder does not have", func(f *project.MapFolder) { f.Loaded = nil }, &seen, project.ErrStaleView},
 	}

@@ -177,10 +177,16 @@ func (f *MapFolder) GateWrite(seen *time.Time) error {
 		return ErrReadOnly
 	case f.Sync == SyncChanged || f.Sync == SyncMissing:
 		return ErrFilesChanged
-	case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
+	case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !sameLoad(f.Loaded.At, *seen):
 		return ErrStaleView
 	}
 	return nil
+}
+
+// sameLoad — та же отметка загрузки до миллисекунды: кабинет вправе провести её через Date JS.
+func sameLoad(at, seen time.Time) bool {
+	d := at.Sub(seen)
+	return d < time.Millisecond && d > -time.Millisecond
 }
 
 // NoteWrite — в карту записали: счётчик записей растёт, файлы отстают от базы.

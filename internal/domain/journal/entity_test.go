@@ -1,6 +1,7 @@
 package journal_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -57,8 +58,8 @@ func TestNewJournal_NoFile(t *testing.T) {
 	require.Empty(t, j.Locked())
 }
 
-// Не по схеме — ErrInvalidJournal: адрес другой карты, номера не по порядку с 1, значения не по образцам, статус и
-// разбор не друг к другу.
+// Не по схеме — ErrInvalidJournal: адрес другой карты, номера не по порядку с 1, значения не по образцам или с символом
+// NUL, статус и разбор не друг к другу.
 func TestNewJournal_Invalid(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -78,6 +79,11 @@ func TestNewJournal_Invalid(t *testing.T) {
 		{"action not a slug", "clinic", func(d *journal.Document) { d.Changes[0].Action = "Rename" }},
 		{"no items", "clinic", func(d *journal.Document) { d.Changes[0].Refs = nil }},
 		{"item address", "clinic", func(d *journal.Document) { d.Changes[1].Refs[1] = "point 1" }},
+		{"NUL in a value", "clinic", func(d *journal.Document) {
+			d.Changes[0].Items = []journal.Item{{
+				Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"a"`), After: json.RawMessage(`"a\u0000"`),
+			}}
+		}},
 		{"unknown state", "clinic", func(d *journal.Document) { d.Changes[3].State = "черновик" }},
 		{"decided without a decided state", "clinic", func(d *journal.Document) { d.Changes[1].State = journal.StateAssumed }},
 		{"decided state without decided", "clinic", func(d *journal.Document) { d.Changes[1].Decided = nil }},

@@ -3920,6 +3920,19 @@ internal/domain/exchange/usecase.go
 + if err != nil {
 + 	m = &Map{}
 
+## exchange-551 usecase — view: карта читается раньше журнала
+internal/domain/exchange/usecase.go
+- j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
+- if err != nil {
+- 	return nil, err
+- }
+- m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
++ m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
++ if err != nil {
++ 	return nil, err
++ }
++ j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
+
 ## exchange-49 policy — CanReadMaps: админ не читает карты
 internal/domain/exchange/policy.go
 - func (p *Policy) CanReadMaps(_ context.Context, caller identity.Identity) policy.Decision {
@@ -4324,18 +4337,33 @@ internal/domain/project/map_folder.go
 
 ## project-203 map_folder — GateWrite: вид до последней загрузки принимает запись
 internal/domain/project/map_folder.go
-- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
+- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !sameLoad(f.Loaded.At, *seen):
 + case (f.Loaded == nil) != (seen == nil):
 
 ## project-204 map_folder — GateWrite: вид без отметки у загруженной карты принимает запись
 internal/domain/project/map_folder.go
-- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
-+ case f.Loaded != nil && seen != nil && !f.Loaded.At.Equal(*seen):
+- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !sameLoad(f.Loaded.At, *seen):
++ case f.Loaded != nil && seen != nil && !sameLoad(f.Loaded.At, *seen):
 
-## project-205 map_folder — GateWrite: та же загрузка в другом поясе — устаревший вид
+## project-205 map_folder — sameLoad: та же загрузка в другом поясе или через часы JS — устаревший вид
 internal/domain/project/map_folder.go
-- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
-+ case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && f.Loaded.At != *seen:
+- return d < time.Millisecond && d > -time.Millisecond
++ return at == seen
+
+## project-409 map_folder — sameLoad: миллисекунда после загрузки — та же загрузка
+internal/domain/project/map_folder.go
+- return d < time.Millisecond && d > -time.Millisecond
++ return d <= time.Millisecond && d > -time.Millisecond
+
+## project-410 map_folder — sameLoad: миллисекунда до загрузки — та же загрузка
+internal/domain/project/map_folder.go
+- return d < time.Millisecond && d > -time.Millisecond
++ return d < time.Millisecond && d >= -time.Millisecond
+
+## project-411 map_folder — sameLoad: отметка через часы JS — устаревший вид
+internal/domain/project/map_folder.go
+- return d < time.Millisecond && d > -time.Millisecond
++ return at.Equal(seen)
 
 ## project-206 map_folder — NoteWrite: счётчик записей не растёт
 internal/domain/project/map_folder.go
@@ -4939,6 +4967,11 @@ internal/domain/exchange/usecase_edit.go
 - if loaded == nil {
 + if loaded == nil && false {
 
+## exchange-552 usecase — edit: перенос без отметки загрузки — «карты нет»
+internal/domain/exchange/usecase_edit.go
+- return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrFilesDiverged, in.Slug)
++ return nil, ErrMapNotFound
+
 ## exchange-305 usecase — edit: перенос не ложится в журнал
 internal/domain/exchange/usecase_edit.go
 - if len(edit.Pull) > 0 {
@@ -5482,8 +5515,8 @@ internal/domain/journal/policy.go
 
 ## journal-406 trusted — Replay: своя правка — не автора
 internal/domain/journal/trusted.go
-- return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by)}, nil
-+ return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-")}, nil
+- return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}, nil
++ return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-"), Version: j.Version()}, nil
 
 ## journal-410 trusted — Recorded: ключ правки, которой нет в прочитанном журнале, — паника
 internal/domain/journal/trusted.go
@@ -5514,6 +5547,40 @@ internal/domain/journal/infra/postgres/repository.go
 internal/domain/journal/infra/postgres/repository.go
 - return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n), BodyHash: hash})
 + return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n), BodyHash: hash[:0]})
+
+## journal-416 trusted — Replay: версия журнала не та
+internal/domain/journal/trusted.go
+- return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}, nil
++ return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version() + 1}, nil
+
+## journal-417 entity — invalid: NUL в значении до принят
+internal/domain/journal/entity.go
+- case slices.ContainsFunc(c.Items, func(it Item) bool { return withNUL(it.Before) || withNUL(it.After) }):
++ case slices.ContainsFunc(c.Items, func(it Item) bool { return withNUL(it.After) }):
+
+## journal-418 entity — invalid: NUL в значении после принят
+internal/domain/journal/entity.go
+- case slices.ContainsFunc(c.Items, func(it Item) bool { return withNUL(it.Before) || withNUL(it.After) }):
++ case slices.ContainsFunc(c.Items, func(it Item) bool { return withNUL(it.Before) }):
+
+## journal-419 entity — withNUL: значение без NUL — с NUL
+internal/domain/journal/entity.go
+- tok, err := dec.Token()
+- if err != nil {
+- 	return false
++ tok, err := dec.Token()
++ if err != nil {
++ 	return true
+
+## journal-420 entity — withNUL: NUL в строке не замечен
+internal/domain/journal/entity.go
+- if s, ok := tok.(string); ok && strings.ContainsRune(s, 0) {
++ if s, ok := tok.(string); ok && strings.ContainsRune(s, 1) {
+
+## journal-421 changesfile — appendTail: прежние правки после дозаписи не сверяются
+internal/domain/journal/infra/changesfile/append.go
+- if err != nil || len(d.Changes) != len(old)+len(items) || !reflect.DeepEqual(d.Changes[:len(old)], old) {
++ if err != nil || len(d.Changes) != len(old)+len(items) {
 
 ## exchange-400 policy — undoable: номер не числом — не отказ
 internal/domain/exchange/policy.go
@@ -5915,6 +5982,16 @@ internal/domain/exchange/delivery/http/handler.go
 - requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 + requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusConflict, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 
+## exchange-549 usecase — edit: устаревшая версия доходит до расчёта правки
+internal/domain/exchange/usecase_edit.go
+- if in.Expected != journal.Version {
++ if in.Expected != journal.Version && false {
+
+## exchange-550 adapters — Replay: версия журнала не доходит до правки
+internal/domain/exchange/module/adapters.go
+- out := &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs, Version: r.Version}
++ out := &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs}
+
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go
 - if jh.Version > 0 {
@@ -6274,8 +6351,8 @@ internal/domain/journal/infra/changesfile/append.go
 
 ## journal-105 changesfile — appendTail: итог дозаписи не сверяется
 internal/domain/journal/infra/changesfile/append.go
-- 	if d, err := c.Parse(out); err != nil || len(d.Changes) != want {
-+ 	if d, err := c.Parse(out); (err != nil || len(d.Changes) != want) && false {
+- 	if err != nil || len(d.Changes) != len(old)+len(items) || !reflect.DeepEqual(d.Changes[:len(old)], old) {
++ 	if (err != nil || len(d.Changes) != len(old)+len(items) || !reflect.DeepEqual(d.Changes[:len(old)], old)) && false {
 
 ## journal-106 changesfile — changeNode: элемент без поля пишется с пустым полем
 internal/domain/journal/infra/changesfile/append.go

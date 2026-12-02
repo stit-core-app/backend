@@ -235,13 +235,14 @@ func (uc *Usecase) authorizeRead(ctx context.Context) error {
 	return nil
 }
 
-// view — карта папки f: карта и журнал из базы.
+// view — карта папки f: журнал и карта из базы. Журнал — первым: правка, записанная между чтениями, даёт вид со старой
+// версией, и следующая правка с ним — 409, а не запись поверх того, чего автор не видел.
 func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapView, error) {
-	m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
+	j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
 	if err != nil {
 		return nil, err
 	}
-	j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
+	m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
 	if err != nil {
 		return nil, err
 	}

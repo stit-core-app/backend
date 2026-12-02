@@ -136,7 +136,7 @@ type ExchangeEditMapInput struct {
 		Target          ExchangeChangeTarget `json:"target"`
 		Value           json.RawMessage      `json:"value,omitempty"  doc:"Значение действия по схеме слоя: элемент без id, значение поля, линия, место узла, сосед дорожки или номер отменяемой правки"`
 		ExpectedVersion int                  `json:"expected_version" doc:"Версия журнала карты, которую видел кабинет: version из getMap или из ответа прошлой правки"                                                                                                                                     minimum:"0"`
-		SeenLoad        *time.Time           `json:"seen_load"        doc:"Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали"`
+		SeenLoad        *time.Time           `json:"seen_load"        doc:"Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали; сверяется до миллисекунды"`
 		RequestID       string               `json:"request_id"       doc:"Ключ запроса — новый UUID на правку: повтор с ним отдаёт записанную правку"                                                                                                                                                      format:"uuid"`
 	}
 }

@@ -264,6 +264,7 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	item := exchange.ChangeItem{Ref: rename.Ref, Field: "name", Op: "изменение", Before: rename.Before, After: rename.After}
 	require.Equal(t, &exchange.Replay{
 		Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref}, Own: &exchange.OwnChange{N: 1, Items: []exchange.ChangeItem{item}},
+		Version: 1,
 	}, replay)
 	done, err := a.Recorded(ctx, "p1", "clinic", "r1", "h1")
 	require.NoError(t, err)

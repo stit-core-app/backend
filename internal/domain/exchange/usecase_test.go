@@ -277,13 +277,14 @@ func TestListMaps_PastTheEnd(t *testing.T) {
 	require.Empty(t, list)
 }
 
-// Карта целиком — снимок файла и он же деревом, порядок списков, неразобранные правки и занятые элементы.
+// Карта целиком — снимок файла и он же деревом, порядок списков, неразобранные правки и занятые элементы; журнал
+// читается раньше карты.
 func TestGetMap(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}, clinicFolder}, nil).Once()
-	m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once()
-	m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(clinicLog, nil).Once()
+	logRead := m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(clinicLog, nil).Once()
+	m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once().NotBefore(logRead)
 
 	view, err := uc.GetMap(identitytest.Admin("a1"), "p1", "clinic")
 
@@ -312,6 +313,7 @@ func TestReadMaps_Refused(t *testing.T) {
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.MapHead{}, nil).Once()
 			m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
 				Return(map[string]exchange.JournalHead{"clinic": {Version: 4}}, nil).Once()
+			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(clinicLog, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrMapNotFound).Once()
 		}, exchange.ErrMapNotFound},
 		{"journal", func(m ucMocks) {
@@ -319,12 +321,12 @@ func TestReadMaps_Refused(t *testing.T) {
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
 				Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу"}}, nil).Once()
 			m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(nil, failure).Once()
-			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once()
 			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		}, failure},
 		{"heads", func(m ucMocks) {
 			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Twice()
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(nil, failure).Once()
+			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(clinicLog, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		}, failure},
 		{"no journal", func(m ucMocks) {
@@ -332,7 +334,6 @@ func TestReadMaps_Refused(t *testing.T) {
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
 				Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу"}}, nil).Once()
 			m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.JournalHead{}, nil).Once()
-			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once()
 			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrMapNotFound).Once()
 		}, exchange.ErrMapNotFound},
 	}

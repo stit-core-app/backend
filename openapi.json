@@ -283,7 +283,7 @@
             "type": "string"
           },
           "seen_load": {
-            "description": "Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали",
+            "description": "Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали; сверяется до миллисекунды",
             "format": "date-time",
             "type": [
               "string",

@@ -307,7 +307,7 @@ func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug, by string
 	if err != nil {
 		return nil, mapWriterErr(err)
 	}
-	out := &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs}
+	out := &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs, Version: r.Version}
 	if r.Own != nil {
 		out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
 	}

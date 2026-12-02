@@ -39,8 +39,9 @@ func TestJournal_Record(t *testing.T) {
 	require.Equal(t, "xpm:point:clinic/2", j.Changes[5].Items[0].Ref, "the journal keeps its own copy of the items")
 }
 
-// Правка не по схеме — ErrInvalidChange: нет элементов, адрес или поле не по образцу, значение не JSON, значения не по
-// виду правки, вид неизвестен, время, подпись или действие не по образцу. Элемент неразобранной правки — ErrLocked.
+// Правка не по схеме — ErrInvalidChange: нет элементов, адрес или поле не по образцу, значение не JSON или с символом
+// NUL, значения не по виду правки, вид неизвестен, время, подпись или действие не по образцу. Элемент неразобранной
+// правки — ErrLocked.
 func TestJournal_Record_Refused(t *testing.T) {
 	t.Parallel()
 	ok := rename("Прийти", "Прийти к врачу")
@@ -55,6 +56,10 @@ func TestJournal_Record_Refused(t *testing.T) {
 		{"field", func(d *journal.Draft) { d.Items[0].Field = "Name" }, journal.ErrInvalidChange},
 		{"before not JSON", func(d *journal.Draft) { d.Items[0].Before = json.RawMessage(`{`) }, journal.ErrInvalidChange},
 		{"after not JSON", func(d *journal.Draft) { d.Items[0].After = json.RawMessage(`{`) }, journal.ErrInvalidChange},
+		{"NUL in a value after", func(d *journal.Draft) { d.Items[0].After = json.RawMessage(`"a\u0000b"`) }, journal.ErrInvalidChange},
+		{"NUL in a key before", func(d *journal.Draft) {
+			d.Items[0].Before = json.RawMessage(`{"name":[1,{"a\u0000":"b"}]}`)
+		}, journal.ErrInvalidChange},
 		{"add with before", func(d *journal.Draft) { d.Items[0].Op = journal.OpAdd }, journal.ErrInvalidChange},
 		{"remove with after", func(d *journal.Draft) { d.Items[0].Op = journal.OpRemove }, journal.ErrInvalidChange},
 		{"change without before", func(d *journal.Draft) { d.Items[0].Before = nil }, journal.ErrInvalidChange},
@@ -88,6 +93,7 @@ func TestJournal_Record_Refused(t *testing.T) {
 	require.NoError(t, err)
 	for _, it := range []journal.Item{
 		{Ref: "xpm:lane:clinic/a", Op: journal.OpAdd, After: value},
+		{Ref: "xpm:lane:clinic/a", Op: journal.OpAdd, After: json.RawMessage(`{"name":"\\u0000"}`)},
 		{Ref: "xpm:lane:clinic/a", Op: journal.OpRemove, Before: value},
 		{Ref: "xpm:lane:clinic/a", Op: journal.OpMove, Before: json.RawMessage(`"b"`), After: json.RawMessage(`null`)},
 	} {

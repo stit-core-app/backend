@@ -388,9 +388,10 @@ func TestTrusted_Replay(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, &journal.Replay{
-		Items: []journal.Item{fromFile[0], rename("Прийти к врачу", "Прийти в клинику")},
-		Refs:  []string{"xpm:point:clinic/2", "xpm:point:clinic/3"},
-		Own:   &legacy().Changes[1],
+		Items:   []journal.Item{fromFile[0], rename("Прийти к врачу", "Прийти в клинику")},
+		Refs:    []string{"xpm:point:clinic/2", "xpm:point:clinic/3"},
+		Own:     &legacy().Changes[1],
+		Version: 2,
 	}, got)
 }
 
@@ -424,5 +425,5 @@ func TestTrusted_Replay_ItemsInBase(t *testing.T) {
 	got, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
 
 	require.NoError(t, err)
-	require.Equal(t, &journal.Replay{Items: items, Refs: []string{"xpm:point:clinic/2"}}, got, "no own edits")
+	require.Equal(t, &journal.Replay{Items: items, Refs: []string{"xpm:point:clinic/2"}, Version: 1}, got, "no own edits")
 }
