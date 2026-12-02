@@ -1,6 +1,10 @@
 package http
 
-import "git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+import (
+	"time"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+)
 
 type ExchangeLoadInput struct {
 	ID string `doc:"ID проекта" maxLength:"64" path:"id"`
@@ -37,4 +41,92 @@ func (v *ExchangeReportView) FromReport(r *exchange.LoadReport) {
 			v.Maps[i].Findings[j] = ExchangeFindingView{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
 		}
 	}
+}
+
+type ExchangeMapsInput struct {
+	ID string `doc:"ID проекта" maxLength:"64" path:"id"`
+}
+
+type ExchangeMapsOutput struct {
+	Body struct {
+		Data []ExchangeMapSummaryView `json:"data"`
+	}
+}
+
+type ExchangeMapInput struct {
+	ID  string `doc:"ID проекта"                        maxLength:"64"  path:"id"`
+	Map string `doc:"Папка карты в docs/xpm"            maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+}
+
+type ExchangeMapOutput struct {
+	Body struct {
+		Data ExchangeMapView `json:"data"`
+	}
+}
+
+type ExchangeStampView struct {
+	By string    `json:"by"`
+	At time.Time `json:"at"`
+}
+
+type ExchangeFolderView struct {
+	Access         string             `json:"access"                     enum:"editable,read-only"`
+	ReadOnlyReason string             `json:"read_only_reason,omitempty"`
+	Sync           string             `json:"sync"                       enum:"ok,behind,changed,missing"`
+	Loaded         *ExchangeStampView `json:"loaded,omitempty"`
+}
+
+type ExchangeMapSummaryView struct {
+	Map     string             `json:"map"`
+	Ref     string             `json:"ref"`
+	Name    string             `json:"name"`
+	Status  string             `json:"status"  enum:"draft,stable"`
+	Version int                `json:"version"`
+	Folder  ExchangeFolderView `json:"folder"`
+}
+
+type ExchangeOrderView struct {
+	Stages    []string `json:"stages"`
+	Channels  []string `json:"channels"`
+	Nodes     []string `json:"nodes"`
+	Zones     []string `json:"zones"`
+	Corridors []string `json:"corridors"`
+}
+
+type ExchangeChangeView struct {
+	N      int      `json:"n"`
+	At     string   `json:"at"`
+	By     string   `json:"by"`
+	Action string   `json:"action"`
+	State  string   `json:"state"  enum:"допущение,столкновение"`
+	Refs   []string `json:"refs"`
+}
+
+type ExchangeMapView struct {
+	ExchangeMapSummaryView
+	Source  string               `json:"source"  doc:"Файл map.yaml как есть"`
+	Order   ExchangeOrderView    `json:"order"`
+	Pending []ExchangeChangeView `json:"pending"`
+	Locked  []string             `json:"locked"`
+}
+
+func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
+	v.Map, v.Ref, v.Name, v.Status, v.Version = s.Slug, "xpm:map:"+s.Slug, s.Name, s.Status, s.Version
+	v.Folder = ExchangeFolderView{Access: s.Folder.Access, ReadOnlyReason: s.Folder.ReadOnlyReason, Sync: s.Folder.Sync}
+	if s.Folder.Loaded != nil {
+		v.Folder.Loaded = &ExchangeStampView{By: s.Folder.Loaded.By, At: s.Folder.Loaded.At}
+	}
+}
+
+func (v *ExchangeMapView) FromView(m *exchange.MapView) {
+	v.FromSummary(m.Summary)
+	v.Source = string(m.Source)
+	v.Order = ExchangeOrderView{
+		Stages: m.Order.Stages, Channels: m.Order.Channels, Nodes: m.Order.Nodes, Zones: m.Order.Zones, Corridors: m.Order.Corridors,
+	}
+	v.Pending = make([]ExchangeChangeView, len(m.Pending))
+	for i, c := range m.Pending {
+		v.Pending[i] = ExchangeChangeView{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs}
+	}
+	v.Locked = m.Locked
 }

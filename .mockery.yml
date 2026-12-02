@@ -45,6 +45,8 @@ packages:
       Folders:
       MapRestorer:
       JournalRestorer:
+      MapReader:
+      JournalReader:
   git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http:
     interfaces:
       Usecase:

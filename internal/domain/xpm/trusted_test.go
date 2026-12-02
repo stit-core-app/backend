@@ -78,6 +78,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		methods = append(methods, m.Name)
 	}
 	require.Equal(t, methods, slices.Sorted(maps.Keys(xpm.TrustedErrors)), "every method of Trusted has its line in TrustedErrors")
+	require.Equal(t, []error{xpm.ErrNotFound}, xpm.TrustedErrors["Map"])
 	var produced []error
 	for _, p := range paths {
 		for _, outcome := range p.outcomes {
@@ -93,5 +94,24 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 	}
 	for _, listed := range xpm.TrustedErrors["RestoreMap"] {
 		require.Contains(t, produced, listed, "TrustedErrors[RestoreMap] lists %v, which the method never returns", listed)
+	}
+}
+
+// Карта из базы — как есть; нет карты — ErrNotFound, сбой — как есть.
+func TestTrusted_Map(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	want := &xpm.Map{ID: "m1", ProjectID: "p1", Slug: "clinic"}
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(want, nil).Once()
+
+	got, err := tr.Map(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Same(t, want, got)
+	for _, outcome := range []error{xpm.ErrNotFound, errors.New("db down")} {
+		tr, repo, _ := newTrusted(t)
+		repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+		_, err := tr.Map(context.Background(), "p1", "clinic")
+		require.ErrorIs(t, err, outcome)
 	}
 }

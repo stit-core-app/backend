@@ -38,6 +38,148 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
 }
 
+// GetMap provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) GetMap(ctx context.Context, projectID string, slug string) (*exchange.MapView, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMap")
+	}
+
+	var r0 *exchange.MapView
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*exchange.MapView, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *exchange.MapView); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.MapView)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_GetMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMap'
+type MockUsecase_GetMap_Call struct {
+	*mock.Call
+}
+
+// GetMap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockUsecase_Expecter) GetMap(ctx interface{}, projectID interface{}, slug interface{}) *MockUsecase_GetMap_Call {
+	return &MockUsecase_GetMap_Call{Call: _e.mock.On("GetMap", ctx, projectID, slug)}
+}
+
+func (_c *MockUsecase_GetMap_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockUsecase_GetMap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_GetMap_Call) Return(mapView *exchange.MapView, err error) *MockUsecase_GetMap_Call {
+	_c.Call.Return(mapView, err)
+	return _c
+}
+
+func (_c *MockUsecase_GetMap_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*exchange.MapView, error)) *MockUsecase_GetMap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListMaps provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ListMaps(ctx context.Context, projectID string) ([]exchange.MapSummary, error) {
+	ret := _mock.Called(ctx, projectID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMaps")
+	}
+
+	var r0 []exchange.MapSummary
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]exchange.MapSummary, error)); ok {
+		return returnFunc(ctx, projectID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []exchange.MapSummary); ok {
+		r0 = returnFunc(ctx, projectID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.MapSummary)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, projectID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ListMaps_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMaps'
+type MockUsecase_ListMaps_Call struct {
+	*mock.Call
+}
+
+// ListMaps is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+func (_e *MockUsecase_Expecter) ListMaps(ctx interface{}, projectID interface{}) *MockUsecase_ListMaps_Call {
+	return &MockUsecase_ListMaps_Call{Call: _e.mock.On("ListMaps", ctx, projectID)}
+}
+
+func (_c *MockUsecase_ListMaps_Call) Run(run func(ctx context.Context, projectID string)) *MockUsecase_ListMaps_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ListMaps_Call) Return(mapSummarys []exchange.MapSummary, err error) *MockUsecase_ListMaps_Call {
+	_c.Call.Return(mapSummarys, err)
+	return _c
+}
+
+func (_c *MockUsecase_ListMaps_Call) RunAndReturn(run func(ctx context.Context, projectID string) ([]exchange.MapSummary, error)) *MockUsecase_ListMaps_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LoadProject provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error) {
 	ret := _mock.Called(ctx, projectID)

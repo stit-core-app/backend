@@ -4,6 +4,8 @@ import "errors"
 
 var (
 	ErrNotFound = errors.New("exchange: project not found")
+	// ErrMapNotFound — карты нет в базе проекта: её нет в форке или она не загружена.
+	ErrMapNotFound = errors.New("exchange: map not found")
 	// ErrStrategyUnavailable — папка проектов не задана, форк проекта пропал, вне её или не читается.
 	ErrStrategyUnavailable = errors.New("exchange: strategy unavailable")
 	// ErrFormatVersionMismatch — формат слоя или общего контекста в форке не тот, что знают приложение и утилита образа.

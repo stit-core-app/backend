@@ -17,4 +17,6 @@ func TestErrorMaps(t *testing.T) {
 	require.Empty(t, loadProjectErrors.Unmapped(exchange.ErrNotFound, exchange.ErrStrategyUnavailable,
 		exchange.ErrFormatVersionMismatch, exchange.ErrLayerCheckFailed, exchange.ErrLayerUtilityFailed,
 		exchange.ErrInvalidMapFiles, exchange.ErrFilesChanged, &policy.ForbiddenError{Reason: "test"}))
+	require.Empty(t, listMapsErrors.Unmapped(exchange.ErrNotFound, &policy.ForbiddenError{Reason: "test"}))
+	require.Empty(t, getMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, &policy.ForbiddenError{Reason: "test"}))
 }

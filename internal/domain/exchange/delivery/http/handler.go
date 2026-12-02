@@ -13,6 +13,8 @@ import (
 
 type Usecase interface {
 	LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error)
+	ListMaps(ctx context.Context, projectID string) ([]exchange.MapSummary, error)
+	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 }
 
 type Handler struct {
@@ -31,6 +33,24 @@ func Register(api huma.API, h *Handler) {
 		Description: "Карты форка, которых нет в базе, загружаются из файлов после проверки утилитой слоя, каждая целиком " +
 			"или никак; карты в базе не меняются. Ошибка карты останавливает загрузку — повтор продолжит со следующей.",
 	})), h.loadProject)
+
+	huma.Register(api, listMapsErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "listMaps",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps",
+		Tags:        []string{"maps"},
+		Summary:     "Карты проекта в базе",
+		Description: "Карты, загруженные из файлов форка: имя, статус, версия журнала правок, доступ и отметка загрузки.",
+	})), h.listMaps)
+
+	huma.Register(api, getMapErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "getMap",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps/{map}",
+		Tags:        []string{"maps"},
+		Summary:     "Карта проекта целиком",
+		Description: "Снимок файла map.yaml как есть, порядок списков, версия, неразобранные правки и занятые ими элементы.",
+	})), h.getMap)
 }
 
 func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*ExchangeLoadOutput, error) {
@@ -43,9 +63,33 @@ func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*Exch
 	return out, nil
 }
 
+func (h *Handler) listMaps(ctx context.Context, in *ExchangeMapsInput) (*ExchangeMapsOutput, error) {
+	list, err := h.uc.ListMaps(ctx, in.ID)
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeMapsOutput{}
+	out.Body.Data = make([]ExchangeMapSummaryView, len(list))
+	for i, m := range list {
+		out.Body.Data[i].FromSummary(m)
+	}
+	return out, nil
+}
+
+func (h *Handler) getMap(ctx context.Context, in *ExchangeMapInput) (*ExchangeMapOutput, error) {
+	view, err := h.uc.GetMap(ctx, in.ID, in.Map)
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeMapOutput{}
+	out.Body.Data.FromView(view)
+	return out, nil
+}
+
 // Правило каждой ошибки домена — одно. exchangeErrors переводит в хендлерах их все (ни одна не уходит 500 — archtest),
 // таблица операции объявляет в OpenAPI те, что отдаёт её usecase.
 var (
+	mapNotFoundRule   = httpkit.ErrorRule{Err: exchange.ErrMapNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_MAP_NOT_FOUND", Detail: "Карты нет в базе проекта. Загрузите карты проекта из файлов форка."}
 	notFoundRule      = httpkit.ErrorRule{Err: exchange.ErrNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_PROJECT_NOT_FOUND", Detail: "Проект не найден. Проверьте, что он подключён на этом устройстве."}
 	unavailableRule   = httpkit.ErrorRule{Err: exchange.ErrStrategyUnavailable, Status: http.StatusServiceUnavailable, Code: "EXCHANGE_STRATEGY_UNAVAILABLE", Detail: "Форк проекта не читается: папка проектов не задана, форк пропал или нет прав. Проверьте установку и подключите проект заново."}
 	formatRule        = httpkit.ErrorRule{Err: exchange.ErrFormatVersionMismatch, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_FORMAT_VERSION_MISMATCH", Detail: "Формат слоя в стратегии новее, чем знает приложение, или изменён. Обновите приложение или верните схемы слоя из шаблона стратегии."}
@@ -54,9 +98,11 @@ var (
 	invalidFilesRule  = httpkit.ErrorRule{Err: exchange.ErrInvalidMapFiles, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP_FILES", Detail: "Файлы карты не по схемам слоя или не читаются — карта в базу не попала. Проверьте карту скиллом слоя."}
 	filesChangedRule  = httpkit.ErrorRule{Err: exchange.ErrFilesChanged, Status: http.StatusConflict, Code: "EXCHANGE_FILES_CHANGED", Detail: "Файлы карты менялись во время загрузки или её загрузил другой запрос. Повторите загрузку."}
 
-	exchangeErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
+	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
 
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
+	listMapsErrors = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
+	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 )

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/stretchr/testify/mock"
@@ -93,4 +94,79 @@ func TestLoadProject_Errors(t *testing.T) {
 			handlertest.AssertAPIError(t, resp, tc.status, tc.code)
 		})
 	}
+}
+
+var (
+	at     = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clinic = exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: exchange.Folder{
+		Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at},
+	}}
+	clinicJS = `{"map":"clinic","ref":"xpm:map:clinic","name":"Запись к врачу","status":"draft","version":4,` +
+		`"folder":{"access":"editable","sync":"ok","loaded":{"by":"агент","at":"2026-01-01T12:00:00Z"}}`
+)
+
+func TestListMaps_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	atlas := exchange.MapSummary{Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"}}
+	uc.EXPECT().ListMaps(mock.Anything, "p1").Return([]exchange.MapSummary{atlas, clinic}, nil).Once()
+
+	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps")
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	require.JSONEq(t, `{"data":[{"map":"atlas","ref":"xpm:map:atlas","name":"Атлас","status":"stable","version":0,`+
+		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"}},`+clinicJS+`}]}`, resp.Body.String())
+}
+
+func TestGetMap_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(&exchange.MapView{
+		Summary: clinic, Source: []byte("xpm: 4\n"),
+		Order:   exchange.Order{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{}, Corridors: []string{}},
+		Pending: []exchange.Change{{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}}},
+		Locked:  []string{"xpm:point:clinic/1"},
+	}, nil).Once()
+
+	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic")
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	require.JSONEq(t, `{"data":`+clinicJS+`,"source":"xpm: 4\n",`+
+		`"order":{"stages":["appeal"],"channels":["web"],"nodes":["1"],"zones":[],"corridors":[]},`+
+		`"pending":[{"n":4,"at":"2026-11-29T15:10:00+03:00","by":"агент","action":"rename","state":"допущение","refs":["xpm:point:clinic/1"]}],`+
+		`"locked":["xpm:point:clinic/1"]}}`, resp.Body.String())
+}
+
+func TestReadMaps_Errors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"no project", exchange.ErrNotFound, http.StatusNotFound, "EXCHANGE_PROJECT_NOT_FOUND"},
+		{"no map", exchange.ErrMapNotFound, http.StatusNotFound, "EXCHANGE_MAP_NOT_FOUND"},
+		{"forbidden", &policy.ForbiddenError{Reason: "admin only"}, http.StatusForbidden, "FORBIDDEN"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			uc := mocks.NewMockUsecase(t)
+			uc.EXPECT().ListMaps(mock.Anything, "p1").Return(nil, tc.err).Once()
+			uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(nil, tc.err).Once()
+
+			api := setup(t, uc)
+			handlertest.AssertAPIError(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps"), tc.status, tc.code)
+			handlertest.AssertAPIError(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic"), tc.status, tc.code)
+		})
+	}
+}
+
+// Папку карты не по образцу схема отвергает до usecase.
+func TestGetMap_SchemaRefusesSlug(t *testing.T) {
+	t.Parallel()
+	resp := setup(t, mocks.NewMockUsecase(t)).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/Clinic")
+
+	handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
 }

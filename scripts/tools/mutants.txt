@@ -3759,8 +3759,12 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-36 handler — loadProject: ошибка домена — 500
 internal/domain/exchange/delivery/http/handler.go
-- return nil, exchangeErrors.Map(err)
-+ return nil, err
+- report, err := h.uc.LoadProject(ctx, in.ID)
+- if err != nil {
+- 	return nil, exchangeErrors.Map(err)
++ report, err := h.uc.LoadProject(ctx, in.ID)
++ if err != nil {
++ 	return nil, err
 
 ## exchange-37 handler — FromReport: исход карты — её имя
 internal/domain/exchange/delivery/http/dto.go
@@ -3852,3 +3856,178 @@ internal/domain/project/infra/postgres/queries/map_folder.sql
 internal/domain/project/infra/postgres/queries/map_folder.sql
 - ORDER BY map_ref;
 + ORDER BY map_ref DESC;
+
+## exchange-39 usecase — authorizeRead: не админ читает карты
+internal/domain/exchange/usecase.go
+- if d := uc.d.Policy.CanReadMaps(ctx, caller); !d.IsAllowed {
++ if d := uc.d.Policy.CanReadMaps(ctx, caller); !d.IsAllowed && false {
+
+## exchange-40 usecase — ListMaps: нет проекта — пустой перечень
+internal/domain/exchange/usecase.go
+- folders, err := uc.d.Folders.List(ctx, projectID)
+- if err != nil {
+- 	return nil, err
+- }
+- out := make([]MapSummary, 0, len(folders))
++ folders, err := uc.d.Folders.List(ctx, projectID)
++ if err != nil {
++ 	folders = nil
++ }
++ out := make([]MapSummary, 0, len(folders))
+
+## exchange-41 usecase — ListMaps: карта со сбоем пропускается
+internal/domain/exchange/usecase.go
+- view, err := uc.view(ctx, projectID, f)
+- if err != nil {
+- 	return nil, err
+- }
++ view, err := uc.view(ctx, projectID, f)
++ if err != nil {
++ 	continue
++ }
+
+## exchange-42 usecase — GetMap: карты нет — паника вместо «нет карты»
+internal/domain/exchange/usecase.go
+- if i < 0 {
++ if i < 0 && false {
+
+## exchange-43 usecase — GetMap: папка другой карты
+internal/domain/exchange/usecase.go
+- return f.Slug == slug
++ return f.Slug != slug
+
+## exchange-44 usecase — view: версия не из журнала
+internal/domain/exchange/usecase.go
+- Version: j.Version,
++ Version: 0,
+
+## exchange-45 usecase — view: неразобранные правки потеряны
+internal/domain/exchange/usecase.go
+- Pending: j.Pending,
++ Pending: j.Pending[:0],
+
+## exchange-46 usecase — view: занятые элементы потеряны
+internal/domain/exchange/usecase.go
+- Locked: j.Locked,
++ Locked: j.Locked[:0],
+
+## exchange-47 usecase — view: сбой журнала пропущен
+internal/domain/exchange/usecase.go
+- j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
+- if err != nil {
+- 	return nil, err
++ j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
++ if err != nil {
++ 	j = &Journal{}
+
+## exchange-48 usecase — view: сбой карты пропущен
+internal/domain/exchange/usecase.go
+- m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
+- if err != nil {
+- 	return nil, err
++ m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
++ if err != nil {
++ 	m = &Map{}
+
+## exchange-49 policy — CanReadMaps: админ не читает карты
+internal/domain/exchange/policy.go
+- func (p *Policy) CanReadMaps(_ context.Context, caller identity.Identity) policy.Decision {
+- 	return adminOnly(caller)
++ func (p *Policy) CanReadMaps(_ context.Context, caller identity.Identity) policy.Decision {
++ 	return policy.Deny(string(caller.Role))
+
+## exchange-50 adapters — List: отметка загрузки потеряна
+internal/domain/exchange/module/adapters.go
+- out[i].Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}
++ out[i].Loaded = nil
+
+## exchange-51 adapters — List: причина «только чтение» потеряна
+internal/domain/exchange/module/adapters.go
+- ReadOnlyReason: f.ReadOnlyReason,
++ ReadOnlyReason: "",
+
+## exchange-52 adapters — List: ошибка project наружу
+internal/domain/exchange/module/adapters.go
+- folders, err := a.projects.ListMapFolders(ctx, projectID)
+- if err != nil {
+- 	return nil, mapProjectErr(err)
+- }
+- out := make([]exchange.Folder, len(folders))
++ folders, err := a.projects.ListMapFolders(ctx, projectID)
++ if err != nil {
++ 	return nil, err
++ }
++ out := make([]exchange.Folder, len(folders))
+
+## exchange-53 adapters — Map: нет карты — сбой
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, xpm.ErrNotFound) {
++ if errors.Is(err, xpm.ErrNotFound) && false {
+
+## exchange-54 adapters — Map: порядок этапов потерян
+internal/domain/exchange/module/adapters.go
+- Stages: m.Order.Stages,
++ Stages: m.Order.Stages[:0],
+
+## exchange-55 adapters — Journal: нет журнала — сбой
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, journal.ErrNotFound) {
++ if errors.Is(err, journal.ErrNotFound) && false {
+
+## exchange-56 adapters — Journal: неразобранные — все правки
+internal/domain/exchange/module/adapters.go
+- for _, c := range j.Pending() {
++ for _, c := range j.Changes {
+
+## exchange-57 adapters — Journal: версия — число неразобранных
+internal/domain/exchange/module/adapters.go
+- Version: j.Version(),
++ Version: len(j.Pending()),
+
+## exchange-58 handler — listMaps: ошибка домена — 500
+internal/domain/exchange/delivery/http/handler.go
+- list, err := h.uc.ListMaps(ctx, in.ID)
+- if err != nil {
+- 	return nil, exchangeErrors.Map(err)
++ list, err := h.uc.ListMaps(ctx, in.ID)
++ if err != nil {
++ 	return nil, err
+
+## exchange-59 handler — getMap: ошибка домена — 500
+internal/domain/exchange/delivery/http/handler.go
+- view, err := h.uc.GetMap(ctx, in.ID, in.Map)
+- if err != nil {
+- 	return nil, exchangeErrors.Map(err)
++ view, err := h.uc.GetMap(ctx, in.ID, in.Map)
++ if err != nil {
++ 	return nil, err
+
+## exchange-60 handler — FromSummary: адрес карты без вида
+internal/domain/exchange/delivery/http/dto.go
+- "xpm:map:"+s.Slug,
++ s.Slug,
+
+## exchange-61 handler — FromSummary: отметка загрузки потеряна
+internal/domain/exchange/delivery/http/dto.go
+- v.Folder.Loaded = &ExchangeStampView{By: s.Folder.Loaded.By, At: s.Folder.Loaded.At}
++ v.Folder.Loaded = nil
+
+## exchange-62 handler — FromView: снимок файла потерян
+internal/domain/exchange/delivery/http/dto.go
+- v.Source = string(m.Source)
++ v.Source = string(m.Source[:0])
+
+## exchange-63 handler — FromView: правки без адресов элементов
+internal/domain/exchange/delivery/http/dto.go
+- State: c.State, Refs: c.Refs}
++ State: c.State}
+
+## exchange-64 handler — FromView: занятые элементы потеряны
+internal/domain/exchange/delivery/http/dto.go
+- v.Locked = m.Locked
++ v.Locked = m.Locked[:0]
+
+## xpm-72 trusted — Map: карта другой папки
+internal/domain/xpm/trusted.go
+- return t.d.Maps.Get(ctx, projectID, slug)
++ return t.d.Maps.Get(ctx, projectID, slug+"x")

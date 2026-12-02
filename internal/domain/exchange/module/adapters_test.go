@@ -227,3 +227,76 @@ func TestJournalsAdapter(t *testing.T) {
 		})
 	}
 }
+
+// Папки карт — доступ, причина, состояние и отметка загрузки как есть; без отметки — nil.
+func TestProjectAdapter_List(t *testing.T) {
+	t.Parallel()
+	a, m := newProjectPorts(t)
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{
+		{Slug: "atlas", Access: project.AccessReadOnly, ReadOnlyReason: "чужая карта", Sync: project.SyncMissing},
+		{Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncOK, Loaded: &project.LoadStamp{By: "агент", At: at}},
+	}, nil).Once()
+
+	folders, err := a.List(context.Background(), "p1")
+
+	require.NoError(t, err)
+	require.Equal(t, []exchange.Folder{
+		{Slug: "atlas", Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"},
+		{Slug: "clinic", Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}},
+	}, folders)
+
+	a, m = newProjectPorts(t)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrNotFound).Once()
+	_, err = a.List(context.Background(), "p1")
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+}
+
+// Карта из базы — имя, статус, снимок и порядок списков; нет карты — ErrMapNotFound, сбой — как есть.
+func TestMapsAdapter_Map(t *testing.T) {
+	t.Parallel()
+	a, repo, _ := newMapsPorts(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{
+		Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"),
+		Order: xpm.ListOrder{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{"z1"}, Corridors: []string{"k1"}},
+	}, nil).Once()
+
+	m, err := a.Map(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, &exchange.Map{Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"), Order: exchange.Order{
+		Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{"z1"}, Corridors: []string{"k1"},
+	}}, m)
+	failure := errors.New("db down")
+	for outcome, want := range map[error]error{xpm.ErrNotFound: exchange.ErrMapNotFound, failure: failure} {
+		a, repo, _ := newMapsPorts(t)
+		repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+		_, err := a.Map(context.Background(), "p1", "clinic")
+		require.ErrorIs(t, err, want)
+	}
+}
+
+// Журнал из базы — версия, неразобранные правки и занятые элементы; нет журнала — ErrMapNotFound, сбой — как есть.
+func TestJournalsAdapter_Journal(t *testing.T) {
+	t.Parallel()
+	a, repo, _ := newJournalsPorts(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&journal.Journal{Slug: "clinic", Changes: []journal.Change{
+		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик", Action: "rename", Refs: []string{"xpm:point:clinic/2"}},
+		{N: 2, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}, State: journal.StateAssumed},
+	}}, nil).Once()
+
+	j, err := a.Journal(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, &exchange.Journal{Version: 2, Pending: []exchange.Change{
+		{N: 2, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}},
+	}, Locked: []string{"xpm:point:clinic/1"}}, j)
+	failure := errors.New("db down")
+	for outcome, want := range map[error]error{journal.ErrNotFound: exchange.ErrMapNotFound, failure: failure} {
+		a, repo, _ := newJournalsPorts(t)
+		repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+		_, err := a.Journal(context.Background(), "p1", "clinic")
+		require.ErrorIs(t, err, want)
+	}
+}

@@ -58,6 +58,21 @@ func (a *projectAdapter) Loaded(ctx context.Context, projectID string) ([]string
 	return out, nil
 }
 
+func (a *projectAdapter) List(ctx context.Context, projectID string) ([]exchange.Folder, error) {
+	folders, err := a.projects.ListMapFolders(ctx, projectID)
+	if err != nil {
+		return nil, mapProjectErr(err)
+	}
+	out := make([]exchange.Folder, len(folders))
+	for i, f := range folders {
+		out[i] = exchange.Folder{Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync)}
+		if f.Loaded != nil {
+			out[i].Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}
+		}
+	}
+	return out, nil
+}
+
 // Record — новая папка и загрузка её файлов: оба шага в транзакции вызывающего.
 func (a *projectAdapter) Record(ctx context.Context, projectID, slug string, files []exchange.File, stamp exchange.Stamp) error {
 	disk := make([]project.MapFile, len(files))
@@ -98,7 +113,7 @@ func mapProjectErr(err error) error {
 	return err
 }
 
-// mapsAdapter — порт exchange к домену xpm (MapRestorer).
+// mapsAdapter — порты exchange к домену xpm (MapRestorer, MapReader).
 type mapsAdapter struct {
 	maps *xpm.Trusted
 }
@@ -118,7 +133,20 @@ func (a *mapsAdapter) RestoreMap(ctx context.Context, projectID, slug string, so
 	return err
 }
 
-// journalsAdapter — порт exchange к домену journal (JournalRestorer).
+func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchange.Map, error) {
+	m, err := a.maps.Map(ctx, projectID, slug)
+	if errors.Is(err, xpm.ErrNotFound) {
+		return nil, exchange.ErrMapNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &exchange.Map{Name: m.Name, Status: m.Status, Source: m.Source, Order: exchange.Order{
+		Stages: m.Order.Stages, Channels: m.Order.Channels, Nodes: m.Order.Nodes, Zones: m.Order.Zones, Corridors: m.Order.Corridors,
+	}}, nil
+}
+
+// journalsAdapter — порты exchange к домену journal (JournalRestorer, JournalReader).
 type journalsAdapter struct {
 	journals *journal.Trusted
 }
@@ -136,4 +164,19 @@ func (a *journalsAdapter) RestoreJournal(ctx context.Context, projectID, slug st
 		return exchange.ErrNotFound
 	}
 	return err
+}
+
+func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (*exchange.Journal, error) {
+	j, err := a.journals.Journal(ctx, projectID, slug)
+	if errors.Is(err, journal.ErrNotFound) {
+		return nil, exchange.ErrMapNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := &exchange.Journal{Version: j.Version(), Pending: []exchange.Change{}, Locked: j.Locked()}
+	for _, c := range j.Pending() {
+		out.Pending = append(out.Pending, exchange.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs})
+	}
+	return out, nil
 }

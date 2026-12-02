@@ -44,8 +44,10 @@ blocked-by: —
   - Подтверждено: `TestLoadProject_Database` в `make check` → PASS — карта не по схеме после записи журнала не
     оставляет ни журнала, ни папки, повтор отдаёт `in-base` и не меняет папку, карту и журнал; `TestLoadProject_Refused`
     → PASS — отказ утилиты слоя останавливает карту до записи
-- [ ] **AC4** — карты проекта и карта целиком — по API: документ, версия, отметка загрузки, доступ и состояние файлов.
+- [x] **AC4** — карты проекта и карта целиком — по API: документ, версия, отметка загрузки, доступ и состояние файлов.
   Проверка: handler-тесты и операции в `openapi.json`; `make check` → `✓ check clean`
+  - Подтверждено: `TestListMaps_OK`, `TestGetMap_OK` → PASS; `listMaps` и `getMap` — в `openapi.json`; `make check` →
+    `✓ check clean`
 - [ ] **AC5** — дифф прошёл ревью. Проверка: `/code-review` и `/security-review` — находки high и medium исправлены
   или отклонены с причиной
 
@@ -90,8 +92,12 @@ blocked-by: —
     журнал → карта → папка с отметкой «агент»; `project.Trusted.CheckMap` и `ListMapFolders`, `StrategyFork.Check`
     поверх `layertool.Check`; адаптеры к `project`, `xpm`, `journal`; `make check` → `✓ check clean`, покрытие 100 %;
     мутации exchange-01…38 и project-73, 89–101 → убиты 51. Review: в S8 плана, отдельным агентом
-- [ ] **S7** — 1 ч: `GET /api/projects/{id}/maps` и `GET /api/projects/{id}/maps/{map}`; домены — в `domainModules`
+- [x] **S7** — 1 ч: `GET /api/projects/{id}/maps` и `GET /api/projects/{id}/maps/{map}`; домены — в `domainModules`
   - Проверка: `make check` → `✓ check clean`; по желанию `make e2e` · Закрывает: AC4 · Зависит от: S6
+  - Сделано: `exchange.ListMaps` и `GetMap` — имя, статус, версия журнала, папка с доступом и отметкой загрузки; карта
+    целиком — снимок `map.yaml`, порядок списков, неразобранные правки и занятые элементы; `xpm.Trusted.Map`; `journal`
+    и `exchange` — в `domainModules`; `make check` → `✓ check clean`, покрытие 100 %; мутации exchange-19, 36–64 и
+    xpm-72 → убиты 31; `make e2e` → `17 passed`. Review: в S8 плана, отдельным агентом
 - [ ] **S8** — 45 мин: ревью, документы стека по коду, INFRA-HANDOFF, отметки S4 и AC3 плана `onboarding`
   - Проверка: `make check` → `✓ check clean` · Закрывает: AC5 · Зависит от: S7
 
@@ -137,6 +143,10 @@ blocked-by: —
   находки без ошибок — в отчёте загрузки.
 - Проверку утилитой зовёт `project.Trusted.CheckMap` через `StrategyFork.Check`: форк читает один адаптер
   `infra/strategyfork` с одним переводом отказов. Отметка загрузки — «агент», время — часы приложения.
+- Чтение карт по API — в `exchange` рядом с загрузкой: ему уже доступны папки, карты и журналы через адаптеры к
+  `project`, `xpm` и `journal`. Черновик доменов ведёт `GetMap` и `ListMaps` в `xpm` — перенос туда вместе с правками
+  карты. Документ карты в ответе — файл `map.yaml` как есть строкой (`source`) и порядок списков; разбор в JSON — вместе
+  с правками. Состояние файлов в ответе — то, что записала загрузка; сверка с диском при чтении — следующим планом.
 - Домен `xpm` заведён без среза `make new-domain`: срез кладёт операции `POST /api/maps` и `GET /api/maps/{id}`, а
   чтение карт по API — S7 с адресами проекта. В S4 у `xpm` нет HTTP и `Usecase`: `usecase.go` держит порты,
   `Trusted.RestoreMap` — для `exchange` в S6.
@@ -149,5 +159,5 @@ blocked-by: —
 
 ## Где мы сейчас
 Горизонт: 2–3 часа · масштаб: пачка S1–S4.
-S6 закрыт: `POST /api/projects/{id}/load` грузит карты форка с проверкой утилитой слоя, папка — целиком или никак.
-Следующий — S7: чтение карт по API.
+S7 закрыт: карты проекта и карта целиком — по API. Следующий — S8: ревью, документы стека, INFRA-HANDOFF и отметки
+плана `onboarding`.

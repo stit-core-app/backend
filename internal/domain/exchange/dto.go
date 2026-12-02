@@ -40,3 +40,64 @@ type MapLoad struct {
 type LoadReport struct {
 	Maps []MapLoad
 }
+
+// Folder — папка карты в базе: доступ, состояние файлов на загрузке и отметка загрузки.
+type Folder struct {
+	Slug           string
+	Access         string
+	ReadOnlyReason string
+	Sync           string
+	Loaded         *Stamp
+}
+
+// Map — карта в базе: снимок файла map.yaml, имя и статус из паспорта и порядок списков файла.
+type Map struct {
+	Name   string
+	Status string
+	Source []byte
+	Order  Order
+}
+
+// Order — id частей каждого списка карты по порядку файла.
+type Order struct {
+	Stages    []string
+	Channels  []string
+	Nodes     []string
+	Zones     []string
+	Corridors []string
+}
+
+// Journal — журнал правок карты: версия, неразобранные правки и элементы, которые они держат.
+type Journal struct {
+	Version int
+	Pending []Change
+	Locked  []string
+}
+
+// Change — неразобранная правка: номер, время строкой как в файле, автор, действие, статус и адреса элементов.
+type Change struct {
+	N      int
+	At     string
+	By     string
+	Action string
+	State  string
+	Refs   []string
+}
+
+// MapSummary — карта проекта в перечне: адрес, имя, статус, версия и папка.
+type MapSummary struct {
+	Slug    string
+	Name    string
+	Status  string
+	Version int
+	Folder  Folder
+}
+
+// MapView — карта целиком: перечень, снимок файла, порядок списков, неразобранные правки и занятые элементы.
+type MapView struct {
+	Summary MapSummary
+	Source  []byte
+	Order   Order
+	Pending []Change
+	Locked  []string
+}

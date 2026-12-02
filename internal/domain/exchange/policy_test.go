@@ -23,8 +23,9 @@ func TestPolicy_CanLoadProject(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			d := exchange.NewPolicy().CanLoadProject(context.Background(), identity.Identity{UserID: "u1", Role: tc.role})
-			require.Equal(t, tc.allowed, d.IsAllowed)
+			caller := identity.Identity{UserID: "u1", Role: tc.role}
+			require.Equal(t, tc.allowed, exchange.NewPolicy().CanLoadProject(context.Background(), caller).IsAllowed)
+			require.Equal(t, tc.allowed, exchange.NewPolicy().CanReadMaps(context.Background(), caller).IsAllowed)
 		})
 	}
 }

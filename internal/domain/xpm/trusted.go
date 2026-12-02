@@ -23,6 +23,7 @@ type Trusted struct {
 // методов, которые зовёт; перечень держат тест Trusted и archtest.
 var TrustedErrors = map[string][]error{
 	"RestoreMap": {ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrNotFound},
+	"Map":        {ErrNotFound},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -42,4 +43,9 @@ func (t *Trusted) RestoreMap(ctx context.Context, projectID, slug string, source
 		return nil, err
 	}
 	return m, nil
+}
+
+// Map — карта slug проекта из базы: снимок файла, имя, статус и порядок списков.
+func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error) {
+	return t.d.Maps.Get(ctx, projectID, slug)
 }

@@ -32,6 +32,8 @@ type Folders interface {
 	Loaded(ctx context.Context, projectID string) ([]string, error)
 	// Record заводит папку карты с отпечатками файлов и отметкой загрузки в транзакции вызывающего.
 	Record(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
+	// List — папки карт проекта в базе по адресу карты.
+	List(ctx context.Context, projectID string) ([]Folder, error)
 }
 
 // MapRestorer — карта slug проекта из файла map.yaml в базе.
@@ -44,8 +46,19 @@ type JournalRestorer interface {
 	RestoreJournal(ctx context.Context, projectID, slug string, source []byte) error
 }
 
+// MapReader — карта slug проекта из базы.
+type MapReader interface {
+	Map(ctx context.Context, projectID, slug string) (*Map, error)
+}
+
+// JournalReader — журнал правок карты slug проекта из базы.
+type JournalReader interface {
+	Journal(ctx context.Context, projectID, slug string) (*Journal, error)
+}
+
 type Authorizer interface {
 	CanLoadProject(ctx context.Context, caller identity.Identity) policy.Decision
+	CanReadMaps(ctx context.Context, caller identity.Identity) policy.Decision
 }
 
 type UsecaseDeps struct {
@@ -55,6 +68,8 @@ type UsecaseDeps struct {
 	Folders  Folders
 	Maps     MapRestorer
 	Journals JournalRestorer
+	MapRead  MapReader
+	Journal  JournalReader
 	Tx       pgkit.Transactor
 	Clock    clockkit.Clock
 	Policy   Authorizer
@@ -103,6 +118,70 @@ func (uc *Usecase) LoadProject(ctx context.Context, projectID string) (*LoadRepo
 		report.Maps = append(report.Maps, MapLoad{Slug: slug, Outcome: OutcomeLoaded, Findings: findings})
 	}
 	return report, nil
+}
+
+// ListMaps — карты проекта в базе по адресу: имя, статус, версия журнала и папка.
+func (uc *Usecase) ListMaps(ctx context.Context, projectID string) ([]MapSummary, error) {
+	if err := uc.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
+	folders, err := uc.d.Folders.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MapSummary, 0, len(folders))
+	for _, f := range folders {
+		view, err := uc.view(ctx, projectID, f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, view.Summary)
+	}
+	return out, nil
+}
+
+// GetMap — карта slug проекта целиком: снимок файла, порядок списков, папка, версия, неразобранные правки и занятые
+// элементы.
+func (uc *Usecase) GetMap(ctx context.Context, projectID, slug string) (*MapView, error) {
+	if err := uc.authorizeRead(ctx); err != nil {
+		return nil, err
+	}
+	folders, err := uc.d.Folders.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(folders, func(f Folder) bool { return f.Slug == slug })
+	if i < 0 {
+		return nil, ErrMapNotFound
+	}
+	return uc.view(ctx, projectID, folders[i])
+}
+
+func (uc *Usecase) authorizeRead(ctx context.Context) error {
+	caller, ok := identity.From(ctx)
+	if !ok {
+		return &policy.ForbiddenError{Reason: "no identity"}
+	}
+	if d := uc.d.Policy.CanReadMaps(ctx, caller); !d.IsAllowed {
+		return &policy.ForbiddenError{Reason: d.Reason}
+	}
+	return nil
+}
+
+// view — карта папки f: карта и журнал из базы.
+func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapView, error) {
+	m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
+	if err != nil {
+		return nil, err
+	}
+	j, err := uc.d.Journal.Journal(ctx, projectID, f.Slug)
+	if err != nil {
+		return nil, err
+	}
+	return &MapView{
+		Summary: MapSummary{Slug: f.Slug, Name: m.Name, Status: m.Status, Version: j.Version, Folder: f},
+		Source:  m.Source, Order: m.Order, Pending: j.Pending, Locked: j.Locked,
+	}, nil
 }
 
 // load — карта slug из файлов: файлы, проверка утилитой, те же файлы ещё раз, затем одна транзакция.
