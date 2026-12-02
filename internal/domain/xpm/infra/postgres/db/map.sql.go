@@ -44,6 +44,44 @@ func (q *Queries) GetMap(ctx context.Context, arg GetMapParams) (Map, error) {
 	return i, err
 }
 
+const listMapHeads = `-- name: ListMapHeads :many
+SELECT map_ref, name, status
+FROM maps
+WHERE project_id = $1 AND map_ref = ANY($2::text[])
+ORDER BY map_ref
+`
+
+type ListMapHeadsParams struct {
+	ProjectID pgtype.UUID
+	MapRefs   []string
+}
+
+type ListMapHeadsRow struct {
+	MapRef string
+	Name   string
+	Status string
+}
+
+func (q *Queries) ListMapHeads(ctx context.Context, arg ListMapHeadsParams) ([]ListMapHeadsRow, error) {
+	rows, err := q.db.Query(ctx, listMapHeads, arg.ProjectID, arg.MapRefs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMapHeadsRow
+	for rows.Next() {
+		var i ListMapHeadsRow
+		if err := rows.Scan(&i.MapRef, &i.Name, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveMap = `-- name: SaveMap :one
 INSERT INTO maps (project_id, map_ref, name, status, source, stages_order, channels_order, nodes_order, zones_order,
                   corridors_order)

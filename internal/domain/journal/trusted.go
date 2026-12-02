@@ -28,6 +28,7 @@ var TrustedErrors = map[string][]error{
 	"PrepareJournal": {ErrInvalidJournal, ErrFormatVersionMismatch},
 	"SaveJournal":    {ErrNotFound},
 	"Journal":        {ErrNotFound},
+	"Versions":       {ErrNotFound},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -54,4 +55,9 @@ func (t *Trusted) SaveJournal(ctx context.Context, j *Journal) error {
 // Journal — журнал карты slug проекта: версия, неразобранные правки и занятые элементы.
 func (t *Trusted) Journal(ctx context.Context, projectID, slug string) (*Journal, error) {
 	return t.d.Journals.Get(ctx, projectID, slug)
+}
+
+// Versions — версии журналов карт slugs проекта по slug, без правок; журналов, которых нет в базе, в ответе нет.
+func (t *Trusted) Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error) {
+	return t.d.Journals.Versions(ctx, projectID, slugs)
 }

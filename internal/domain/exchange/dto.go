@@ -85,6 +85,12 @@ type Change struct {
 }
 
 // MapSummary — карта проекта в перечне: адрес, имя, статус, версия и папка.
+// MapHead — имя и статус карты из паспорта, без снимка файла.
+type MapHead struct {
+	Name   string
+	Status string
+}
+
 type MapSummary struct {
 	Slug    string
 	Name    string

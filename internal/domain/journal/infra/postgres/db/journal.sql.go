@@ -128,6 +128,45 @@ func (q *Queries) ListJournalChanges(ctx context.Context, journalID pgtype.UUID)
 	return items, nil
 }
 
+const listJournalVersions = `-- name: ListJournalVersions :many
+SELECT j.map_ref, COALESCE(MAX(c.n), 0)::integer AS version
+FROM journals j
+LEFT JOIN journal_changes c ON c.journal_id = j.id
+WHERE j.project_id = $1 AND j.map_ref = ANY($2::text[])
+GROUP BY j.map_ref
+ORDER BY j.map_ref
+`
+
+type ListJournalVersionsParams struct {
+	ProjectID pgtype.UUID
+	MapRefs   []string
+}
+
+type ListJournalVersionsRow struct {
+	MapRef  string
+	Version int32
+}
+
+func (q *Queries) ListJournalVersions(ctx context.Context, arg ListJournalVersionsParams) ([]ListJournalVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listJournalVersions, arg.ProjectID, arg.MapRefs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJournalVersionsRow
+	for rows.Next() {
+		var i ListJournalVersionsRow
+		if err := rows.Scan(&i.MapRef, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveJournal = `-- name: SaveJournal :one
 INSERT INTO journals (project_id, map_ref, source)
 VALUES ($1, $2, $3)

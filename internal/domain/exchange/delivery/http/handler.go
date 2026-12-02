@@ -8,12 +8,13 @@ import (
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 )
 
 type Usecase interface {
 	LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error)
-	ListMaps(ctx context.Context, projectID string) ([]exchange.MapSummary, error)
+	ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapSummary, int, error)
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 }
 
@@ -40,7 +41,8 @@ func Register(api huma.API, h *Handler) {
 		Path:        "/api/projects/{id}/maps",
 		Tags:        []string{"maps"},
 		Summary:     "Карты проекта в базе",
-		Description: "Карты, загруженные из файлов форка: имя, статус, версия журнала правок, доступ и отметка загрузки.",
+		Description: "Карты, загруженные из файлов форка, страницами: имя, статус, версия журнала правок, доступ и отметка " +
+			"загрузки; total — сколько карт всего.",
 	})), h.listMaps)
 
 	huma.Register(api, getMapErrors.Declare(authgate.Secured(huma.Operation{
@@ -64,11 +66,12 @@ func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*Exch
 }
 
 func (h *Handler) listMaps(ctx context.Context, in *ExchangeMapsInput) (*ExchangeMapsOutput, error) {
-	list, err := h.uc.ListMaps(ctx, in.ID)
+	list, total, err := h.uc.ListMaps(ctx, in.ID, in.Page)
 	if err != nil {
 		return nil, exchangeErrors.Map(err)
 	}
 	out := &ExchangeMapsOutput{}
+	out.Body.Total, out.Body.Page, out.Body.Size = total, in.Number, in.Size
 	out.Body.Data = make([]ExchangeMapSummaryView, len(list))
 	for i, m := range list {
 		out.Body.Data[i].FromSummary(m)
@@ -103,6 +106,6 @@ var (
 
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
-	listMapsErrors = httpkit.NewErrorMap(notFoundRule, authgate.ForbiddenRule)
+	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 )

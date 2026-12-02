@@ -102,6 +102,12 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
 			return tr.SaveJournal(context.Background(), &journal.Journal{})
 		}},
+		{"Versions", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(nil, outcome).Once()
+			_, err := tr.Versions(context.Background(), "p1", []string{"clinic"})
+			return err
+		}},
 		{"Journal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
@@ -133,4 +139,16 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
 	}
+}
+
+// Версии журналов — из хранилища как есть.
+func TestTrusted_Versions(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	repo.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{"clinic": 4}, nil).Once()
+
+	got, err := tr.Versions(context.Background(), "p1", []string{"clinic"})
+
+	require.NoError(t, err)
+	require.Equal(t, map[string]int{"clinic": 4}, got)
 }

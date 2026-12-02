@@ -395,10 +395,25 @@
               "array",
               "null"
             ]
+          },
+          "page": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
-          "data"
+          "data",
+          "total",
+          "page",
+          "size"
         ],
         "type": "object"
       },
@@ -1733,7 +1748,7 @@
     },
     "/api/projects/{id}/maps": {
       "get": {
-        "description": "Карты, загруженные из файлов форка: имя, статус, версия журнала правок, доступ и отметка загрузки.",
+        "description": "Карты, загруженные из файлов форка, страницами: имя, статус, версия журнала правок, доступ и отметка загрузки; total — сколько карт всего.",
         "operationId": "listMaps",
         "parameters": [
           {
@@ -1745,6 +1760,30 @@
               "description": "ID проекта",
               "maxLength": 64,
               "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "format": "int64",
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": 20,
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],
@@ -1796,7 +1835,7 @@
                 }
               }
             },
-            "description": "Not Found: EXCHANGE_PROJECT_NOT_FOUND"
+            "description": "Not Found: EXCHANGE_PROJECT_NOT_FOUND, EXCHANGE_MAP_NOT_FOUND"
           },
           "422": {
             "content": {

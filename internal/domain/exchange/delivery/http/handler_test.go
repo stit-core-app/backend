@@ -15,6 +15,7 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http/mocks"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authgate"
 	"git.stit.tech/stit-core-app/backend/internal/testkit/identitytest"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/testkit/handlertest"
 )
@@ -109,13 +110,14 @@ func TestListMaps_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
 	atlas := exchange.MapSummary{Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"}}
-	uc.EXPECT().ListMaps(mock.Anything, "p1").Return([]exchange.MapSummary{atlas, clinic}, nil).Once()
+	uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 2, Size: 2}).Return([]exchange.MapSummary{atlas, clinic}, 5, nil).Once()
 
-	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps")
+	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps?page=2&size=2")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":[{"map":"atlas","ref":"xpm:map:atlas","name":"Атлас","status":"stable","version":0,`+
-		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"}},`+clinicJS+`}]}`, resp.Body.String())
+		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"}},`+clinicJS+`}],`+
+		`"total":5,"page":2,"size":2}`, resp.Body.String())
 }
 
 func TestGetMap_OK(t *testing.T) {
@@ -153,7 +155,7 @@ func TestReadMaps_Errors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			uc := mocks.NewMockUsecase(t)
-			uc.EXPECT().ListMaps(mock.Anything, "p1").Return(nil, tc.err).Once()
+			uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 1, Size: 20}).Return(nil, 0, tc.err).Once()
 			uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(nil, tc.err).Once()
 
 			api := setup(t, uc)

@@ -21,3 +21,11 @@ SELECT n, changed_at, author, action, refs, state, decided_n, decided_by, decide
 FROM journal_changes
 WHERE journal_id = $1
 ORDER BY n;
+
+-- name: ListJournalVersions :many
+SELECT j.map_ref, COALESCE(MAX(c.n), 0)::integer AS version
+FROM journals j
+LEFT JOIN journal_changes c ON c.journal_id = j.id
+WHERE j.project_id = $1 AND j.map_ref = ANY(sqlc.arg(map_refs)::text[])
+GROUP BY j.map_ref
+ORDER BY j.map_ref;

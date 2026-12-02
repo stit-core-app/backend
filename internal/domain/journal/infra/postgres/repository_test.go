@@ -46,6 +46,20 @@ func TestRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, clinic, got)
 
+	t.Run("versions are the last change numbers of the journals in the base", func(t *testing.T) {
+		empty := &journal.Journal{ProjectID: projectID, Slug: "atlas", Changes: []journal.Change{}}
+		require.NoError(t, save(empty))
+		versions, err := repo.Versions(ctx, projectID, []string{"atlas", "clinic", "other"})
+		require.NoError(t, err)
+		require.Equal(t, map[string]int{"atlas": 0, "clinic": 4}, versions)
+		_, err = repo.Versions(ctx, "not-a-uuid", []string{"clinic"})
+		require.ErrorIs(t, err, journal.ErrNotFound)
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err = repo.Versions(canceled, projectID, []string{"clinic"})
+		require.ErrorIs(t, err, context.Canceled)
+	})
+
 	t.Run("save again replaces the journal", func(t *testing.T) {
 		again := &journal.Journal{ProjectID: projectID, Slug: "clinic", Changes: []journal.Change{clinic.Changes[0]}}
 		require.NoError(t, save(again))

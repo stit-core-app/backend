@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 )
 
 type ExchangeLoadInput struct {
@@ -45,11 +46,15 @@ func (v *ExchangeReportView) FromReport(r *exchange.LoadReport) {
 
 type ExchangeMapsInput struct {
 	ID string `doc:"ID проекта" maxLength:"64" path:"id"`
+	paging.Page
 }
 
 type ExchangeMapsOutput struct {
 	Body struct {
-		Data []ExchangeMapSummaryView `json:"data"`
+		Data  []ExchangeMapSummaryView `json:"data"`
+		Total int                      `json:"total"`
+		Page  int                      `json:"page"`
+		Size  int                      `json:"size"`
 	}
 }
 

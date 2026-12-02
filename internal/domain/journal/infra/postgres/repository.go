@@ -93,3 +93,23 @@ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.
 	}
 	return j, nil
 }
+
+func (r *Repository) Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return nil, journal.ErrNotFound
+	}
+	refs := make([]string, len(slugs))
+	for i, slug := range slugs {
+		refs[i] = mapRefPrefix + slug
+	}
+	rows, err := r.q.ListJournalVersions(ctx, db.ListJournalVersionsParams{ProjectID: id, MapRefs: refs})
+	if err != nil {
+		return nil, fmt.Errorf("journal repo: versions: %w", err)
+	}
+	out := make(map[string]int, len(rows))
+	for _, row := range rows {
+		out[strings.TrimPrefix(row.MapRef, mapRefPrefix)] = int(row.Version)
+	}
+	return out, nil
+}

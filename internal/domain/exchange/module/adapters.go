@@ -151,6 +151,18 @@ func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchang
 	}}, nil
 }
 
+func (a *mapsAdapter) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.MapHead, error) {
+	maps, err := a.maps.Heads(ctx, projectID, slugs)
+	if err != nil {
+		return nil, mapXPMErr(err)
+	}
+	out := make(map[string]exchange.MapHead, len(maps))
+	for _, m := range maps {
+		out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status}
+	}
+	return out, nil
+}
+
 // journalsAdapter — порты exchange к домену journal (JournalRestorer, JournalReader).
 type journalsAdapter struct {
 	journals *journal.Trusted
@@ -192,4 +204,12 @@ func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (
 		out.Pending = append(out.Pending, exchange.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs})
 	}
 	return out, nil
+}
+
+func (a *journalsAdapter) Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error) {
+	versions, err := a.journals.Versions(ctx, projectID, slugs)
+	if err != nil {
+		return nil, mapJournalErr(err)
+	}
+	return versions, nil
 }

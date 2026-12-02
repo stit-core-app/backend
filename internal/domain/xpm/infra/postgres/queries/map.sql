@@ -13,3 +13,9 @@ SELECT id, project_id, map_ref, name, status, source, stages_order, channels_ord
        corridors_order, created_at, updated_at
 FROM maps
 WHERE project_id = $1 AND map_ref = $2;
+
+-- name: ListMapHeads :many
+SELECT map_ref, name, status
+FROM maps
+WHERE project_id = $1 AND map_ref = ANY(sqlc.arg(map_refs)::text[])
+ORDER BY map_ref;

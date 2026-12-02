@@ -64,3 +64,23 @@ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*xpm.Map,
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 	}, nil
 }
+
+func (r *Repository) Heads(ctx context.Context, projectID string, slugs []string) ([]*xpm.Map, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return nil, xpm.ErrNotFound
+	}
+	refs := make([]string, len(slugs))
+	for i, slug := range slugs {
+		refs[i] = mapRefPrefix + slug
+	}
+	rows, err := r.q.ListMapHeads(ctx, db.ListMapHeadsParams{ProjectID: id, MapRefs: refs})
+	if err != nil {
+		return nil, fmt.Errorf("xpm repo: heads: %w", err)
+	}
+	out := make([]*xpm.Map, len(rows))
+	for i, row := range rows {
+		out[i] = &xpm.Map{ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status}
+	}
+	return out, nil
+}

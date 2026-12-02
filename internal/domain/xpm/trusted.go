@@ -25,6 +25,7 @@ var TrustedErrors = map[string][]error{
 	"PrepareMap": {ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch},
 	"SaveMap":    {ErrNotFound},
 	"Map":        {ErrNotFound},
+	"Heads":      {ErrNotFound},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -47,4 +48,9 @@ func (t *Trusted) SaveMap(ctx context.Context, m *Map) error {
 // Map — карта slug проекта из базы: снимок файла, имя, статус и порядок списков.
 func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error) {
 	return t.d.Maps.Get(ctx, projectID, slug)
+}
+
+// Heads — slug, имя и статус карт slugs проекта без снимков файлов; карт, которых нет в базе, в ответе нет.
+func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error) {
+	return t.d.Maps.Heads(ctx, projectID, slugs)
 }

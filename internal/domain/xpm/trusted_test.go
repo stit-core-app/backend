@@ -77,6 +77,12 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
 			return tr.SaveMap(context.Background(), &xpm.Map{})
 		}},
+		{"Heads", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(nil, outcome).Once()
+			_, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
+			return err
+		}},
 	}
 	var methods []string
 	for m := range reflect.TypeFor[*xpm.Trusted]().Methods() {
@@ -98,7 +104,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			produced[p.method] = append(produced[p.method], line[i])
 		}
 	}
-	for _, method := range []string{"PrepareMap", "SaveMap"} {
+	for _, method := range []string{"PrepareMap", "SaveMap", "Heads"} {
 		for _, listed := range xpm.TrustedErrors[method] {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
@@ -122,4 +128,17 @@ func TestTrusted_Map(t *testing.T) {
 		_, err := tr.Map(context.Background(), "p1", "clinic")
 		require.ErrorIs(t, err, outcome)
 	}
+}
+
+// Имя и статус карт — из хранилища как есть.
+func TestTrusted_Heads(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	heads := []*xpm.Map{{ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}
+	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(heads, nil).Once()
+
+	got, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
+
+	require.NoError(t, err)
+	require.Equal(t, heads, got)
 }

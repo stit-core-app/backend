@@ -8,6 +8,7 @@ import (
 	"go.uber.org/fx"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/clockkit"
 	"git.stit.tech/stit-core/golibinfra/logkit"
@@ -49,14 +50,16 @@ type JournalRestorer interface {
 	PrepareJournal(ctx context.Context, projectID, slug string, source []byte) (Save, error)
 }
 
-// MapReader — карта slug проекта из базы.
+// MapReader — карта slug проекта из базы; Heads — имя и статус карт slugs по slug, без снимков файлов.
 type MapReader interface {
 	Map(ctx context.Context, projectID, slug string) (*Map, error)
+	Heads(ctx context.Context, projectID string, slugs []string) (map[string]MapHead, error)
 }
 
-// JournalReader — журнал правок карты slug проекта из базы.
+// JournalReader — журнал правок карты slug проекта из базы; Versions — версии журналов карт slugs по slug, без правок.
 type JournalReader interface {
 	Journal(ctx context.Context, projectID, slug string) (*Journal, error)
+	Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error)
 }
 
 type Authorizer interface {
@@ -123,24 +126,40 @@ func (uc *Usecase) LoadProject(ctx context.Context, projectID string) (*LoadRepo
 	return report, nil
 }
 
-// ListMaps — карты проекта в базе по адресу: имя, статус, версия журнала и папка.
-func (uc *Usecase) ListMaps(ctx context.Context, projectID string) ([]MapSummary, error) {
+// ListMaps — страница карт проекта в базе по адресу: имя, статус, версия журнала и папка; второе значение — сколько карт
+// всего. Снимков файлов и правок перечень не читает: имя и статус карт страницы — одним запросом, версии — другим.
+func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]MapSummary, int, error) {
 	if err := uc.authorizeRead(ctx); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	folders, err := uc.d.Folders.List(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	out := make([]MapSummary, 0, len(folders))
-	for _, f := range folders {
-		view, err := uc.view(ctx, projectID, f)
-		if err != nil {
-			return nil, err
+	page = page.Normalize()
+	shown := folders[min(page.Offset(), len(folders)):min(page.Offset()+page.Size, len(folders))]
+	slugs := make([]string, len(shown))
+	for i, f := range shown {
+		slugs[i] = f.Slug
+	}
+	heads, err := uc.d.MapRead.Heads(ctx, projectID, slugs)
+	if err != nil {
+		return nil, 0, err
+	}
+	versions, err := uc.d.Journal.Versions(ctx, projectID, slugs)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]MapSummary, 0, len(shown))
+	for _, f := range shown {
+		head, hasMap := heads[f.Slug]
+		version, hasJournal := versions[f.Slug]
+		if !hasMap || !hasJournal {
+			return nil, 0, ErrMapNotFound
 		}
-		out = append(out, view.Summary)
+		out = append(out, MapSummary{Slug: f.Slug, Name: head.Name, Status: head.Status, Version: version, Folder: f})
 	}
-	return out, nil
+	return out, len(folders), nil
 }
 
 // GetMap — карта slug проекта целиком: снимок файла, порядок списков, папка, версия, неразобранные правки и занятые

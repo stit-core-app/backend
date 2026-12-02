@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -113,31 +114,37 @@ func (_c *MockUsecase_GetMap_Call) RunAndReturn(run func(ctx context.Context, pr
 }
 
 // ListMaps provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) ListMaps(ctx context.Context, projectID string) ([]exchange.MapSummary, error) {
-	ret := _mock.Called(ctx, projectID)
+func (_mock *MockUsecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapSummary, int, error) {
+	ret := _mock.Called(ctx, projectID, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListMaps")
 	}
 
 	var r0 []exchange.MapSummary
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]exchange.MapSummary, error)); ok {
-		return returnFunc(ctx, projectID)
+	var r1 int
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) ([]exchange.MapSummary, int, error)); ok {
+		return returnFunc(ctx, projectID, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []exchange.MapSummary); ok {
-		r0 = returnFunc(ctx, projectID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) []exchange.MapSummary); ok {
+		r0 = returnFunc(ctx, projectID, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]exchange.MapSummary)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, projectID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, paging.Page) int); ok {
+		r1 = returnFunc(ctx, projectID, page)
 	} else {
-		r1 = ret.Error(1)
+		r1 = ret.Get(1).(int)
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, paging.Page) error); ok {
+		r2 = returnFunc(ctx, projectID, page)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // MockUsecase_ListMaps_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMaps'
@@ -148,11 +155,12 @@ type MockUsecase_ListMaps_Call struct {
 // ListMaps is a helper method to define mock.On call
 //   - ctx context.Context
 //   - projectID string
-func (_e *MockUsecase_Expecter) ListMaps(ctx interface{}, projectID interface{}) *MockUsecase_ListMaps_Call {
-	return &MockUsecase_ListMaps_Call{Call: _e.mock.On("ListMaps", ctx, projectID)}
+//   - page paging.Page
+func (_e *MockUsecase_Expecter) ListMaps(ctx interface{}, projectID interface{}, page interface{}) *MockUsecase_ListMaps_Call {
+	return &MockUsecase_ListMaps_Call{Call: _e.mock.On("ListMaps", ctx, projectID, page)}
 }
 
-func (_c *MockUsecase_ListMaps_Call) Run(run func(ctx context.Context, projectID string)) *MockUsecase_ListMaps_Call {
+func (_c *MockUsecase_ListMaps_Call) Run(run func(ctx context.Context, projectID string, page paging.Page)) *MockUsecase_ListMaps_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -162,20 +170,25 @@ func (_c *MockUsecase_ListMaps_Call) Run(run func(ctx context.Context, projectID
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 paging.Page
+		if args[2] != nil {
+			arg2 = args[2].(paging.Page)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
 }
 
-func (_c *MockUsecase_ListMaps_Call) Return(mapSummarys []exchange.MapSummary, err error) *MockUsecase_ListMaps_Call {
-	_c.Call.Return(mapSummarys, err)
+func (_c *MockUsecase_ListMaps_Call) Return(mapSummarys []exchange.MapSummary, n int, err error) *MockUsecase_ListMaps_Call {
+	_c.Call.Return(mapSummarys, n, err)
 	return _c
 }
 
-func (_c *MockUsecase_ListMaps_Call) RunAndReturn(run func(ctx context.Context, projectID string) ([]exchange.MapSummary, error)) *MockUsecase_ListMaps_Call {
+func (_c *MockUsecase_ListMaps_Call) RunAndReturn(run func(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapSummary, int, error)) *MockUsecase_ListMaps_Call {
 	_c.Call.Return(run)
 	return _c
 }

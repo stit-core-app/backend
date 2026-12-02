@@ -38,6 +38,80 @@ func (_m *MockMapReader) EXPECT() *MockMapReader_Expecter {
 	return &MockMapReader_Expecter{mock: &_m.Mock}
 }
 
+// Heads provides a mock function for the type MockMapReader
+func (_mock *MockMapReader) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.MapHead, error) {
+	ret := _mock.Called(ctx, projectID, slugs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Heads")
+	}
+
+	var r0 map[string]exchange.MapHead
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) (map[string]exchange.MapHead, error)); ok {
+		return returnFunc(ctx, projectID, slugs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) map[string]exchange.MapHead); ok {
+		r0 = returnFunc(ctx, projectID, slugs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]exchange.MapHead)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, projectID, slugs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapReader_Heads_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Heads'
+type MockMapReader_Heads_Call struct {
+	*mock.Call
+}
+
+// Heads is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slugs []string
+func (_e *MockMapReader_Expecter) Heads(ctx interface{}, projectID interface{}, slugs interface{}) *MockMapReader_Heads_Call {
+	return &MockMapReader_Heads_Call{Call: _e.mock.On("Heads", ctx, projectID, slugs)}
+}
+
+func (_c *MockMapReader_Heads_Call) Run(run func(ctx context.Context, projectID string, slugs []string)) *MockMapReader_Heads_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapReader_Heads_Call) Return(stringToMapHead map[string]exchange.MapHead, err error) *MockMapReader_Heads_Call {
+	_c.Call.Return(stringToMapHead, err)
+	return _c
+}
+
+func (_c *MockMapReader_Heads_Call) RunAndReturn(run func(ctx context.Context, projectID string, slugs []string) (map[string]exchange.MapHead, error)) *MockMapReader_Heads_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Map provides a mock function for the type MockMapReader
 func (_mock *MockMapReader) Map(ctx context.Context, projectID string, slug string) (*exchange.Map, error) {
 	ret := _mock.Called(ctx, projectID, slug)

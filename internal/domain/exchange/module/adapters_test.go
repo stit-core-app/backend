@@ -317,3 +317,26 @@ func TestJournalsAdapter_Journal(t *testing.T) {
 		require.ErrorIs(t, err, want)
 	}
 }
+
+// Имя и статус карт и версии журналов — по slug; ошибки xpm и journal — свои sentinel exchange.
+func TestReaders_Heads(t *testing.T) {
+	t.Parallel()
+	maps, repo, _ := newMapsPorts(t)
+	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return([]*xpm.Map{{Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}, nil).Once()
+	repo.EXPECT().Heads(mock.Anything, "p2", []string{"clinic"}).Return(nil, xpm.ErrNotFound).Once()
+	journals, journalRepo, _ := newJournalsPorts(t)
+	journalRepo.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{"clinic": 4}, nil).Once()
+	journalRepo.EXPECT().Versions(mock.Anything, "p2", []string{"clinic"}).Return(nil, journal.ErrNotFound).Once()
+	ctx := context.Background()
+
+	heads, err := maps.Heads(ctx, "p1", []string{"clinic"})
+	require.NoError(t, err)
+	require.Equal(t, map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft"}}, heads)
+	_, err = maps.Heads(ctx, "p2", []string{"clinic"})
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+	versions, err := journals.Versions(ctx, "p1", []string{"clinic"})
+	require.NoError(t, err)
+	require.Equal(t, map[string]int{"clinic": 4}, versions)
+	_, err = journals.Versions(ctx, "p2", []string{"clinic"})
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+}

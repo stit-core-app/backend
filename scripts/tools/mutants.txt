@@ -3867,24 +3867,24 @@ internal/domain/exchange/usecase.go
 internal/domain/exchange/usecase.go
 - folders, err := uc.d.Folders.List(ctx, projectID)
 - if err != nil {
-- 	return nil, err
+- 	return nil, 0, err
 - }
-- out := make([]MapSummary, 0, len(folders))
+- page = page.Normalize()
 + folders, err := uc.d.Folders.List(ctx, projectID)
 + if err != nil {
 + 	folders = nil
 + }
-+ out := make([]MapSummary, 0, len(folders))
++ page = page.Normalize()
 
-## exchange-41 usecase — ListMaps: карта со сбоем пропускается
+## exchange-41 usecase — ListMaps: сбой чтения имён карт пропускается
 internal/domain/exchange/usecase.go
-- view, err := uc.view(ctx, projectID, f)
+- heads, err := uc.d.MapRead.Heads(ctx, projectID, slugs)
 - if err != nil {
-- 	return nil, err
+- 	return nil, 0, err
 - }
-+ view, err := uc.view(ctx, projectID, f)
++ heads, err := uc.d.MapRead.Heads(ctx, projectID, slugs)
 + if err != nil {
-+ 	continue
++ 	heads = nil
 + }
 
 ## exchange-42 usecase — GetMap: карты нет — паника вместо «нет карты»
@@ -3987,10 +3987,10 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-58 handler — listMaps: ошибка домена — 500
 internal/domain/exchange/delivery/http/handler.go
-- list, err := h.uc.ListMaps(ctx, in.ID)
+- list, total, err := h.uc.ListMaps(ctx, in.ID, in.Page)
 - if err != nil {
 - 	return nil, exchangeErrors.Map(err)
-+ list, err := h.uc.ListMaps(ctx, in.ID)
++ list, total, err := h.uc.ListMaps(ctx, in.ID, in.Page)
 + if err != nil {
 + 	return nil, err
 
@@ -4104,3 +4104,48 @@ internal/domain/project/infra/strategyfork/fork.go
 internal/domain/exchange/module/adapters.go
 - return fmt.Errorf("%w: %s", exchange.ErrLayerUtilityFailed, err.Error())
 + return fmt.Errorf("%w", exchange.ErrLayerUtilityFailed)
+
+## xpm-73 repository — Heads: адрес карты без префикса
+internal/domain/xpm/infra/postgres/repository.go
+- refs[i] = mapRefPrefix + slug
++ refs[i] = slug
+
+## xpm-74 repository — Heads: имя карты потеряно
+internal/domain/xpm/infra/postgres/repository.go
+- Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status}
++ Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: "", Status: row.Status}
+
+## journal-76 repository — Versions: адрес журнала без префикса
+internal/domain/journal/infra/postgres/repository.go
+- refs[i] = mapRefPrefix + slug
++ refs[i] = slug
+
+## journal-77 repository — Versions: версия под адресом, а не под slug
+internal/domain/journal/infra/postgres/repository.go
+- out[strings.TrimPrefix(row.MapRef, mapRefPrefix)] = int(row.Version)
++ out[row.MapRef] = int(row.Version)
+
+## exchange-67 usecase — ListMaps: страница не режется
+internal/domain/exchange/usecase.go
+- shown := folders[min(page.Offset(), len(folders)):min(page.Offset()+page.Size, len(folders))]
++ shown := folders
+
+## exchange-68 usecase — ListMaps: всего — размер страницы
+internal/domain/exchange/usecase.go
+- return out, len(folders), nil
++ return out, len(shown), nil
+
+## exchange-69 usecase — ListMaps: папка без журнала принята
+internal/domain/exchange/usecase.go
+- if !hasMap || !hasJournal {
++ if !hasMap && !hasJournal {
+
+## exchange-70 adapters — Heads: статус карты потерян
+internal/domain/exchange/module/adapters.go
+- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status}
++ out[m.Slug] = exchange.MapHead{Name: m.Name}
+
+## exchange-71 handler — listMaps: всего нет в ответе
+internal/domain/exchange/delivery/http/handler.go
+- out.Body.Total, out.Body.Page, out.Body.Size = total, in.Number, in.Size
++ out.Body.Total, out.Body.Page, out.Body.Size = 0*total, in.Number, in.Size

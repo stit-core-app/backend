@@ -6,6 +6,8 @@ type MapRepository interface {
 	// Save пишет карту slug проекта — новую или поверх прежней — и проставляет ей ID и время.
 	Save(ctx context.Context, m *Map) error
 	Get(ctx context.Context, projectID, slug string) (*Map, error)
+	// Heads — slug, имя и статус карт slugs проекта без снимков файлов, по адресу; карт, которых нет в базе, в ответе нет.
+	Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error)
 }
 
 // MapCodec — файл карты слоя: map.yaml.
