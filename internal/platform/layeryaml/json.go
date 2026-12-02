@@ -3,9 +3,11 @@ package layeryaml
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -111,7 +113,7 @@ func writeString(b *bytes.Buffer, s string) error {
 		case r == '"' || r == '\\':
 			b.WriteByte('\\')
 			b.WriteRune(r)
-		case r < 0x20:
+		case escaped(r):
 			fmt.Fprintf(b, `\u%04x`, r)
 		default:
 			b.WriteRune(r)
@@ -122,24 +124,65 @@ func writeString(b *bytes.Buffer, s string) error {
 }
 
 // FromJSON — узел значения из JSON: ключи в порядке текста и без повторов, {…} и […] — пока помещаются в строку, у
-// узлов нет строк исходника.
+// узлов нет строк исходника. Разбор — encoding/json, а не YAML: строку JSON YAML читал бы по своим правилам — NEL,
+// LS и PS сворачивал бы, DEL и C1 не пускал, пару суррогатов в \u не собирал.
 func FromJSON(data []byte) (*yaml.Node, error) {
-	var doc yaml.Node
-	var unique any
-	if !json.Valid(data) || yaml.Unmarshal(data, &unique) != nil || yaml.Unmarshal(data, &doc) != nil {
+	if !utf8.Valid(data) || !json.Valid(data) {
 		return nil, ErrUnsupported
 	}
-	n := doc.Content[0]
-	detach(n)
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	n, err := jsonNode(dec)
+	if err != nil {
+		return nil, ErrUnsupported
+	}
 	return n, nil
 }
 
-func detach(n *yaml.Node) {
-	n.Line, n.Column = 0, 0
-	if n.Kind == yaml.ScalarNode {
-		n.Style = 0
+// jsonNode — значение JSON с текущего места разбора; вложение ограничивает encoding/json, предел писателя
+// проверяют JSON и Marshal. Сбой разбора — ошибкой при узле null: знака у сбоя нет.
+func jsonNode(dec *json.Decoder) (*yaml.Node, error) {
+	tok, err := dec.Token()
+	switch v := tok.(type) {
+	case json.Delim:
+		return jsonCollection(dec, v)
+	case string:
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}, nil
+	case json.Number:
+		tag := "!!int"
+		if strings.ContainsAny(v.String(), ".eE") {
+			tag = "!!float"
+		}
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: v.String()}, nil
+	case bool:
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(v)}, nil
 	}
-	for _, c := range n.Content {
-		detach(c)
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}, err
+}
+
+// jsonCollection — {…} или […] после открывающей скобки: ключ, который уже был, — ErrUnsupported, как у YAML.
+func jsonCollection(dec *json.Decoder, open json.Delim) (*yaml.Node, error) {
+	n := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
+	keys := map[string]bool{}
+	if open == '{' {
+		n.Kind, n.Tag = yaml.MappingNode, "!!map"
 	}
+	for dec.More() {
+		if n.Kind == yaml.MappingNode {
+			tok, err := dec.Token()
+			key, ok := tok.(string)
+			if err != nil || !ok || keys[key] {
+				return nil, errors.Join(err, ErrUnsupported)
+			}
+			keys[key] = true
+			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key})
+		}
+		c, err := jsonNode(dec)
+		if err != nil {
+			return nil, err
+		}
+		n.Content = append(n.Content, c)
+	}
+	_, err := dec.Token()
+	return n, err
 }

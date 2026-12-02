@@ -176,6 +176,14 @@ func TestApply(t *testing.T) {
 			},
 		},
 		{
+			"a note with a next-line character keeps it",
+			[]xpm.Item{{Ref: "xpm:point:clinic/1", Field: "note", Op: xpm.OpAdd, After: raw("\"a \u0085 b\"")}},
+			func(s string) string {
+				return strings.Replace(s, "    name: Хочу к врачу!\n    basis: решение\n",
+					"    name: Хочу к врачу!\n    note: \"a \\u0085 b\"\n    basis: решение\n", 1)
+			},
+		},
+		{
 			"a note of one line break",
 			[]xpm.Item{{Ref: "xpm:point:clinic/1", Field: "note", Op: xpm.OpAdd, After: raw(`"\n"`)}},
 			func(s string) string {

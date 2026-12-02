@@ -6198,18 +6198,38 @@ internal/platform/layeryaml/json.go
 
 ## LY31 platform/layeryaml — FromJSON: строки JSON — строки исходника файла
 internal/platform/layeryaml/json.go
-- 	n.Line, n.Column = 0, 0
-+ 	n.Column = 0
+- return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}, nil
++ return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v, Line: 9}, nil
 
 ## LY32 platform/layeryaml — FromJSON: повтор ключа принят
 internal/platform/layeryaml/json.go
-- 	if !json.Valid(data) || yaml.Unmarshal(data, &unique) != nil || yaml.Unmarshal(data, &doc) != nil {
-+ 	if !json.Valid(data) || yaml.Unmarshal(data, &unique) != nil && false || yaml.Unmarshal(data, &doc) != nil {
+- if err != nil || !ok || keys[key] {
++ if err != nil || !ok || keys[key] && false {
 
-## LY33 platform/layeryaml — writeString: управляющий знак в JSON без escape
+## LY33 platform/layeryaml — writeString: в JSON без escape только управляющие знаки — NEL, LS, PS, DEL и C1 сырыми
 internal/platform/layeryaml/json.go
-- 		case r < 0x20:
-+ 		case r < 0x20 && false:
+- 		case escaped(r):
++ 		case escaped(r) && r < 0x20:
+
+## LY34 platform/layeryaml — FromJSON: число с порядком — целым
+internal/platform/layeryaml/json.go
+- if strings.ContainsAny(v.String(), ".eE") {
++ if strings.ContainsAny(v.String(), ".") {
+
+## LY35 platform/layeryaml — FromJSON: текст не в UTF-8 принят с заменой знаков
+internal/platform/layeryaml/json.go
+- if !utf8.Valid(data) || !json.Valid(data) {
++ if !json.Valid(data) {
+
+## LY37 platform/layeryaml — FromJSON: логическое — всегда true
+internal/platform/layeryaml/json.go
+- return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(v)}, nil
++ return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(v || true)}, nil
+
+## LY38 platform/layeryaml — FromJSON: {…} и […] — блоком
+internal/platform/layeryaml/json.go
+- n := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
++ n := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 
 ## xpm-103 mapfile — Format: ключи не по схеме карты
 internal/domain/xpm/infra/mapfile/format.go
