@@ -436,12 +436,20 @@
       "ExchangeMapCardView": {
         "additionalProperties": false,
         "properties": {
+          "default": {
+            "description": "Карта по умолчанию «Как работать со stit-core» встроенного проекта: первой в перечне карт каждого проекта",
+            "type": "boolean"
+          },
           "folder": {
             "$ref": "#/components/schemas/ExchangeFolderView"
           },
           "last_change": {
             "$ref": "#/components/schemas/ExchangeEditView",
             "description": "Последняя правка карты; правок нет — поля нет"
+          },
+          "link": {
+            "$ref": "#/components/schemas/ExchangeMapLinkView",
+            "description": "Карта — ссылка на карту другого проекта, а не своя: открывать по link.project; своя карта — поля нет"
           },
           "map": {
             "type": "string"
@@ -486,7 +494,27 @@
           "name",
           "status",
           "version",
-          "folder"
+          "folder",
+          "default"
+        ],
+        "type": "object"
+      },
+      "ExchangeMapLinkView": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Организация этого проекта",
+            "type": "string"
+          },
+          "project": {
+            "description": "ID проекта, где живёт карта: её читают и правят по его адресу",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "org"
         ],
         "type": "object"
       },
@@ -539,6 +567,10 @@
             "additionalProperties": {},
             "description": "Карта по схеме слоя map.schema.json: файл map.yaml в JSON",
             "type": "object"
+          },
+          "default": {
+            "description": "Карта по умолчанию «Как работать со stit-core» встроенного проекта: первой в перечне карт каждого проекта",
+            "type": "boolean"
           },
           "folder": {
             "$ref": "#/components/schemas/ExchangeFolderView"
@@ -600,7 +632,8 @@
           "name",
           "status",
           "version",
-          "folder"
+          "folder",
+          "default"
         ],
         "type": "object"
       },
@@ -1625,6 +1658,7 @@
     },
     "/api/projects": {
       "get": {
+        "description": "Встроенный проект с учебными картами — первым, за ним проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации.",
         "operationId": "listProjects",
         "parameters": [
           {
@@ -1766,7 +1800,7 @@
         ]
       },
       "post": {
-        "description": "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, другой путь проекта той же организации — проект переносится на него.",
+        "description": "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, другой путь проекта той же организации — проект переносится на него. Организацию встроенного проекта не подключают.",
         "operationId": "connectProject",
         "requestBody": {
           "content": {
@@ -1826,7 +1860,7 @@
                 }
               }
             },
-            "description": "Conflict: PROJECT_STRATEGY_TAKEN, PROJECT_CONCURRENT_UPDATE"
+            "description": "Conflict: PROJECT_STRATEGY_TAKEN, PROJECT_CONCURRENT_UPDATE, PROJECT_BUILTIN"
           },
           "413": {
             "content": {
@@ -2051,7 +2085,7 @@
     },
     "/api/projects/{id}/maps": {
       "get": {
-        "description": "Карты, загруженные из файлов форка, страницами: имя, статус, версия журнала правок, доступ и отметка загрузки; total — сколько карт всего.",
+        "description": "Карты, загруженные из файлов форка, страницами: имя, статус, версия журнала правок, доступ и отметка загрузки; total — сколько карт всего. Первой — карта по умолчанию (default): во встроенном проекте она своя, в остальных — ссылка (link) на встроенный проект, её читают и правят по link.project. Своя карта — без link.",
         "operationId": "listMaps",
         "parameters": [
           {
@@ -2204,7 +2238,7 @@
     },
     "/api/projects/{id}/maps/{map}": {
       "get": {
-        "description": "Снимок файла map.yaml как есть, порядок списков, версия, неразобранные правки и занятые ими элементы.",
+        "description": "Снимок файла map.yaml как есть, порядок списков, версия, неразобранные правки и занятые ими элементы; default — карта по умолчанию встроенного проекта.",
         "operationId": "getMap",
         "parameters": [
           {

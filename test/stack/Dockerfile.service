@@ -23,10 +23,14 @@ COPY layer-tools/method-context /opt/layer-tools/method-context
 RUN python3 -I -B /opt/layer-tools/xpm-deep-dive/scripts/xpm.py selftest && \
     python3 -I -m compileall -q -f --invalidation-mode unchecked-hash /opt/layer-tools /opt/layer-deps && \
     chmod -R u=rwX,go=rX /opt/layer-tools /opt/layer-deps
+COPY builtin /opt/builtin
+RUN chmod -R u=rwX,go=rX /opt/builtin && mkdir -m 0750 /opt/app-data
 
 FROM gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114
 COPY --from=layer /opt/layer-deps /usr/local/lib/python3.13/dist-packages
 COPY --from=layer /opt/layer-tools /opt/layer-tools
+COPY --from=layer /opt/builtin /opt/builtin
+COPY --from=layer --chown=65532:65532 /opt/app-data /app-data
 # Context = repo root (см. compose.yml: build.context: ../..).
 COPY test/stack/bin/             /usr/local/bin/
 COPY migrations                  /migrations

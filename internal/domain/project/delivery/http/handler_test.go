@@ -90,6 +90,7 @@ func TestConnectProject_Errors(t *testing.T) {
 		{"unavailable", identitytest.Admin("a1"), project.ErrStrategyUnavailable, http.StatusServiceUnavailable, "PROJECT_STRATEGY_UNAVAILABLE", ""},
 		{"taken", identitytest.Admin("a1"), project.ErrStrategyTaken, http.StatusConflict, "PROJECT_STRATEGY_TAKEN", ""},
 		{"concurrent", identitytest.Admin("a1"), project.ErrConcurrentUpdate, http.StatusConflict, "PROJECT_CONCURRENT_UPDATE", ""},
+		{"built-in", identitytest.Admin("a1"), project.ErrBuiltInProject, http.StatusConflict, "PROJECT_BUILTIN", ""},
 		{"forbidden", identitytest.Client("u1"), &policy.ForbiddenError{Reason: "admin only"}, http.StatusForbidden, "FORBIDDEN", ""},
 	}
 	for _, tc := range tests {

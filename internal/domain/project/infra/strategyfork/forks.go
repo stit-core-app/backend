@@ -1,0 +1,234 @@
+package strategyfork
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"time"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
+)
+
+// BuiltinConfig — встроенный проект: папка данных приложения и опись в образе; пустая опись — значение образа.
+type BuiltinConfig struct {
+	AppDataDir string // абсолютный путь; пусто — встроенного проекта нет
+	Dir        string
+}
+
+const defaultBuiltinDir = "/opt/builtin"
+
+// kebab — организация и адрес карты описи: строчные латинские буквы и цифры через дефис, как у форка и утилиты.
+var kebab = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// manifest — manifest.json описи: организация и имя встроенного проекта, карты по порядку перечня; source — откуда
+// файлы карты (репо, тег и путь) для того, кто обновляет опись.
+type manifest struct {
+	Org  string        `json:"org"`
+	Name string        `json:"name"`
+	Maps []manifestMap `json:"maps"`
+}
+
+type manifestMap struct {
+	Slug    string `json:"slug"`
+	Access  string `json:"access"`
+	Default bool   `json:"default"`
+	Source  string `json:"source"`
+}
+
+// Forks — форки папки проектов и папка встроенного проекта в папке данных приложения: путь выбирает, чья утилита его
+// читает и пишет. Подключают только форки папки проектов.
+type Forks struct {
+	projects    *Fork
+	builtin     *Fork // nil — папки встроенного проекта нет: её не задали или не создать (unavailable)
+	unavailable error
+	catalog     project.BuiltinCatalog
+	images      map[string][]project.MapFile // файлы карт описи по путям в папке проекта
+}
+
+// NewForks — форки projects и встроенный проект описи cfg.Dir в папке cfg.AppDataDir/projects/<организация>. Без
+// папки данных или с описью без карт встроенного проекта нет; папку не создать — Place отвечает причиной. Опись не
+// читается или не по форме, путь папки данных не абсолютный — ошибка старта.
+func NewForks(projects *Fork, cfg BuiltinConfig, tools layertool.Config) (*Forks, error) {
+	f := &Forks{projects: projects, unavailable: errors.New("APP_DATA_DIR is not set or the manifest has no maps")}
+	if cfg.AppDataDir == "" {
+		return f, nil
+	}
+	if !filepath.IsAbs(cfg.AppDataDir) {
+		return nil, fmt.Errorf("builtin project: APP_DATA_DIR %q is not an absolute path", cfg.AppDataDir)
+	}
+	dir := cmp.Or(cfg.Dir, defaultBuiltinDir)
+	m, err := readManifest(dir)
+	if err != nil {
+		return nil, err
+	}
+	f.catalog = project.BuiltinCatalog{Org: m.Org, Name: m.Name, Maps: make([]project.BuiltinMap, len(m.Maps))}
+	f.images = map[string][]project.MapFile{}
+	for i, mm := range m.Maps {
+		f.catalog.Maps[i] = project.BuiltinMap{Slug: mm.Slug, Access: project.Access(mm.Access), Default: mm.Default}
+		if f.images[mm.Slug], err = readImage(dir, mm.Slug); err != nil {
+			return nil, err
+		}
+	}
+	if len(m.Maps) == 0 {
+		return f, nil
+	}
+	projectsDir := filepath.Join(filepath.Clean(cfg.AppDataDir), "projects")
+	f.catalog.Root = filepath.Join(projectsDir, m.Org)
+	f.unavailable = os.MkdirAll(f.catalog.Root, 0o750)
+	if f.unavailable == nil {
+		tools.ProjectsDir = projectsDir
+		tool, err := layertool.New(tools)
+		if err != nil {
+			return nil, fmt.Errorf("builtin project: %w", err)
+		}
+		f.builtin = &Fork{tool: tool}
+	}
+	return f, nil
+}
+
+// readManifest — опись dir: организация и адреса — kebab-case, имя не пустое, адреса не повторяются, доступ —
+// editable или read-only, карта по умолчанию — не больше одной.
+func readManifest(dir string) (manifest, error) {
+	data, err := fs.ReadFile(os.DirFS(dir), "manifest.json")
+	if err != nil {
+		return manifest{}, fmt.Errorf("builtin project: manifest in %s: %w", dir, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var m manifest
+	if err := dec.Decode(&m); err != nil {
+		return manifest{}, fmt.Errorf("builtin project: manifest in %s: %w", dir, err)
+	}
+	slugs, defaults := []string{}, 0
+	for _, mm := range m.Maps {
+		known := mm.Access == string(project.AccessEditable) || mm.Access == string(project.AccessReadOnly)
+		if !kebab.MatchString(mm.Slug) || slices.Contains(slugs, mm.Slug) || !known {
+			return manifest{}, fmt.Errorf("builtin project: manifest in %s: map %q: slug not kebab-case or repeated, or access unknown", dir, mm.Slug)
+		}
+		slugs = append(slugs, mm.Slug)
+		if mm.Default {
+			defaults++
+		}
+	}
+	if !kebab.MatchString(m.Org) || m.Name == "" || defaults > 1 {
+		return manifest{}, fmt.Errorf("builtin project: manifest in %s: organization not kebab-case, no name or several default maps", dir)
+	}
+	return m, nil
+}
+
+// readImage — файлы карты slug описи dir по путям в папке проекта: файл слоя map.yaml и подготовка prep.yaml, если
+// она есть, — в ветке state.
+func readImage(dir, slug string) ([]project.MapFile, error) {
+	targets := []struct{ file, name string }{
+		{"map.yaml", "docs/xpm/" + slug + "/map.yaml"},
+		{"prep.yaml", ".claude/skills/entrypoint/state/xpm/" + slug + "/prep.yaml"},
+	}
+	files := []project.MapFile{}
+	for i, x := range targets {
+		data, err := fs.ReadFile(os.DirFS(dir), path.Join("maps", slug, x.file))
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && i > 0:
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("builtin project: map %s: %w", slug, err)
+		}
+		files = append(files, project.MapFile{Name: x.name, Data: data})
+	}
+	return files, nil
+}
+
+// Catalog — опись встроенного проекта; Root пусто — его нет на этом устройстве.
+func (f *Forks) Catalog() project.BuiltinCatalog { return f.catalog }
+
+// Place кладёт в папку встроенного проекта схемы слоя образа и файлы карт slugs из описи, у которых на диске нет файла
+// слоя: временным файлом и переименованием, папки — по пути. Файл, сохранённый мимо приложения, пока шла запись, —
+// ErrFilesChanged, ничего не переименовано.
+func (f *Forks) Place(ctx context.Context, slugs []string) error {
+	if f.builtin == nil {
+		return fmt.Errorf("%w: folder of the built-in project: %w", project.ErrStrategyUnavailable, f.unavailable)
+	}
+	schemas, err := f.builtin.tool.Schemas()
+	if err != nil {
+		return fmt.Errorf("builtin project: %w", err)
+	}
+	files := mapFiles(schemas)
+	for _, slug := range slugs {
+		files = append(files, f.images[slug]...)
+	}
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = file.Name
+	}
+	root := f.catalog.Root
+	disk, err := f.builtin.tool.Files(root, names)
+	if err != nil {
+		return forkErr(err)
+	}
+	place := slices.Clone(files[:len(schemas)])
+	for _, slug := range slugs {
+		layer := "docs/xpm/" + slug + "/map.yaml"
+		if i := slices.IndexFunc(disk, func(d layertool.File) bool { return d.Name == layer }); i >= 0 && disk[i].Absent {
+			place = append(place, f.images[slug]...)
+		}
+	}
+	dirs := []string{}
+	for _, file := range place {
+		if dir := path.Dir(file.Name); !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	if err := f.builtin.tool.MakeDirs(root, dirs); err != nil {
+		return forkErr(err)
+	}
+	return f.builtin.Write(ctx, root, place, project.Fingerprints(mapFiles(disk)))
+}
+
+// fork — чей путь strategy: папки встроенного проекта или папки проектов.
+func (f *Forks) fork(strategy string) *Fork {
+	if f.builtin != nil && f.builtin.tool.Contains(strategy) {
+		return f.builtin
+	}
+	return f.projects
+}
+
+func (f *Forks) Inspect(ctx context.Context, path string) (string, error) {
+	return f.projects.Inspect(ctx, path)
+}
+
+func (f *Forks) Maps(ctx context.Context, strategy string) ([]string, error) {
+	return f.fork(strategy).Maps(ctx, strategy)
+}
+
+func (f *Forks) ReadMap(ctx context.Context, strategy, slug string) ([]project.MapFile, error) {
+	return f.fork(strategy).ReadMap(ctx, strategy, slug)
+}
+
+func (f *Forks) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
+	return f.fork(strategy).Check(ctx, strategy, slug)
+}
+
+func (f *Forks) CheckEdit(ctx context.Context, strategy, slug string, edited []project.MapFile) ([]project.Finding, error) {
+	return f.fork(strategy).CheckEdit(ctx, strategy, slug, edited)
+}
+
+func (f *Forks) Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error) {
+	return f.fork(strategy).Build(ctx, strategy, slug, source)
+}
+
+func (f *Forks) Write(ctx context.Context, strategy string, files []project.MapFile, seen []project.Fingerprint) error {
+	return f.fork(strategy).Write(ctx, strategy, files, seen)
+}
+
+func (f *Forks) Sweep(ctx context.Context, strategy string, files []string, before time.Time) error {
+	return f.fork(strategy).Sweep(ctx, strategy, files, before)
+}

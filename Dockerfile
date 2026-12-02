@@ -78,6 +78,10 @@ COPY layer-tools/method-context /opt/layer-tools/method-context
 RUN python3 -I -B /opt/layer-tools/xpm-deep-dive/scripts/xpm.py selftest && \
     python3 -I -m compileall -q -f --invalidation-mode unchecked-hash /opt/layer-tools /opt/layer-deps && \
     chmod -R u=rwX,go=rX /opt/layer-tools /opt/layer-deps
+# Опись встроенного проекта (builtin/) — только чтение; /app-data — папка данных приложения: пустой том берёт её
+# владельца 65532 из образа.
+COPY builtin /opt/builtin
+RUN chmod -R u=rwX,go=rX /opt/builtin && mkdir -m 0750 /opt/app-data
 
 # Без shell и пакетного менеджера, CA-сертификаты в базе, процесс — не root; Python 3.13 — для утилиты слоя.
 FROM gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114
@@ -85,6 +89,8 @@ COPY --from=build /app /app
 COPY --from=build /seed-admin /seed-admin
 COPY --from=layer /opt/layer-deps /usr/local/lib/python3.13/dist-packages
 COPY --from=layer /opt/layer-tools /opt/layer-tools
+COPY --from=layer /opt/builtin /opt/builtin
+COPY --from=layer --chown=65532:65532 /opt/app-data /app-data
 EXPOSE 8080
 USER 65532:65532
 ENTRYPOINT ["/app"]

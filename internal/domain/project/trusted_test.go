@@ -347,10 +347,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 	forkErrs := []error{infra, project.ErrStrategyUnavailable, project.ErrOutsideProjects, project.ErrStrategyNotFound, project.ErrUnreadableMapFile}
 	loaded := project.RecordMapFolderSyncInput{ProjectID: "p1", Slug: "clinic", Outcome: project.OutcomeLoaded, Files: disk(nil), Stamp: stamp}
 	newFolder := project.RecordMapFolderSyncInput{ProjectID: "p1", Slug: "clinic", Outcome: project.OutcomeNew, Access: project.AccessEditable}
-	type path struct {
-		outcomes []error // исходы порта по его контракту; nil — путь без порта
-		call     func(t *testing.T, outcome error) error
-	}
+	type path = errorPath
 	checkErrs := append(slices.Clone(forkErrs), project.ErrFormatVersionMismatch, project.ErrLayerCheckFailed,
 		project.ErrLayerUtilityFailed, project.ErrInvalidMapFolder)
 	seen, earlier := stamp.At, stamp.At.Add(-time.Minute)
@@ -757,6 +754,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			}},
 		},
 	}
+	maps.Copy(calls, builtinPaths(infra, forkErrs))
 	var methods []string
 	for m := range reflect.TypeFor[*project.Trusted]().Methods() {
 		methods = append(methods, m.Name)

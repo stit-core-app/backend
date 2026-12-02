@@ -227,3 +227,18 @@ func TestListProjects_Errors(t *testing.T) {
 		require.ErrorAs(t, err, &forbidden)
 	}
 }
+
+// Организация встроенного проекта не подключается и не переносится: отказ до записи.
+func TestConnectProject_Builtin(t *testing.T) {
+	t.Parallel()
+	repo, fork := mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)
+	in := project.ConnectProjectInput{Org: "stit-core", Name: "Учебный проект", Strategy: "/projects/stit-core"}
+	fork.EXPECT().Inspect(mock.Anything, in.Strategy).Return(in.Strategy, nil).Once()
+	builtin := &project.Project{ID: "b1", Org: "stit-core", Strategy: "/data/projects/stit-core", Origin: project.OriginBuiltin}
+	repo.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtin, nil).Once()
+
+	got, err := newUC(t, repo, fork).ConnectProject(identitytest.Admin("a1"), in)
+
+	require.ErrorIs(t, err, project.ErrBuiltInProject)
+	require.Nil(t, got)
+}

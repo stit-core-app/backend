@@ -85,7 +85,7 @@ func TestRepository(t *testing.T) {
 		require.Error(t, repo.UpdateStrategy(ctx, &project.Project{ID: "not-a-uuid", Version: 1}), "an id not from the client is a failure")
 	})
 
-	t.Run("list and count by organization", func(t *testing.T) {
+	t.Run("list and count", func(t *testing.T) {
 		require.NoError(t, repo.Insert(ctx, newProject(t, "alpha", "/projects/alpha")))
 		n, err := repo.Count(ctx)
 		require.NoError(t, err)
@@ -98,6 +98,38 @@ func TestRepository(t *testing.T) {
 		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2})
 		require.NoError(t, err)
 		require.Equal(t, []string{"beta"}, orgs(list))
+	})
+
+	t.Run("built-in project first", func(t *testing.T) {
+		builtin, err := project.NewBuiltinProject("stit-core", "Учебный проект", "/data/projects/stit-core")
+		require.NoError(t, err)
+		require.NoError(t, repo.Insert(ctx, builtin))
+		got, err := repo.GetByOrg(ctx, "stit-core")
+		require.NoError(t, err)
+		require.Equal(t, project.OriginBuiltin, got.Origin)
+
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 2})
+		require.NoError(t, err)
+		require.Equal(t, []string{"stit-core", "acme"}, orgs(list))
+		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2})
+		require.NoError(t, err)
+		require.Equal(t, []string{"alpha", "beta"}, orgs(list))
+	})
+
+	// Локаль базы образа (musl) сравнивает строки по кодам символов: Ё раньше А, латиница раньше кириллицы.
+	t.Run("customer projects by name in Russian order, equal names by organization", func(t *testing.T) {
+		for _, c := range []struct{ org, name string }{
+			{"acme-ltd", "Acme Ltd"}, {"el-b", "Ель"}, {"yozh", "Ёж"}, {"el-a", "Ель"}, {"apteka", "Аптека"},
+		} {
+			p, err := project.NewProject(c.org, c.name, "/projects/"+c.org)
+			require.NoError(t, err)
+			require.NoError(t, repo.Insert(ctx, p))
+		}
+
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 20})
+
+		require.NoError(t, err)
+		require.Equal(t, []string{"stit-core", "apteka", "yozh", "el-a", "el-b", "acme", "alpha", "beta", "acme-ltd"}, orgs(list))
 	})
 
 	t.Run("database failure is not a domain error", func(t *testing.T) {

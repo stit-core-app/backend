@@ -148,7 +148,6 @@ type Change struct {
 	Refs   []string
 }
 
-// MapSummary — карта проекта в перечне: адрес, имя, статус, версия и папка.
 // MapHead — имя и статус карты из паспорта, без снимка файла.
 type MapHead struct {
 	Name     string
@@ -156,12 +155,14 @@ type MapHead struct {
 	Modality string
 }
 
+// MapSummary — карта проекта в перечне: адрес, имя, статус, версия и папка; Default — карта по умолчанию.
 type MapSummary struct {
 	Slug    string
 	Name    string
 	Status  string
 	Version int
 	Folder  Folder
+	Default bool
 }
 
 // Edit — последняя правка карты: время строкой как в файле и автор.
@@ -170,12 +171,27 @@ type Edit struct {
 	By string
 }
 
-// MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок.
+// MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок; Link —
+// где живёт карта, когда в перечне проекта она ссылка, nil — своя карта проекта.
 type MapCard struct {
 	Summary  MapSummary
 	Modality string
 	Last     *Edit
 	Pending  int
+	Link     *Link
+}
+
+// Link — проект, где живёт карта, на которую ссылается перечень другого проекта, и его организация.
+type Link struct {
+	ProjectID string
+	Org       string
+}
+
+// DefaultMap — карта по умолчанию: встроенный проект, его организация и папка карты.
+type DefaultMap struct {
+	ProjectID string
+	Org       string
+	Folder    Folder
 }
 
 // ChangeItem — изменение элемента карты в правке: адрес, поле первого уровня (пусто — элемент целиком), вид и значения

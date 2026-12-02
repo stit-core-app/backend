@@ -17,6 +17,7 @@ type TrustedDeps struct {
 	Projects ProjectRepository
 	Folders  MapFolderRepository
 	Fork     StrategyFork
+	Builtin  BuiltinMaps
 	Tx       pgkit.Transactor
 }
 
@@ -55,6 +56,12 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrReadOnly, ErrFilesChanged, ErrStrategyUnavailable, ErrOutsideProjects,
 		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFormatVersionMismatch, ErrLayerUtilityFailed,
 	},
+	"EnsureBuiltinProject": {
+		ErrBuiltInProject, ErrInvalidOrg, ErrInvalidName, ErrInvalidStrategy, ErrStrategyUnavailable, ErrOutsideProjects,
+		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFilesChanged, ErrConcurrentUpdate, ErrStrategyTaken,
+	},
+	"RecordBuiltinMapFolder": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate},
+	"DefaultMap":             {},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -109,12 +116,18 @@ func (t *Trusted) CheckMapEdit(ctx context.Context, projectID, slug string, sour
 	})
 }
 
-// ListMapFolders — папки карт проекта в базе по адресу карты: доступ, отпечатки, отметка загрузки и состояние.
+// ListMapFolders — папки карт проекта в базе: доступ, отпечатки, отметка загрузки и состояние; порядок — по адресу
+// карты, у встроенного проекта — по описи, карты вне описи — за ними.
 func (t *Trusted) ListMapFolders(ctx context.Context, projectID string) ([]*MapFolder, error) {
-	if _, err := t.d.Projects.GetByID(ctx, projectID); err != nil {
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
 		return nil, err
 	}
-	return t.d.Folders.List(ctx, projectID)
+	folders, err := t.d.Folders.List(ctx, projectID)
+	if err != nil || p.Origin != OriginBuiltin {
+		return folders, err
+	}
+	return t.d.Builtin.Catalog().order(folders), nil
 }
 
 // RecordMapFolderSync отмечает, что обмен с файлами сделал с папкой карты: завёл её при первой загрузке или загрузил

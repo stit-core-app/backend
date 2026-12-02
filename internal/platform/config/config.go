@@ -28,6 +28,9 @@ type App struct {
 	ProjectsDir string `envconfig:"PROJECTS_DIR"`
 	// MapFilesCatchupInterval — как часто файлы карт, которые отстают от базы, догоняют её; первый раз — на старте.
 	MapFilesCatchupInterval time.Duration `default:"5m" envconfig:"MAP_FILES_CATCHUP_INTERVAL"`
+	// AppDataDir — папка данных приложения, абсолютный путь: в ней папка встроенного проекта с картами из образа. Пусто
+	// — встроенного проекта нет.
+	AppDataDir string `envconfig:"APP_DATA_DIR"`
 }
 
 // Env — окружение сервиса (APP_ENV): вне Dev старт не пускает небезопасную конфигурацию (Guard).

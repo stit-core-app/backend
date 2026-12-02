@@ -53,3 +53,17 @@ func TestNewProject(t *testing.T) {
 		})
 	}
 }
+
+// Встроенный проект — по правилам полей подключённого, происхождение — образ приложения.
+func TestNewBuiltinProject(t *testing.T) {
+	t.Parallel()
+	p, err := project.NewBuiltinProject("stit-core", "Учебный проект", "/data/projects/stit-core")
+	require.NoError(t, err)
+	require.Equal(t, &project.Project{
+		Org: "stit-core", Name: "Учебный проект", Strategy: "/data/projects/stit-core", State: project.StateActive,
+		Origin: project.OriginBuiltin,
+	}, p)
+
+	_, err = project.NewBuiltinProject("Stit", "Учебный проект", "/data/projects/stit-core")
+	require.ErrorIs(t, err, project.ErrInvalidOrg)
+}

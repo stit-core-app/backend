@@ -24,7 +24,7 @@ func TestErrorMaps(t *testing.T) {
 		{"connectProject", connectProjectErrors, []error{
 			project.ErrInvalidOrg, project.ErrInvalidName, project.ErrInvalidStrategy, project.ErrOutsideProjects,
 			project.ErrStrategyNotFound, project.ErrFormatVersionMismatch, project.ErrStrategyUnavailable,
-			project.ErrStrategyTaken, project.ErrConcurrentUpdate, forbidden,
+			project.ErrStrategyTaken, project.ErrConcurrentUpdate, project.ErrBuiltInProject, forbidden,
 		}},
 		{"listProjects", listProjectsErrors, []error{forbidden}},
 	}

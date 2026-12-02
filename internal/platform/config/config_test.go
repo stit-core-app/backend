@@ -70,6 +70,19 @@ func TestLoad_ProjectsDir(t *testing.T) {
 	}
 }
 
+// Папка данных приложения — из APP_DATA_DIR как есть; без неё пусто: встроенного проекта нет.
+func TestLoad_AppDataDir(t *testing.T) {
+	setenv(t, "APP_ENV", "dev")
+	for _, dir := range []string{"/data", ""} {
+		setenv(t, "APP_DATA_DIR", dir)
+
+		got, err := appconfig.Load()
+
+		require.NoError(t, err)
+		require.Equal(t, dir, got.AppDataDir)
+	}
+}
+
 // Лимит /api/auth/* по умолчанию — 5 запросов в секунду и запас 10 на клиента; отрицательное значение — отказ
 // старта, а не молча выключенный лимит.
 func TestLoad_AuthRateLimit(t *testing.T) {

@@ -28,6 +28,7 @@ packages:
       ProjectRepository:
       MapFolderRepository:
       StrategyFork:
+      BuiltinMaps:
   git.stit.tech/stit-core-app/backend/internal/domain/project/delivery/http:
     interfaces:
       Usecase:
@@ -50,6 +51,7 @@ packages:
       MapEditor:
       JournalWriter:
       Signatures:
+      Builtin:
   git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http:
     interfaces:
       Usecase:

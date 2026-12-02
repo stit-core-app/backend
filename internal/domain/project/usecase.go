@@ -21,7 +21,7 @@ type ProjectRepository interface {
 	GetByOrg(ctx context.Context, org string) (*Project, error)
 	// UpdateStrategy пишет путь проекта, если версия в базе — версия p, и проставляет p новые версию и время.
 	UpdateStrategy(ctx context.Context, p *Project) error
-	// List — по организации.
+	// List — встроенный проект первым, за ним по имени в порядке русского алфавита, при равных именах — по организации.
 	List(ctx context.Context, page paging.Page) ([]*Project, error)
 	Count(ctx context.Context) (int, error)
 }
@@ -63,6 +63,15 @@ type StrategyFork interface {
 	Sweep(ctx context.Context, strategy string, files []string, before time.Time) error
 }
 
+// BuiltinMaps — встроенный проект образа: опись и файлы его карт.
+type BuiltinMaps interface {
+	// Catalog — опись встроенного проекта; Root пусто — встроенного проекта на этом устройстве нет.
+	Catalog() BuiltinCatalog
+	// Place кладёт в папку встроенного проекта схемы слоя образа и файлы карт slugs из образа, чьей папки там нет:
+	// лежащие файлы карт остаются как есть.
+	Place(ctx context.Context, slugs []string) error
+}
+
 type Authorizer interface {
 	CanConnectProject(ctx context.Context, caller identity.Identity) policy.Decision
 	CanListProjects(ctx context.Context, caller identity.Identity) policy.Decision
@@ -87,7 +96,8 @@ func NewUsecase(d UsecaseDeps) *Usecase {
 }
 
 // ConnectProject — проект организации по пути к форку: новый — подключается, тот же путь — как есть, другой путь того же
-// проекта — переносится на него. Путь хранится без ссылок: два пути к одному форку — один проект.
+// проекта — переносится на него. Путь хранится без ссылок: два пути к одному форку — один проект. Организация
+// встроенного проекта — ErrBuiltInProject.
 func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (*Project, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
@@ -115,6 +125,8 @@ func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (
 		return p, nil
 	case err != nil:
 		return nil, err
+	case existing.Origin == OriginBuiltin:
+		return nil, ErrBuiltInProject
 	case existing.Strategy == strategy:
 		return existing, nil
 	}
@@ -126,8 +138,8 @@ func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (
 	return existing, nil
 }
 
-// ListProjects — страница проектов устройства по организации; org — только проект этой организации: она ключ проекта,
-// поэтому он один или его нет.
+// ListProjects — страница проектов устройства: встроенный проект первым, за ним по имени, при равных именах — по
+// организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет.
 func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {

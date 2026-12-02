@@ -56,3 +56,14 @@ func NewProject(org, name, strategy string) (*Project, error) {
 	}
 	return &Project{Org: org, Name: name, Strategy: strategy, State: StateActive, Origin: OriginConnected}, nil
 }
+
+// NewBuiltinProject — встроенный проект до сохранения: поля — по правилам подключённого, путь — его папка в папке
+// данных приложения.
+func NewBuiltinProject(org, name, strategy string) (*Project, error) {
+	p, err := NewProject(org, name, strategy)
+	if err != nil {
+		return nil, err
+	}
+	p.Origin = OriginBuiltin
+	return p, nil
+}

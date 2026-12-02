@@ -84,14 +84,20 @@ func (a *projectAdapter) List(ctx context.Context, projectID string) ([]exchange
 	}
 	out := make([]exchange.Folder, len(folders))
 	for i, f := range folders {
-		out[i] = exchange.Folder{
-			Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync), WrittenAt: f.WrittenAt,
-		}
-		if f.Loaded != nil {
-			out[i].Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}
-		}
+		out[i] = folderOf(f)
 	}
 	return out, nil
+}
+
+// folderOf — папка карты project в типах exchange.
+func folderOf(f *project.MapFolder) exchange.Folder {
+	out := exchange.Folder{
+		Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync), WrittenAt: f.WrittenAt,
+	}
+	if f.Loaded != nil {
+		out.Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}
+	}
+	return out
 }
 
 // Record — новая папка и загрузка её файлов: оба шага в транзакции вызывающего.

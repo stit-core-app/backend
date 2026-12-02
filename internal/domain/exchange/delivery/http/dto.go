@@ -90,6 +90,12 @@ type ExchangeMapSummaryView struct {
 	Status  string             `json:"status"  enum:"draft,stable"`
 	Version int                `json:"version"`
 	Folder  ExchangeFolderView `json:"folder"`
+	Default bool               `json:"default" doc:"Карта по умолчанию «Как работать со stit-core» встроенного проекта: первой в перечне карт каждого проекта"`
+}
+
+type ExchangeMapLinkView struct {
+	Project string `json:"project" doc:"ID проекта, где живёт карта: её читают и правят по его адресу"                                               format:"uuid"`
+	Org     string `json:"org"     doc:"Организация этого проекта"`
 }
 
 type ExchangeEditView struct {
@@ -99,9 +105,10 @@ type ExchangeEditView struct {
 
 type ExchangeMapCardView struct {
 	ExchangeMapSummaryView
-	Modality     string            `json:"modality"              doc:"Модальность из паспорта карты: как есть, как будет или гибрид"                                                   enum:"как есть,как будет,гибрид"`
-	LastChange   *ExchangeEditView `json:"last_change,omitempty" doc:"Последняя правка карты; правок нет — поля нет"`
-	PendingCount int               `json:"pending_count"         doc:"Сколько правок карты ждут разбора"`
+	Modality     string               `json:"modality"              doc:"Модальность из паспорта карты: как есть, как будет или гибрид"                                                                                                              enum:"как есть,как будет,гибрид"`
+	LastChange   *ExchangeEditView    `json:"last_change,omitempty" doc:"Последняя правка карты; правок нет — поля нет"`
+	PendingCount int                  `json:"pending_count"         doc:"Сколько правок карты ждут разбора"`
+	Link         *ExchangeMapLinkView `json:"link,omitempty"        doc:"Карта — ссылка на карту другого проекта, а не своя: открывать по link.project; своя карта — поля нет"`
 }
 
 type ExchangeOrderView struct {
@@ -181,7 +188,7 @@ func (v *ExchangeChangeResultView) FromOutput(o *exchange.EditMapOutput) {
 }
 
 func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
-	v.Map, v.Ref, v.Name, v.Status, v.Version = s.Slug, "xpm:map:"+s.Slug, s.Name, s.Status, s.Version
+	v.Map, v.Ref, v.Name, v.Status, v.Version, v.Default = s.Slug, "xpm:map:"+s.Slug, s.Name, s.Status, s.Version, s.Default
 	v.Folder = ExchangeFolderView{Access: s.Folder.Access, ReadOnlyReason: s.Folder.ReadOnlyReason, Sync: s.Folder.Sync}
 	if s.Folder.Loaded != nil {
 		v.Folder.Loaded = &ExchangeStampView{By: s.Folder.Loaded.By, At: s.Folder.Loaded.At}
@@ -195,6 +202,9 @@ func (v *ExchangeMapCardView) FromCard(c exchange.MapCard) {
 	v.PendingCount = c.Pending
 	if c.Last != nil {
 		v.LastChange = &ExchangeEditView{At: c.Last.At, By: c.Last.By}
+	}
+	if c.Link != nil {
+		v.Link = &ExchangeMapLinkView{Project: c.Link.ProjectID, Org: c.Link.Org}
 	}
 }
 

@@ -25,15 +25,24 @@ var Module = fx.Module(
 		func(a *journalsAdapter) exchange.JournalWriter { return a },
 		newUsersAdapter,
 		func(a *usersAdapter) exchange.Signatures { return a },
+		newBuiltinAdapter,
+		func(a *builtinAdapter) exchange.Builtin { return a },
 		exchange.NewPolicy,
 		exchange.NewUsecase,
 		exchangehttp.NewHandler,
 		func(u *exchange.Usecase) exchangehttp.Usecase { return u },
 	),
 	timerkit.ProvideJob(newWriteFilesJob),
+	timerkit.ProvideJob(newBuiltinJob),
 )
 
 // newWriteFilesJob — файлы карт догоняют базу при старте сервиса и по таймеру MAP_FILES_CATCHUP_INTERVAL.
 func newWriteFilesJob(uc *exchange.Usecase, a *appconfig.App) timerkit.Job {
 	return timerkit.Job{Name: "exchange.map_files_catchup", Interval: a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}
+}
+
+// newBuiltinJob — встроенный проект и карты его папки, которых нет в базе: при старте сервиса и по таймеру
+// MAP_FILES_CATCHUP_INTERVAL.
+func newBuiltinJob(uc *exchange.Usecase, a *appconfig.App) timerkit.Job {
+	return timerkit.Job{Name: "exchange.builtin_project", Interval: a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.LoadBuiltinProject}
 }

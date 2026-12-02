@@ -22,7 +22,7 @@ type Fork struct {
 
 // New — форки папки cfg.ProjectsDir; пустая — без папки проектов. Папка или утилита образа не годятся — ошибка
 // старта.
-func New(cfg layertool.Config) (project.StrategyFork, error) {
+func New(cfg layertool.Config) (*Fork, error) {
 	if cfg.ProjectsDir == "" {
 		return &Fork{}, nil
 	}

@@ -31,7 +31,8 @@ func Register(api huma.API, h *Handler) {
 		Tags:        []string{"projects"},
 		Summary:     "Подключить стратегию заказчика из папки проектов",
 		Description: "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, " +
-			"другой путь проекта той же организации — проект переносится на него.",
+			"другой путь проекта той же организации — проект переносится на него. Организацию встроенного проекта " +
+			"не подключают.",
 	})), h.connectProject)
 
 	huma.Register(api, listProjectsErrors.Declare(authgate.Secured(huma.Operation{
@@ -40,6 +41,7 @@ func Register(api huma.API, h *Handler) {
 		Path:        "/api/projects",
 		Tags:        []string{"projects"},
 		Summary:     "Проекты устройства",
+		Description: "Встроенный проект с учебными картами — первым, за ним проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации.",
 	})), h.listProjects)
 }
 
@@ -90,13 +92,14 @@ var (
 	readOnlyRule        = httpkit.ErrorRule{Err: project.ErrReadOnly, Status: http.StatusConflict, Code: "PROJECT_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
 	filesChangedRule    = httpkit.ErrorRule{Err: project.ErrFilesChanged, Status: http.StatusConflict, Code: "PROJECT_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
 	staleViewRule       = httpkit.ErrorRule{Err: project.ErrStaleView, Status: http.StatusConflict, Code: "PROJECT_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
+	builtinRule         = httpkit.ErrorRule{Err: project.ErrBuiltInProject, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Эта организация — у встроенного проекта приложения с учебными картами: его не подключают и не переносят. Укажите организацию своего форка."}
 
 	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,
-		checkFailedRule, utilityFailedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule,
+		checkFailedRule, utilityFailedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule, builtinRule,
 		authgate.ForbiddenRule)
 
 	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
-		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, authgate.ForbiddenRule)
+		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, builtinRule, authgate.ForbiddenRule)
 	listProjectsErrors = httpkit.NewErrorMap(authgate.ForbiddenRule)
 )

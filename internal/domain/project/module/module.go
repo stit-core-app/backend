@@ -26,5 +26,11 @@ var Module = fx.Module(
 		project.NewTrusted,
 		projecthttp.NewHandler,
 		func(u *project.Usecase) projecthttp.Usecase { return u },
+		func(a *appconfig.App) strategyfork.BuiltinConfig {
+			return strategyfork.BuiltinConfig{AppDataDir: a.AppDataDir}
+		},
+		strategyfork.NewForks,
+		func(f *strategyfork.Forks) project.StrategyFork { return f },
+		func(f *strategyfork.Forks) project.BuiltinMaps { return f },
 	),
 )

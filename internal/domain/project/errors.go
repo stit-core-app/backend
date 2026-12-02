@@ -33,4 +33,6 @@ var (
 	ErrFilesChanged = errors.New("project: map files changed outside the application")
 	// ErrStaleView — вид карты открыт до её последней загрузки.
 	ErrStaleView = errors.New("project: map view older than the last load")
+	// ErrBuiltInProject — организация — встроенного проекта приложения: его не подключают и не переносят.
+	ErrBuiltInProject = errors.New("project: organization of the built-in project")
 )
