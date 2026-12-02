@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
@@ -38,7 +36,7 @@ func (f *Fork) Inspect(ctx context.Context, path string) (string, error) {
 	if f.tool == nil {
 		return "", errNoProjects
 	}
-	resolved, err := folder(path)
+	resolved, err := f.tool.Fork(path)
 	if err == nil {
 		err = f.tool.VerifyFork(ctx, resolved)
 	}
@@ -116,17 +114,4 @@ func forkErr(err error) error {
 		return fmt.Errorf("%w: %w", project.ErrStrategyUnavailable, err)
 	}
 	return fmt.Errorf("strategy fork: %w", err)
-}
-
-// folder — путь без ссылок к папке; файл на месте папки — её нет.
-func folder(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
-	}
-	info, err := os.Stat(resolved)
-	if err == nil && !info.IsDir() {
-		err = fmt.Errorf("%s is not a folder: %w", path, fs.ErrNotExist)
-	}
-	return resolved, err
 }

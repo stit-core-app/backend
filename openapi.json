@@ -561,7 +561,7 @@
             "type": "string"
           },
           "strategy": {
-            "maxLength": 4096,
+            "maxLength": 1024,
             "minLength": 1,
             "type": "string"
           }
@@ -1528,7 +1528,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity: PROJECT_INVALID_ORG, PROJECT_INVALID_NAME, PROJECT_INVALID_STRATEGY, PROJECT_OUTSIDE_PROJECTS, PROJECT_STRATEGY_NOT_FOUND, PROJECT_FORMAT_VERSION_MISMATCH"
+            "description": "Unprocessable Entity: PROJECT_INVALID_ORG, PROJECT_INVALID_NAME, PROJECT_INVALID_STRATEGY, PROJECT_STRATEGY_NOT_FOUND, PROJECT_FORMAT_VERSION_MISMATCH"
           },
           "429": {
             "content": {

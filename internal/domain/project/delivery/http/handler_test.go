@@ -84,7 +84,7 @@ func TestConnectProject_Errors(t *testing.T) {
 		{"invalid org", identitytest.Admin("a1"), project.ErrInvalidOrg, http.StatusUnprocessableEntity, "PROJECT_INVALID_ORG", "body.org"},
 		{"invalid name", identitytest.Admin("a1"), project.ErrInvalidName, http.StatusUnprocessableEntity, "PROJECT_INVALID_NAME", "body.name"},
 		{"invalid path", identitytest.Admin("a1"), project.ErrInvalidStrategy, http.StatusUnprocessableEntity, "PROJECT_INVALID_STRATEGY", "body.strategy"},
-		{"outside", identitytest.Admin("a1"), project.ErrOutsideProjects, http.StatusUnprocessableEntity, "PROJECT_OUTSIDE_PROJECTS", "body.strategy"},
+		{"outside", identitytest.Admin("a1"), project.ErrOutsideProjects, http.StatusUnprocessableEntity, "PROJECT_STRATEGY_NOT_FOUND", "body.strategy"},
 		{"no fork", identitytest.Admin("a1"), project.ErrStrategyNotFound, http.StatusUnprocessableEntity, "PROJECT_STRATEGY_NOT_FOUND", "body.strategy"},
 		{"format", identitytest.Admin("a1"), project.ErrFormatVersionMismatch, http.StatusUnprocessableEntity, "PROJECT_FORMAT_VERSION_MISMATCH", ""},
 		{"unavailable", identitytest.Admin("a1"), project.ErrStrategyUnavailable, http.StatusServiceUnavailable, "PROJECT_STRATEGY_UNAVAILABLE", ""},

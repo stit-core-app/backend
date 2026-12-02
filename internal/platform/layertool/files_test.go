@@ -4,7 +4,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -98,4 +101,60 @@ func TestMaps_Refused(t *testing.T) {
 
 	_, err = link.tool(t).Maps(t.TempDir())
 	require.ErrorIs(t, err, layertool.ErrOutsideProjects)
+}
+
+// Папка слоя — файл, ссылка наружу, петля ссылок или FIFO: файл форка негоден, и FIFO не держит перечень.
+func TestMaps_BadLayerFolder(t *testing.T) {
+	t.Parallel()
+	for name, arrange := range map[string]func(t *testing.T, s sandbox){
+		"docs is a file":    func(t *testing.T, s sandbox) { writeFile(t, filepath.Join(s.fork, "docs"), "x\n") },
+		"docs link outside": func(t *testing.T, s sandbox) { symlink(t, t.TempDir(), filepath.Join(s.fork, "docs")) },
+		"docs link loop":    func(t *testing.T, s sandbox) { symlink(t, "docs", filepath.Join(s.fork, "docs")) },
+		"layer is a fifo": func(t *testing.T, s sandbox) {
+			require.NoError(t, syscall.Mkfifo(filepath.Join(s.fork, "docs", "xpm"), 0o644))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSandbox(t, fake{})
+			require.NoError(t, os.RemoveAll(filepath.Join(s.fork, "docs")))
+			if name == "layer is a fifo" {
+				require.NoError(t, os.Mkdir(filepath.Join(s.fork, "docs"), 0o755))
+			}
+			arrange(t, s)
+			tool := s.tool(t)
+			done := make(chan error, 2)
+			go func() {
+				_, err := tool.Maps(s.fork)
+				done <- err
+				_, err = tool.Check(t.Context(), s.fork, "clinic")
+				done <- err
+			}()
+			for range 2 {
+				select {
+				case err := <-done:
+					require.ErrorIs(t, err, layertool.ErrForkFile)
+				case <-time.After(10 * time.Second):
+					t.Fatal("reading the layer folder hangs")
+				}
+			}
+		})
+	}
+}
+
+// Папка карты длиннее предела slug — не карта; ровно в предел — карта.
+func TestMaps_LongSlug(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	limit, long := strings.Repeat("b", 100), strings.Repeat("a", 101)
+	writeFile(t, filepath.Join(s.fork, "docs", "xpm", limit, "map.yaml"), "xpm: 4\n")
+	writeFile(t, filepath.Join(s.fork, "docs", "xpm", long, "map.yaml"), "xpm: 4\n")
+	tool := s.tool(t)
+
+	slugs, err := tool.Maps(s.fork)
+
+	require.NoError(t, err)
+	require.Equal(t, []string{limit, "clinic"}, slugs)
+	_, err = tool.Check(t.Context(), s.fork, long)
+	require.ErrorIs(t, err, layertool.ErrInvalidSlug)
 }

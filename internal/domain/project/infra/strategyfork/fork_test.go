@@ -33,13 +33,13 @@ func newFork(t *testing.T, projects string) project.StrategyFork {
 	return f
 }
 
-// Форк в папке проектов, в том числе по ссылке, — путь к нему без ссылок.
+// Форк в папке проектов, в том числе по относительной ссылке внутри неё, — путь к нему без ссылок.
 func TestInspect_Fork(t *testing.T) {
 	t.Parallel()
 	projects := projectsDir(t)
 	fork := filepath.Join(projects, "strategy")
 	link := filepath.Join(projects, "acme")
-	require.NoError(t, os.Symlink(fork, link))
+	require.NoError(t, os.Symlink("strategy", link))
 	f := newFork(t, projects)
 
 	for _, path := range []string{fork, link} {
@@ -71,6 +71,8 @@ func TestInspect_Refused(t *testing.T) {
 	locked := filepath.Join(projects, "locked")
 	require.NoError(t, os.Mkdir(locked, 0o000))
 	t.Cleanup(func() { require.NoError(t, os.Chmod(locked, 0o755)) })
+	require.NoError(t, os.Symlink("loop", filepath.Join(projects, "loop")))
+	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(projects, "out")))
 	f := newFork(t, projects)
 
 	tests := []struct {
@@ -83,6 +85,9 @@ func TestInspect_Refused(t *testing.T) {
 		{"no folder", filepath.Join(projects, "missing"), project.ErrStrategyNotFound},
 		{"no layer schemas", empty, project.ErrStrategyNotFound},
 		{"a file", file, project.ErrStrategyNotFound},
+		{"a file in the path", filepath.Join(file, "x"), project.ErrStrategyNotFound},
+		{"link loop", filepath.Join(projects, "loop"), project.ErrStrategyNotFound},
+		{"link outside", filepath.Join(projects, "out"), project.ErrStrategyNotFound},
 		{"edited schema", edited, project.ErrFormatVersionMismatch},
 		{"schema is a link", linked, project.ErrFormatVersionMismatch},
 		{"no access", locked, project.ErrStrategyUnavailable},
@@ -195,8 +200,8 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }
 
-// Сбой, который не отказ форка, — ошибка с причиной, а не sentinel домена.
-func TestMaps_Failure(t *testing.T) {
+// Папка слоя — файл: отказ «файл карты не читается», а не сбой.
+func TestMaps_LayerIsAFile(t *testing.T) {
 	t.Parallel()
 	projects := projectsDir(t)
 	plain := filepath.Join(projects, "plain")
@@ -205,10 +210,5 @@ func TestMaps_Failure(t *testing.T) {
 
 	_, err := newFork(t, projects).Maps(t.Context(), plain)
 
-	require.Error(t, err)
-	for _, sentinel := range []error{
-		project.ErrOutsideProjects, project.ErrStrategyNotFound, project.ErrUnreadableMapFile, project.ErrStrategyUnavailable,
-	} {
-		require.NotErrorIs(t, err, sentinel)
-	}
+	require.ErrorIs(t, err, project.ErrUnreadableMapFile)
 }

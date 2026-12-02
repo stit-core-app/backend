@@ -54,16 +54,16 @@ func (t *Tool) Maps(fork string) ([]string, error) {
 }
 
 func listMaps(r *os.Root) ([]string, error) {
-	entries, err := fs.ReadDir(r.FS(), "docs/xpm")
+	entries, err := readDir(r, "docs/xpm")
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return []string{}, nil
 	case err != nil:
-		return nil, fmt.Errorf("layertool: %w", err)
+		return nil, err
 	}
 	slugs := []string{}
 	for _, e := range entries {
-		if !e.IsDir() || !slugPattern.MatchString(e.Name()) {
+		if !e.IsDir() || !validSlug(e.Name()) {
 			continue
 		}
 		name := path.Join("docs/xpm", e.Name(), "map.yaml")
@@ -72,7 +72,7 @@ func listMaps(r *os.Root) ([]string, error) {
 		case errors.Is(err, fs.ErrNotExist):
 			continue
 		case err != nil:
-			return nil, fmt.Errorf("layertool: %w", err)
+			return nil, forkFileErr(name, err)
 		case !info.Mode().IsRegular():
 			return nil, fmt.Errorf("%w: %s is a link or not a regular file", ErrForkFile, name)
 		}

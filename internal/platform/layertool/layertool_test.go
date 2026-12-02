@@ -338,7 +338,7 @@ func TestCheck_Refused(t *testing.T) {
 			writeFile(t, filepath.Join(outside, "docs", "xpm", "clinic", "map.yaml"), "xpm: 4\n")
 			symlink(t, outside, filepath.Join(s.projects, "link"))
 			return filepath.Join(s.projects, "link"), "clinic"
-		}, err: layertool.ErrOutsideProjects},
+		}, err: fs.ErrNotExist},
 		{name: "no fork", arrange: func(t *testing.T, s sandbox) (string, string) {
 			return filepath.Join(s.projects, "none"), "clinic"
 		}, err: fs.ErrNotExist},

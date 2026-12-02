@@ -6,7 +6,7 @@ type ProjectConnectInput struct {
 	Body struct {
 		Org      string `json:"org"      maxLength:"64"   minLength:"1" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" required:"true"`
 		Name     string `json:"name"     maxLength:"200"  minLength:"1" required:"true"`
-		Strategy string `json:"strategy" maxLength:"4096" minLength:"1" required:"true"`
+		Strategy string `json:"strategy" maxLength:"1024" minLength:"1" required:"true"`
 	}
 }
 

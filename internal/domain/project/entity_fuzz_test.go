@@ -26,7 +26,7 @@ func FuzzNewProject(f *testing.F) {
 			require.ErrorIs(t, err, project.ErrInvalidOrg, "org %q", org)
 		case strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 200 || strings.ContainsRune(name, 0):
 			require.ErrorIs(t, err, project.ErrInvalidName, "name %q", name)
-		case !strings.HasPrefix(strategy, "/") || filepath.Clean(strategy) != strategy || len(strategy) > 4096 ||
+		case !strings.HasPrefix(strategy, "/") || filepath.Clean(strategy) != strategy || len(strategy) > 1024 ||
 			strings.ContainsRune(strategy, 0):
 			require.ErrorIs(t, err, project.ErrInvalidStrategy, "strategy %q", strategy)
 		default:

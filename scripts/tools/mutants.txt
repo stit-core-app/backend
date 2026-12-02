@@ -2105,18 +2105,20 @@ cmd/api/main.go
 
 ## LT01 platform/layertool — Check: slug не проверяется («../», аргумент-флаг)
 internal/platform/layertool/layertool.go
-- if !slugPattern.MatchString(slug) {
-+ if !slugPattern.MatchString(slug) && false {
+- if !validSlug(slug) {
++ if !validSlug(slug) && false {
 
-## LT02 platform/layertool — inside: папка проектов сама и соседняя с тем же префиксом — «внутри»
+## LT02 platform/layertool — relative: папка проектов сама и соседняя с тем же префиксом — «внутри»
 internal/platform/layertool/layertool.go
-- if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)) {
-+ if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))) {
+- if rel, ok := strings.CutPrefix(fork, root+string(filepath.Separator)); ok {
++ if rel, ok := strings.CutPrefix(fork, root); ok {
 
 ## LT03 platform/layertool — openFork: форк вне папки проектов
 internal/platform/layertool/layertool.go
-- root, err := inside(t.projects, fork)
-+ root, err := inside("/", fork)
+- if !ok {
+- 	return nil, fmt.Errorf("%w: %s", ErrOutsideProjects, fork)
++ if !ok && false {
++ 	return nil, fmt.Errorf("%w: %s", ErrOutsideProjects, fork)
 
 ## LT04 platform/layertool — Check: схемы форка не сверяются до запуска утилиты
 internal/platform/layertool/layertool.go
@@ -2571,10 +2573,10 @@ internal/domain/project/infra/strategyfork/fork.go
 - case errors.Is(err, fs.ErrPermission):
 + case errors.Is(err, fs.ErrPermission) && false:
 
-## project-49 strategyfork — folder: файл на месте папки — папка
+## project-49 strategyfork — Inspect: путь не раскрыт и не сверен с папкой проектов
 internal/domain/project/infra/strategyfork/fork.go
-- if err == nil && !info.IsDir() {
-+ if err == nil && !info.IsDir() && false {
+- resolved, err := f.tool.Fork(path)
++ resolved, err := path, error(nil)
 
 ## project-50 strategyfork — Inspect: путь со ссылками вместо пути форка
 internal/domain/project/infra/strategyfork/fork.go
@@ -2813,7 +2815,7 @@ internal/platform/layertool/files.go
 
 ## LT50 platform/layertool — Maps: папка не по образцу slug — карта
 internal/platform/layertool/files.go
-- if !e.IsDir() || !slugPattern.MatchString(e.Name()) {
+- if !e.IsDir() || !validSlug(e.Name()) {
 + if !e.IsDir() {
 
 ## LT51 platform/layertool — Maps: map.yaml-ссылка — карта
@@ -4031,3 +4033,40 @@ internal/domain/exchange/delivery/http/dto.go
 internal/domain/xpm/trusted.go
 - return t.d.Maps.Get(ctx, projectID, slug)
 + return t.d.Maps.Get(ctx, projectID, slug+"x")
+
+## LT53 platform/layertool — forkFileErr: не папка, петля и ссылка наружу — сбой (500), а не негодный файл
+internal/platform/layertool/layertool.go
+- return fmt.Errorf("%w: %s: %w", ErrForkFile, name, err)
++ return fmt.Errorf("layertool: %s: %w", name, err)
+
+## LT54 platform/layertool — forkPathErr: нет прав — «форка нет»
+internal/platform/layertool/layertool.go
+- if errors.Is(err, fs.ErrPermission) {
+- 	return fmt.Errorf("layertool: fork %s: %w", fork, err)
++ if errors.Is(err, fs.ErrPermission) && false {
++ 	return fmt.Errorf("layertool: fork %s: %w", fork, err)
+
+## LT55 platform/layertool — readDir: FIFO и файл на месте папки открываются как папка
+internal/platform/layertool/layertool.go
+- f, err := r.OpenFile(name, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
++ f, err := r.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+
+## LT56 platform/layertool — validSlug: длина slug не проверяется
+internal/platform/layertool/layertool.go
+- return len(slug) <= maxSlugLen && slugPattern.MatchString(slug)
++ return slugPattern.MatchString(slug)
+
+## LT57 platform/layertool — validSlug: slug ровно в предел отвергнут (граница)
+internal/platform/layertool/layertool.go
+- return len(slug) <= maxSlugLen && slugPattern.MatchString(slug)
++ return len(slug) < maxSlugLen && slugPattern.MatchString(slug)
+
+## LT58 platform/layertool — Fork: путь через перенаправленную папку проектов принят
+internal/platform/layertool/layertool.go
+- if _, ok := t.relative(resolved); !ok {
++ if _, ok := t.relative(resolved); !ok && false {
+
+## LT59 platform/layertool — relative: папка проектов, заданная ссылкой, — не папка проектов
+internal/platform/layertool/layertool.go
+- for _, root := range []string{filepath.Clean(t.cfg.ProjectsDir), t.projects} {
++ for _, root := range []string{t.projects} {

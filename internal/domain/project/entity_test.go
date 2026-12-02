@@ -21,7 +21,7 @@ func TestNewProject(t *testing.T) {
 		{"org with digits and dashes", "acme-2-lab", name, strategy, nil},
 		{"org at the limit", strings.Repeat("a", 64), name, strategy, nil},
 		{"name at the limit", org, strings.Repeat("я", 200), strategy, nil},
-		{"path at the limit", org, name, "/" + strings.Repeat("a", 4095), nil},
+		{"path at the limit", org, name, "/" + strings.Repeat("a", 1023), nil},
 		{"org over the limit", strings.Repeat("a", 65), name, strategy, project.ErrInvalidOrg},
 		{"empty org", "", name, strategy, project.ErrInvalidOrg},
 		{"org in capitals", "Acme", name, strategy, project.ErrInvalidOrg},
@@ -37,7 +37,7 @@ func TestNewProject(t *testing.T) {
 		{"path with a trailing slash", org, name, "/projects/acme/", project.ErrInvalidStrategy},
 		{"path with a double slash", org, name, "/projects//acme", project.ErrInvalidStrategy},
 		{"path with .", org, name, "/projects/./acme", project.ErrInvalidStrategy},
-		{"path over the limit", org, name, "/" + strings.Repeat("a", 4096), project.ErrInvalidStrategy},
+		{"path over the limit", org, name, "/" + strings.Repeat("a", 1024), project.ErrInvalidStrategy},
 		{"NUL in the path", org, name, "/projects/a\x00b", project.ErrInvalidStrategy},
 	}
 	for _, tc := range tests {

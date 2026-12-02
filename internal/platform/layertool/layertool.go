@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -51,6 +52,11 @@ var utilityEnv = []string{"HOME=/tmp", "LANG=C.UTF-8", "XPM_NOVENV=1", "CONTEXT_
 
 // slugPattern — slug папки карты, как его пишет утилита: аргумент не начнётся с «-».
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// maxSlugLen — длина slug карты, которую принимают база и API: папка длиннее — не карта.
+const maxSlugLen = 100
+
+func validSlug(slug string) bool { return len(slug) <= maxSlugLen && slugPattern.MatchString(slug) }
 
 var severities = map[string]bool{"error": true, "warning": true, "info": true}
 
@@ -118,7 +124,7 @@ func (t *Tool) Config() Config { return t.cfg }
 // Check — check --json утилиты по карте docs/xpm/<slug>/map.yaml форка, после сверки схем форка (VerifyFork). Код 1
 // утилиты — находки вместе с ErrLayerCheckFailed.
 func (t *Tool) Check(ctx context.Context, fork, slug string) ([]Finding, error) {
-	if !slugPattern.MatchString(slug) {
+	if !validSlug(slug) {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
 	}
 	r, err := t.openFork(fork)
@@ -204,35 +210,78 @@ func parseFindings(out []byte, slug string) ([]Finding, error) {
 	return findings, nil
 }
 
-// openFork — корень форка через корень папки проектов: ссылку, подменённую после проверки пути, os.Root наружу не
-// пустит.
-func (t *Tool) openFork(fork string) (*os.Root, error) {
-	root, err := inside(t.projects, fork)
+// Fork — путь к форку без ссылок внутри папки проектов. Граница — сначала по строке (openFork), ссылки раскрываются,
+// только когда корень папки проектов принял путь: ни одна не ведёт наружу.
+func (t *Tool) Fork(path string) (string, error) {
+	r, err := t.openFork(path)
 	if err != nil {
-		return nil, err
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err = errors.Join(err, r.Close()); err != nil {
+		return "", forkPathErr(path, err)
+	}
+	if _, ok := t.relative(resolved); !ok {
+		return "", fmt.Errorf("%w: %s", ErrOutsideProjects, path)
+	}
+	return resolved, nil
+}
+
+// openFork — корень форка через корень папки проектов. Путь вне папки проектов отказ получает по строке, без обращения к
+// ФС: что лежит вне папки, ответ не выдаёт. Ссылку наружу, в том числе подменённую после проверки, os.Root не пустит.
+func (t *Tool) openFork(fork string) (*os.Root, error) {
+	rel, ok := t.relative(fork)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrOutsideProjects, fork)
 	}
 	projects, err := os.OpenRoot(t.projects)
 	var r *os.Root
 	if err == nil {
-		r, err = projects.OpenRoot(strings.TrimPrefix(root, t.projects+string(filepath.Separator)))
+		r, err = projects.OpenRoot(rel)
 		err = errors.Join(err, projects.Close())
 	}
 	if err != nil {
-		return nil, fmt.Errorf("layertool: fork: %w", err)
+		return nil, forkPathErr(fork, err)
 	}
 	return r, nil
 }
 
-// inside — path без ссылок, строго внутри root: «..» и ссылка наружу из папки не выводят.
-func inside(root, path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
+// relative — путь от папки проектов: fork строго внутри неё, как её задали или с раскрытыми ссылками.
+func (t *Tool) relative(fork string) (string, bool) {
+	for _, root := range []string{filepath.Clean(t.cfg.ProjectsDir), t.projects} {
+		if rel, ok := strings.CutPrefix(fork, root+string(filepath.Separator)); ok {
+			return rel, true
+		}
+	}
+	return "", false
+}
+
+// forkPathErr — форк не открылся: нет прав — как есть; нет пути, не папка, петля ссылок или ссылка наружу — форка нет.
+func forkPathErr(fork string, err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("layertool: fork %s: %w", fork, err)
+	}
+	return fmt.Errorf("layertool: fork %s: %w: %w", fork, fs.ErrNotExist, err)
+}
+
+// forkFileErr — путь в форке не открылся: нет файла и нет прав — как есть; не папка, петля ссылок, ссылка наружу из
+// корня форка и прочее — файл форка негоден.
+func forkFileErr(name string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("layertool: %w", err)
+	}
+	return fmt.Errorf("%w: %s: %w", ErrForkFile, name, err)
+}
+
+// readDir — записи папки форка по имени. O_DIRECTORY и O_NONBLOCK: FIFO или файл на месте папки открытие не держит.
+func readDir(r *os.Root, name string) ([]fs.DirEntry, error) {
+	f, err := r.OpenFile(name, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return "", fmt.Errorf("layertool: %w", err)
+		return nil, forkFileErr(name, err)
 	}
-	if !strings.HasPrefix(resolved, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)) {
-		return "", fmt.Errorf("%w: %s", ErrOutsideProjects, path)
-	}
-	return resolved, nil
+	entries, err := f.ReadDir(-1)
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, errors.Join(err, f.Close())
 }
 
 // snapshot — копия файлов форка, которые читает check: папка карты, map.yaml соседних карт (пара и вложенные карты) и
@@ -244,9 +293,9 @@ type snapshot struct {
 }
 
 func (s *snapshot) take(slug string) error {
-	entries, err := fs.ReadDir(s.fork.FS(), "docs/xpm")
+	entries, err := readDir(s.fork, "docs/xpm")
 	if err != nil {
-		return fmt.Errorf("layertool: %w", err)
+		return err
 	}
 	for _, e := range entries {
 		name := path.Join("docs/xpm", e.Name())
@@ -271,9 +320,9 @@ func (s *snapshot) take(slug string) error {
 
 // folder — файлы папки карты: карта, map.md и файлы общего контекста; вложенные папки check не читает.
 func (s *snapshot) folder(name string) error {
-	entries, err := fs.ReadDir(s.fork.FS(), name)
+	entries, err := readDir(s.fork, name)
 	if err != nil {
-		return fmt.Errorf("layertool: %w", err)
+		return err
 	}
 	for _, e := range entries {
 		if !e.IsDir() {
@@ -307,14 +356,14 @@ func (s *snapshot) copy(name string) error {
 func readRegular(r *os.Root, name string, limit int64) ([]byte, error) {
 	before, err := r.Lstat(name)
 	if err != nil {
-		return nil, fmt.Errorf("layertool: %w", err)
+		return nil, forkFileErr(name, err)
 	}
 	if !before.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w: %s is a link or not a regular file", ErrForkFile, name)
 	}
 	f, err := r.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, fmt.Errorf("layertool: %w", err)
+		return nil, forkFileErr(name, err)
 	}
 	after, statErr := f.Stat()
 	data, readErr := io.ReadAll(io.LimitReader(f, limit+1))
