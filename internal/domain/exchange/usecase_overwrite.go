@@ -31,11 +31,7 @@ func (uc *Usecase) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesIn
 		if _, err := uc.d.Folders.BeginFilesWrite(txCtx, in.ProjectID, in.Slug); err != nil {
 			return err
 		}
-		m, err := uc.d.MapRead.Map(txCtx, in.ProjectID, in.Slug)
-		if err != nil {
-			return err
-		}
-		changes, err := uc.d.Changes.File(txCtx, in.ProjectID, in.Slug)
+		source, changes, err := uc.export(txCtx, in.ProjectID, in.Slug)
 		if err != nil {
 			return err
 		}
@@ -46,12 +42,12 @@ func (uc *Usecase) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesIn
 		if err := uc.overwritable(txCtx, in, files); err != nil {
 			return err
 		}
-		out = overwriteReport(in.Slug, files, m.Source, changes)
+		out = overwriteReport(in.Slug, files, source, changes)
 		if !in.Confirm {
 			return nil
 		}
 		out.Written = true
-		return uc.d.Folders.OverwriteFiles(txCtx, in.ProjectID, in.Slug, m.Source, changes, in.Seen, uc.d.Clock.Now())
+		return uc.d.Folders.OverwriteFiles(txCtx, in.ProjectID, in.Slug, source, changes, in.Seen, uc.d.Clock.Now())
 	})
 	if err != nil {
 		return nil, err

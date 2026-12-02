@@ -39,9 +39,10 @@ type Folders interface {
 	// List — папки карт проекта в базе по адресу карты.
 	List(ctx context.Context, projectID string) ([]Folder, error)
 	// BeginWrite открывает запись в карту slug проекта с вида, открытого после загрузки seen, в транзакции вызывающего:
-	// папка — под замком, файлы сверены с диском, счётчик записей вырос. Ответ — отметка последней загрузки, nil —
-	// загрузки не было.
-	BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*Stamp, error)
+	// папка — под замком, файлы сверены с диском и с выгрузкой базы — файлом карты source и файлом правок changes (nil —
+	// его нет): файл, совпавший с выгрузкой, записало приложение. Счётчик записей вырос. Ответ — отметка последней
+	// загрузки, nil — загрузки не было.
+	BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*Stamp, error)
 	// BeginFilesWrite — папка карты slug проекта под замком до конца транзакции вызывающего: true — файлы отстают от
 	// базы.
 	BeginFilesWrite(ctx context.Context, projectID, slug string) (bool, error)

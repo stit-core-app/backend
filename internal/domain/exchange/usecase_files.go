@@ -30,15 +30,11 @@ func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
 		if err != nil || !behind {
 			return err
 		}
-		m, err := uc.d.MapRead.Map(txCtx, projectID, slug)
+		source, changes, err := uc.export(txCtx, projectID, slug)
 		if err != nil {
 			return err
 		}
-		changes, err := uc.d.Changes.File(txCtx, projectID, slug)
-		if err != nil {
-			return err
-		}
-		written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, m.Source, changes, uc.d.Clock.Now())
+		written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, source, changes, uc.d.Clock.Now())
 		switch {
 		case err != nil:
 		case written:
@@ -48,4 +44,18 @@ func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
 		}
 		return err
 	})
+}
+
+// export — карта slug проекта и файл правок её журнала из базы, как они ложатся в файлы карты; журнала нет — файла
+// правок nil.
+func (uc *Usecase) export(ctx context.Context, projectID, slug string) ([]byte, []byte, error) {
+	m, err := uc.d.MapRead.Map(ctx, projectID, slug)
+	if err != nil {
+		return nil, nil, err
+	}
+	changes, err := uc.d.Changes.File(ctx, projectID, slug)
+	if err != nil {
+		return nil, nil, err
+	}
+	return m.Source, changes, nil
 }

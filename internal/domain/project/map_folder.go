@@ -204,6 +204,22 @@ func (f *MapFolder) CompareWrite(disk, written []Fingerprint) Comparison {
 	return c
 }
 
+// AdoptWritten — файлы диска, совпавшие с тем, что пишет приложение (written), записало оно: их отпечатки —
+// записанные. Так файлы, которые легли на диск, а их запись не отметилась у папки, не выглядят изменением мимо
+// приложения и для записи после этой.
+func (f *MapFolder) AdoptWritten(disk, written []Fingerprint) {
+	for _, d := range disk {
+		i := slices.IndexFunc(f.Files, func(r Fingerprint) bool { return r.Name == d.Name })
+		switch {
+		case !slices.Contains(written, d):
+		case i >= 0:
+			f.Files[i] = d
+		default:
+			f.Files = append(f.Files, d)
+		}
+	}
+}
+
 // RecordWritten запоминает запись файлов из базы в момент at: отпечатки — диска, где файлы written — новые, файлы
 // догнали базу.
 func (f *MapFolder) RecordWritten(disk, written []Fingerprint, at time.Time) {

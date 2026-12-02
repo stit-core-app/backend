@@ -81,22 +81,23 @@ func (t *Tool) runBuild(ctx context.Context, dir, mapFile string) error {
 }
 
 // Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, так что файл на диске —
-// прежний или новый целиком. Сначала пишутся и сбрасываются на диск все временные файлы, потом идут переименования;
-// на сбое временные файлы убираются. Файл с тем же содержимым не переписывается, права прежнего файла остаются; папки
-// файлов уже есть. seen — sha256 файлов на диске, по которым сверили запись (пусто — файла не было): файл, который с
-// тех пор изменился, пропал или появился, — ErrFileChanged до переименований.
-func (t *Tool) Write(fork string, files []File, seen map[string]string) error {
+// прежний или новый целиком. Сначала пишутся и сбрасываются на диск все временные файлы, потом идут переименования и
+// сброс папок на диск; на сбое до переименований временные файлы убираются, отказ сброса папок — в лог: файлы уже на
+// месте. Файл с тем же содержимым не переписывается, права прежнего файла остаются; папки файлов уже есть. seen —
+// sha256 файлов на диске, по которым сверили запись (пусто — файла не было): файл, который с тех пор изменился, пропал
+// или появился, — ErrFileChanged до переименований.
+func (t *Tool) Write(ctx context.Context, fork string, files []File, seen map[string]string) error {
 	r, err := t.openFork(fork)
 	if err != nil {
 		return err
 	}
-	return errors.Join(write(r, files, seen), r.Close())
+	return errors.Join(t.write(ctx, r, files, seen), r.Close())
 }
 
 // staged — временный файл, готовый встать на место name.
 type staged struct{ tmp, name string }
 
-func write(r *os.Root, files []File, seen map[string]string) error {
+func (t *Tool) write(ctx context.Context, r *os.Root, files []File, seen map[string]string) error {
 	var ready []staged
 	for _, f := range files {
 		s, err := stage(r, f)
@@ -128,9 +129,13 @@ func write(r *os.Root, files []File, seen map[string]string) error {
 		// Папка — на диск после переименований: без этого сбой питания вернул бы прежнее имя. Методы nil *os.File
 		// отдают ErrInvalid, поэтому отказ Open — тоже ошибка.
 		d, err := r.Open(dir)
-		errs = append(errs, err, d.Sync(), d.Close())
+		errs = append(errs, err, t.syncDir(d), d.Close())
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		// Отказ записи оставил бы файлы, которые уже на месте, неотмеченными у папки карты.
+		t.cfg.Log.Warn(ctx, "layertool: written files are in place, their folder is not synced to disk", "error", err)
+	}
+	return nil
 }
 
 // stage — временный файл с содержимым f рядом с ним, сброшенный на диск; nil — файл на месте уже такой. Временный файл,

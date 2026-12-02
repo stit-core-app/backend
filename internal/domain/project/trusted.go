@@ -155,10 +155,11 @@ func syncFolder(ctx context.Context, folders MapFolderRepository, in RecordMapFo
 }
 
 // BeginMapWrite открывает запись в карту slug проекта с вида, открытого после загрузки seen (nil — загрузки не было), в
-// транзакции вызывающего: папка — под замком строки до её конца, файлы карты на диске сверены с записанными под этим
-// замком, проверки GateWrite пройдены, счётчик записей вырос. Папка — с отметкой загрузки: из неё подпись и время
-// отложенного переноса.
-func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*MapFolder, error) {
+// транзакции вызывающего: папка — под замком строки до её конца, файлы карты на диске сверены под этим замком с
+// записанными и с выгрузкой базы — файлом слоя source и файлом правок changes (nil — его нет): файл, совпавший с
+// выгрузкой, записало приложение, и папка его запоминает. Проверки GateWrite пройдены, счётчик записей вырос. Папка —
+// с отметкой загрузки: из неё подпись и время отложенного переноса.
+func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*MapFolder, error) {
 	if !slugPattern.MatchString(slug) {
 		return nil, ErrInvalidMapFolder
 	}
@@ -172,10 +173,12 @@ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, see
 		if err != nil {
 			return err
 		}
-		f.NoteDisk(f.Compare(Fingerprints(files)))
+		disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
+		f.NoteDisk(f.CompareWrite(disk, own))
 		if err := f.GateWrite(seen); err != nil {
 			return err
 		}
+		f.AdoptWritten(disk, own)
 		f.NoteWrite()
 		folder = f
 		return t.d.Folders.Update(txCtx, f)

@@ -4401,15 +4401,15 @@ internal/domain/project/map_folder.go
 
 ## project-208 trusted — BeginMapWrite: slug не по образцу идёт в базу
 internal/domain/project/trusted.go
-- func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*MapFolder, error) {
+- func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*MapFolder, error) {
 - if !slugPattern.MatchString(slug) {
-+ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*MapFolder, error) {
++ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*MapFolder, error) {
 + if !slugPattern.MatchString(slug) && false {
 
 ## project-209 trusted — BeginMapWrite: файлы на диске не сверяются
 internal/domain/project/trusted.go
-- f.NoteDisk(f.Compare(Fingerprints(files)))
-+ f.NoteDisk(f.Compare(Fingerprints(files[:0])))
+- disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
++ disk, own := Fingerprints(files[:0]), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
 
 ## project-210 trusted — BeginMapWrite: запись мимо проверок папки
 internal/domain/project/trusted.go
@@ -6583,9 +6583,9 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-429 strategyfork — Write: отказ папки проектов — сбой, а не sentinel домена
 internal/domain/project/infra/strategyfork/fork.go
-- if err := f.tool.Write(strategy, forkFiles(files), compared); err != nil {
+- if err := f.tool.Write(ctx, strategy, forkFiles(files), compared); err != nil {
 - 	return forkErr(err)
-+ if err := f.tool.Write(strategy, forkFiles(files), compared); err != nil {
++ if err := f.tool.Write(ctx, strategy, forkFiles(files), compared); err != nil {
 + 	return err
 
 ## exchange-556 usecase — mapFiles: файлы, которые не отстают, пишутся
@@ -6609,8 +6609,8 @@ internal/domain/exchange/usecase_files.go
 
 ## exchange-559 usecase — mapFiles: в файл карты уходит не снимок базы
 internal/domain/exchange/usecase_files.go
-- written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, m.Source, changes, uc.d.Clock.Now())
-+ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, m.Source[:0], changes, uc.d.Clock.Now())
+- written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, source, changes, uc.d.Clock.Now())
++ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, source[:0], changes, uc.d.Clock.Now())
 
 ## exchange-560 usecase — EditMap: файлы после правки не пишутся
 internal/domain/exchange/usecase_edit.go
@@ -7022,3 +7022,96 @@ internal/domain/project/trusted.go
 - return d.Folders.Update(ctx, f)
 + f.NoteDisk(f.CompareWrite(Fingerprints(files), Fingerprints(writeSet(in))))
 + return nil
+
+## LT99 layertool — write: отказ сброса папки не попадает в лог
+internal/platform/layertool/write.go
+- if err := errors.Join(errs...); err != nil {
++ if err := errors.Join(errs...); err != nil && false {
+
+## LT100 layertool — write: отказ сброса папки — отказ записи, хотя файлы на месте
+internal/platform/layertool/write.go
+- t.cfg.Log.Warn(ctx, "layertool: written files are in place, their folder is not synced to disk", "error", err)
++ return err
+
+## LT101 layertool — New: без лога в конфигурации — паника на отказе сброса папки
+internal/platform/layertool/layertool.go
+- cfg.Log = cmp.Or(cfg.Log, logkit.Nop())
++ cfg.Log = cmp.Or(cfg.Log, nil)
+
+## LT102 layertool — write: папки не сбрасываются на диск
+internal/platform/layertool/write.go
+- errs = append(errs, err, t.syncDir(d), d.Close())
++ errs = append(errs, err, d.Close())
+
+## project-450 map_folder — AdoptWritten: чужие файлы — записанные
+internal/domain/project/map_folder.go
+- case !slices.Contains(written, d):
++ case false:
+
+## project-451 map_folder — AdoptWritten: отпечаток записанного не встаёт на место прежнего
+internal/domain/project/map_folder.go
+- case i >= 0:
+- 	f.Files[i] = d
++ case false:
++ 	f.Files[i] = d
+
+## project-452 map_folder — AdoptWritten: отпечатка, которого у папки нет, не добавить
+internal/domain/project/map_folder.go
+- f.Files = append(f.Files, d)
++ f.Files = append(f.Files, d)[:len(f.Files)]
+
+## project-453 trusted — BeginMapWrite: файлы, которые записало приложение, — изменение мимо него
+internal/domain/project/trusted.go
+- f.NoteDisk(f.CompareWrite(disk, own))
++ f.NoteDisk(f.Compare(disk))
+
+## project-454 trusted — BeginMapWrite: папка не запоминает свои файлы
+internal/domain/project/trusted.go
+- f.AdoptWritten(disk, own)
++ f.AdoptWritten(disk, own[:0])
+
+## project-455 trusted — BeginMapWrite: файл правок базы не сверяется
+internal/domain/project/trusted.go
+- disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
++ disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: nil}))
+
+## exchange-590 usecase — edit: замка папки до выгрузки базы нет
+internal/domain/exchange/usecase_edit.go
+- if _, err := uc.d.Folders.BeginFilesWrite(ctx, in.ProjectID, in.Slug); err != nil {
++ if err := error(nil); err != nil {
+
+## exchange-591 usecase — edit: сбой замка папки пропущен
+internal/domain/exchange/usecase_edit.go
+- if _, err := uc.d.Folders.BeginFilesWrite(ctx, in.ProjectID, in.Slug); err != nil {
++ if _, err := uc.d.Folders.BeginFilesWrite(ctx, in.ProjectID, in.Slug); err != nil && false {
+
+## exchange-592 usecase — edit: выгрузка базы не доходит до сверки
+internal/domain/exchange/usecase_edit.go
+- loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, source, changes)
++ loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, source[:0], changes)
+
+## exchange-593 usecase — edit: сбой выгрузки базы пропущен
+internal/domain/exchange/usecase_edit.go
+- source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
+- if err != nil {
++ source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
++ if err != nil && false {
+
+## exchange-594 usecase — export: сбой чтения карты пропущен
+internal/domain/exchange/usecase_files.go
+- m, err := uc.d.MapRead.Map(ctx, projectID, slug)
+- if err != nil {
++ m, err := uc.d.MapRead.Map(ctx, projectID, slug)
++ if err != nil && false {
+
+## exchange-595 usecase — export: сбой файла правок пропущен
+internal/domain/exchange/usecase_files.go
+- changes, err := uc.d.Changes.File(ctx, projectID, slug)
+- if err != nil {
++ changes, err := uc.d.Changes.File(ctx, projectID, slug)
++ if err != nil && false {
+
+## exchange-596 adapters — BeginWrite: выгрузка базы не доходит до project
+internal/domain/exchange/module/adapters.go
+- f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source, changes)
++ f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source[:0], changes)

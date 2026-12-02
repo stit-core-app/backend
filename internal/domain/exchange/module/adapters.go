@@ -114,8 +114,8 @@ func (a *projectAdapter) Record(ctx context.Context, projectID, slug string, fil
 
 // BeginWrite — запись в карту под замком папки в транзакции вызывающего: отметка последней загрузки, nil — загрузки не
 // было.
-func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*exchange.Stamp, error) {
-	f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen)
+func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*exchange.Stamp, error) {
+	f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source, changes)
 	if err != nil {
 		return nil, mapWriteErr(err)
 	}

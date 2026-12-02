@@ -20,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"git.stit.tech/stit-core/golibinfra/logkit"
 )
 
 // Config — папка проектов и утилита; нули — значения образа.
@@ -33,6 +35,7 @@ type Config struct {
 	MaxStderr   int
 	MaxFile     int64 // файл снимка
 	MaxSnapshot int64 // все файлы снимка
+	Log         logkit.Logger
 }
 
 const (
@@ -79,6 +82,7 @@ type Tool struct {
 	cfg      Config
 	projects string
 	manifest Manifest
+	syncDir  func(*os.File) error
 }
 
 // New — утилита по manifest.json своей копии; папка проектов — абсолютный путь, ссылки в нём раскрыты.
@@ -101,6 +105,7 @@ func New(cfg Config) (*Tool, error) {
 	cfg.MaxStderr = cmp.Or(cfg.MaxStderr, defaultMaxStderr)
 	cfg.MaxFile = cmp.Or(cfg.MaxFile, defaultMaxFile)
 	cfg.MaxSnapshot = cmp.Or(cfg.MaxSnapshot, defaultMaxSnapshot)
+	cfg.Log = cmp.Or(cfg.Log, logkit.Nop())
 	if !filepath.IsAbs(cfg.TempDir) {
 		return nil, fmt.Errorf("layertool: temp directory %q is not an absolute path", cfg.TempDir)
 	}
@@ -112,7 +117,7 @@ func New(cfg Config) (*Tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tool{cfg: cfg, projects: projects, manifest: manifest}, nil
+	return &Tool{cfg: cfg, projects: projects, manifest: manifest, syncDir: (*os.File).Sync}, nil
 }
 
 // Tag — тег шаблона стратегии, из которого утилита образа.

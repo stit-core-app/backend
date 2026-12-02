@@ -297,6 +297,26 @@ func TestMapFolder_CompareWrite(t *testing.T) {
 	require.Equal(t, &before, f, "the comparison does not change the folder")
 }
 
+// Файлы диска, совпавшие с тем, что пишет приложение, — записанные: их отпечатки ложатся на место прежних, а
+// отпечатка, которого у папки нет, — следом; остальные файлы и счётчики не трогаются.
+func TestMapFolder_AdoptWritten(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	f.Files = f.Files[:len(f.Files)-1]
+	written := []project.Fingerprint{
+		{Name: "docs/xpm/clinic/map.yaml", SHA256: "m2"},
+		{Name: ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml", SHA256: "t2"},
+		{Name: "docs/xpm/clinic/map.changes.yaml", SHA256: "c2"},
+	}
+	onDisk := disk(map[string]string{"map.yaml": "m2", "map.comments.yaml": "k3", "map.changes.yaml": "c3", "prep.yaml": "p1", "transcripts.yaml": "t2"})
+	want := disk(map[string]string{"map.yaml": "m2", "prep.yaml": "p1", "transcripts.yaml": "t2"})
+
+	f.AdoptWritten(onDisk, written)
+
+	require.Equal(t, want, f.Files, "only the files the application writes are adopted")
+	require.Equal(t, []any{0, 0, project.SyncOK}, []any{f.Revision, f.WrittenRevision, f.Sync})
+}
+
 // Запись файлов из базы: отпечатки — диска, где записанные файлы новые, время записи, счётчики сравнялись, файлы в
 // порядке; папка держит свою копию отпечатков.
 func TestMapFolder_RecordWritten(t *testing.T) {

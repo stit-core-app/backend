@@ -37,6 +37,7 @@ type memoryFork struct {
 	files  map[string][]byte
 	edited [][]project.MapFile // файлы снимков проверки правок по порядку
 	refuse bool                // проверка правки находит в карте ошибки
+	broken error               // запись кладёт файлы и отказывает с этой ошибкой: запись оборвалась после переименований
 }
 
 func (f *memoryFork) Inspect(_ context.Context, path string) (string, error) { return path, nil }
@@ -82,7 +83,7 @@ func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile,
 	for _, file := range files {
 		f.files[file.Name] = file.Data
 	}
-	return nil
+	return f.broken
 }
 
 const changes = `context: 1

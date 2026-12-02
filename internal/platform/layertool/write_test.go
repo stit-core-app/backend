@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
+	"git.stit.tech/stit-core/golibinfra/testkit/logtest"
 )
 
 // Build собирает map.md утилитой на снимке, где только файл карты: аргументы — build карты снимка, форк не меняется,
@@ -106,7 +109,7 @@ func TestWrite(t *testing.T) {
 	before, err := os.Stat(same)
 	require.NoError(t, err)
 
-	err = s.tool(t).Write(s.fork, []layertool.File{
+	err = s.tool(t).Write(t.Context(), s.fork, []layertool.File{
 		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")},
 		{Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")},
 		{Name: "docs/xpm/clinic/map.comments.yaml", Data: []byte("comments\n")},
@@ -147,7 +150,7 @@ func TestWrite_Fails(t *testing.T) {
 		{Name: "docs/xpm/clinic/./map.md", Data: []byte("x")},
 		{Name: "docs/xpm/clinic/map.md", Absent: true},
 	} {
-		err := tool.Write(s.fork, []layertool.File{edited, bad}, nil)
+		err := tool.Write(t.Context(), s.fork, []layertool.File{edited, bad}, nil)
 		require.Error(t, err, bad.Name)
 		disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
 		require.NoError(t, err)
@@ -156,14 +159,14 @@ func TestWrite_Fails(t *testing.T) {
 	}
 
 	writeFile(t, filepath.Join(dir, "map.md", "x"), "x")
-	err := tool.Write(s.fork, []layertool.File{edited, {Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")}}, nil)
+	err := tool.Write(t.Context(), s.fork, []layertool.File{edited, {Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")}}, nil)
 	require.ErrorContains(t, err, "write docs/xpm/clinic/map.md")
 	disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
 	require.NoError(t, err)
 	require.Equal(t, string(edited.Data), string(disk), "a file renamed before the failure is whole")
 	require.Equal(t, []string{"map.md", "map.yaml"}, names(t, dir), "no temp files are left")
 
-	require.ErrorIs(t, tool.Write(t.TempDir(), []layertool.File{edited}, nil), layertool.ErrOutsideProjects)
+	require.ErrorIs(t, tool.Write(t.Context(), t.TempDir(), []layertool.File{edited}, nil), layertool.ErrOutsideProjects)
 }
 
 // Sweep убирает только остатки оборванной записи: временный файл одного из файлов записи по образцу имени, обычный и
@@ -238,7 +241,7 @@ func TestWrite_Seen(t *testing.T) {
 		if name == "appeared" {
 			writeFile(t, filepath.Join(dir, "map.md"), "# руками\n")
 		}
-		err := tool.Write(s.fork, []layertool.File{edited, changes, md}, seen)
+		err := tool.Write(t.Context(), s.fork, []layertool.File{edited, changes, md}, seen)
 		require.ErrorIs(t, err, layertool.ErrFileChanged, name)
 		disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
 		require.NoError(t, err)
@@ -248,15 +251,43 @@ func TestWrite_Seen(t *testing.T) {
 	}
 
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "map.changes.yaml"), 0o700))
-	err := tool.Write(s.fork, []layertool.File{edited, changes}, map[string]string{changes.Name: ""})
+	err := tool.Write(t.Context(), s.fork, []layertool.File{edited, changes}, map[string]string{changes.Name: ""})
 	require.ErrorContains(t, err, "write docs/xpm/clinic/map.changes.yaml", "a file the check cannot read is a write failure")
 	require.NotErrorIs(t, err, layertool.ErrFileChanged)
 	require.Equal(t, []string{"map.changes.yaml", "map.yaml"}, names(t, dir), "no temp files are left")
 	require.NoError(t, os.Remove(filepath.Join(dir, "map.changes.yaml")))
 
-	require.NoError(t, tool.Write(s.fork, []layertool.File{edited, changes}, map[string]string{edited.Name: sum("xpm: 4\n"), changes.Name: ""}))
+	require.NoError(t, tool.Write(t.Context(), s.fork, []layertool.File{edited, changes}, map[string]string{edited.Name: sum("xpm: 4\n"), changes.Name: ""}))
 	disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
 	require.NoError(t, err)
 	require.Equal(t, string(edited.Data), string(disk), "the file that is the compared one is written")
 	require.Equal(t, []string{"map.changes.yaml", "map.yaml"}, names(t, dir))
+}
+
+// Сброс папки на диск после переименований отказал: файлы уже на месте — запись не отказ, отказ — в логе; утилита без
+// лога пишет так же.
+func TestWrite_NotSynced(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	dir := filepath.Join(s.fork, "docs", "xpm", "clinic")
+	edited := layertool.File{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")}
+	rec := logtest.Capture()
+	s.cfg.Log = rec
+	tool := s.tool(t)
+	layertool.FailDirSync(tool, errors.New("sync failed"))
+
+	require.NoError(t, tool.Write(t.Context(), s.fork, []layertool.File{edited}, nil))
+
+	disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, string(edited.Data), string(disk), "the renamed file is in place")
+	entry, ok := rec.Find(slog.LevelWarn, "layertool: written files are in place, their folder is not synced to disk")
+	require.True(t, ok, "the failed sync is in the log")
+	require.Contains(t, entry.Str("error"), "sync failed")
+	require.Equal(t, []string{"map.yaml"}, names(t, dir), "no temp files are left")
+
+	s.cfg.Log = nil
+	quiet := s.tool(t)
+	layertool.FailDirSync(quiet, errors.New("sync failed"))
+	require.NoError(t, quiet.Write(t.Context(), s.fork, []layertool.File{{Name: edited.Name, Data: []byte("xpm: 4\n")}}, nil))
 }

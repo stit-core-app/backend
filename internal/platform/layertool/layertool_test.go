@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
+	"git.stit.tech/stit-core/golibinfra/logkit"
 )
 
 // fake — поведение подставной утилиты: тестовый бинарь, запущенный как «python -I -B <скрипт> …», читает его из файла
@@ -531,6 +532,7 @@ func TestNew_Defaults(t *testing.T) {
 	require.Equal(t, layertool.Config{
 		ProjectsDir: s.projects, ToolsDir: s.tools, Python: "/usr/bin/python3", TempDir: os.TempDir(),
 		Timeout: 30 * time.Second, MaxStdout: 8 << 20, MaxStderr: 64 << 10, MaxFile: 4 << 20, MaxSnapshot: 32 << 20,
+		Log: logkit.Nop(),
 	}, tool.Config())
 	var manifest struct{ Tag string }
 	require.NoError(t, json.Unmarshal(realManifest(t), &manifest))

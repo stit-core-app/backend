@@ -68,7 +68,16 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 // журнал, карта в базу. Повтор ключа, который ждал замок папки, пока писал первый запрос, отдаёт его правку до
 // расчёта: по карте, где правка уже есть, расчёт отказал бы.
 func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (*EditMapOutput, error) {
-	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen)
+	// Замок папки — до выгрузки базы: по выгрузке той же версии сверка узнаёт файлы, которые записало само приложение, а
+	// их запись не отметилась у папки.
+	if _, err := uc.d.Folders.BeginFilesWrite(ctx, in.ProjectID, in.Slug); err != nil {
+		return nil, err
+	}
+	source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, source, changes)
 	if err != nil {
 		return nil, err
 	}

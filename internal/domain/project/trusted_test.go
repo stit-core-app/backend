@@ -164,10 +164,34 @@ func TestTrusted_BeginMapWrite(t *testing.T) {
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
 	seen := stamp.At
 
-	got, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen)
+	got, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
 
 	require.NoError(t, err)
 	require.Equal(t, want, got)
+}
+
+// Файлы, которые записало приложение, а папка их не запомнила (запись отказала после переименований), совпали с
+// выгрузкой базы — не изменение мимо приложения: правка проходит, у папки — их отпечатки, и запись после неё их узнает.
+func TestTrusted_BeginMapWrite_OwnFiles(t *testing.T) {
+	t.Parallel()
+	source, changes := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n")
+	tr, m := newTrusted(t)
+	files, folder := onDisk(t, "xpm: 4\n")
+	folder.NoteWrite()
+	files[0].Data = source
+	files[2] = project.MapFile{Name: files[2].Name, Data: changes}
+	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(folder, nil).Once()
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	m.folders.EXPECT().Update(mock.Anything, mock.MatchedBy(func(f *project.MapFolder) bool {
+		return slices.Equal(f.Files, project.Fingerprints(files)) && f.Revision == 2 && f.WrittenRevision == 0 && f.Sync == project.SyncBehind
+	})).Return(nil).Once()
+	seen := stamp.At
+
+	got, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, source, changes)
+
+	require.NoError(t, err)
+	require.Equal(t, project.Comparison{Changed: []string{}}, got.Compare(project.Fingerprints(files)), "the next write knows the files")
 }
 
 // Запись файлов открывается под замком папки в транзакции вызывающего: true — файлы отстают от базы.
@@ -339,20 +363,20 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 		m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 		m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
-		_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", view)
+		_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", view, []byte("xpm: 4\n"), nil)
 		return err
 	}
 	calls := map[string][]path{
 		"BeginMapWrite": {
 			{nil, func(t *testing.T, _ error) error {
 				tr, _ := newTrusted(t)
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "../etc", &seen)
+				_, err := tr.BeginMapWrite(context.Background(), "p1", "../etc", &seen, nil, nil)
 				return err
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen)
+				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
 				return err
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
@@ -360,7 +384,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen)
+				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
 				return err
 			}},
 			{forkErrs, func(t *testing.T, outcome error) error {
@@ -369,7 +393,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen)
+				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
 				return err
 			}},
 			{nil, func(t *testing.T, _ error) error {
@@ -386,7 +410,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen)
+				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
 				return err
 			}},
 		},

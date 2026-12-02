@@ -5,6 +5,7 @@ package module
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -220,6 +221,43 @@ func TestEditMap_Database(t *testing.T) {
 	kept, err := maps.Get(context.Background(), acme.ID, "clinic")
 	require.NoError(t, err)
 	require.Equal(t, m.Source, kept.Source, "and the map")
+}
+
+// Файлы правки легли в папку, а их запись оборвалась после переименований и не отметилась у папки: следующая правка
+// узнаёт их по выгрузке базы и проходит, её файлы ложатся поверх, папка — в порядке.
+func TestEditMap_FilesNotRecorded(t *testing.T) {
+	t.Parallel()
+	db := newEditDB(t)
+	uc, fork, acme, ctx, at := db.uc, db.fork, db.acme, identitytest.Admin(db.analyst), db.at
+	fork.broken = errors.New("stopped after the renames")
+	add := exchange.EditMapInput{
+		ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionAdd, Ref: "xpm:point:clinic",
+		Value: json.RawMessage(`{"lane":"patient","name":"Звонок в клинику"}`), Seen: &at, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a21",
+	}
+	first, err := uc.EditMap(ctx, add)
+	require.NoError(t, err)
+	behind, err := db.folders.List(context.Background(), acme.ID)
+	require.NoError(t, err)
+	require.Equal(t, []any{1, 0, project.SyncBehind}, []any{behind[0].Revision, behind[0].WrittenRevision, behind[0].Sync},
+		"the files are in the folder, the folder does not know it")
+	m, err := db.maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, string(m.Source), string(fork.files["docs/xpm/clinic/map.yaml"]))
+
+	fork.broken = nil
+	rename := exchange.EditMapInput{
+		ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionEdit, Ref: "xpm:point:clinic/18", Field: "name",
+		Value: json.RawMessage(`"Звонок"`), Expected: first.Version, Seen: &at, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a22",
+	}
+	_, err = uc.EditMap(ctx, rename)
+
+	require.NoError(t, err, "the files the application wrote are not a change outside it")
+	folders, err := db.folders.List(context.Background(), acme.ID)
+	require.NoError(t, err)
+	require.Equal(t, []any{2, 2, project.SyncOK}, []any{folders[0].Revision, folders[0].WrittenRevision, folders[0].Sync})
+	m, err = db.maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, string(m.Source), string(fork.files["docs/xpm/clinic/map.yaml"]), "the files of the second edit are in the folder")
 }
 
 // Два запроса с одним ключом, пока папку карты держит третья транзакция: оба прошли проверку ключа до замка и ждут

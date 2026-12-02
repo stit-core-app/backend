@@ -24,15 +24,17 @@ import (
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 )
 
-// Запись в карту — под замком папки в транзакции вызывающего: ответ — отметка последней загрузки; загрузки не было —
+// Запись в карту — под замком папки в транзакции вызывающего, сверка с диском — и по выгрузке базы: файл, который
+// записало приложение, а папка не запомнила, — не изменение; ответ — отметка последней загрузки, загрузки не было —
 // nil.
 func TestProjectAdapter_BeginWrite(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	disk := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
+	disk := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Data: []byte("context: 1\n")}}
+	recorded := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 3\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
 	for _, stamp := range []*project.LoadStamp{{By: "агент", At: at}, nil} {
 		a, m := newProjectPorts(t)
-		f := &project.MapFolder{ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints(disk), Loaded: stamp}
+		f := &project.MapFolder{ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints(recorded), Loaded: stamp}
 		var seen *time.Time
 		if stamp != nil {
 			seen = &at
@@ -44,7 +46,7 @@ func TestProjectAdapter_BeginWrite(t *testing.T) {
 			return f.Revision == 1 && f.Sync == project.SyncBehind
 		})).Return(nil).Once()
 
-		got, err := a.BeginWrite(pgkit.WithTestTx(context.Background()), "p1", "clinic", seen)
+		got, err := a.BeginWrite(pgkit.WithTestTx(context.Background()), "p1", "clinic", seen, disk[0].Data, disk[1].Data)
 
 		require.NoError(t, err)
 		if stamp == nil {
@@ -80,7 +82,7 @@ func TestProjectAdapter_BeginWriteErrors(t *testing.T) {
 	require.Equal(t, failure, mapWriteErr(failure))
 
 	a, _ := newProjectPorts(t)
-	_, err := a.BeginWrite(context.Background(), "p1", "Clinic!", nil)
+	_, err := a.BeginWrite(context.Background(), "p1", "Clinic!", nil, nil, nil)
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 

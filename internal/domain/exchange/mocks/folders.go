@@ -112,8 +112,8 @@ func (_c *MockFolders_BeginFilesWrite_Call) RunAndReturn(run func(ctx context.Co
 }
 
 // BeginWrite provides a mock function for the type MockFolders
-func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug string, seen *time.Time) (*exchange.Stamp, error) {
-	ret := _mock.Called(ctx, projectID, slug, seen)
+func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug string, seen *time.Time, source []byte, changes []byte) (*exchange.Stamp, error) {
+	ret := _mock.Called(ctx, projectID, slug, seen, source, changes)
 
 	if len(ret) == 0 {
 		panic("no return value specified for BeginWrite")
@@ -121,18 +121,18 @@ func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug
 
 	var r0 *exchange.Stamp
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time) (*exchange.Stamp, error)); ok {
-		return returnFunc(ctx, projectID, slug, seen)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time, []byte, []byte) (*exchange.Stamp, error)); ok {
+		return returnFunc(ctx, projectID, slug, seen, source, changes)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time) *exchange.Stamp); ok {
-		r0 = returnFunc(ctx, projectID, slug, seen)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time, []byte, []byte) *exchange.Stamp); ok {
+		r0 = returnFunc(ctx, projectID, slug, seen, source, changes)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*exchange.Stamp)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *time.Time) error); ok {
-		r1 = returnFunc(ctx, projectID, slug, seen)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *time.Time, []byte, []byte) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, seen, source, changes)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -149,11 +149,13 @@ type MockFolders_BeginWrite_Call struct {
 //   - projectID string
 //   - slug string
 //   - seen *time.Time
-func (_e *MockFolders_Expecter) BeginWrite(ctx interface{}, projectID interface{}, slug interface{}, seen interface{}) *MockFolders_BeginWrite_Call {
-	return &MockFolders_BeginWrite_Call{Call: _e.mock.On("BeginWrite", ctx, projectID, slug, seen)}
+//   - source []byte
+//   - changes []byte
+func (_e *MockFolders_Expecter) BeginWrite(ctx interface{}, projectID interface{}, slug interface{}, seen interface{}, source interface{}, changes interface{}) *MockFolders_BeginWrite_Call {
+	return &MockFolders_BeginWrite_Call{Call: _e.mock.On("BeginWrite", ctx, projectID, slug, seen, source, changes)}
 }
 
-func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, projectID string, slug string, seen *time.Time)) *MockFolders_BeginWrite_Call {
+func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, projectID string, slug string, seen *time.Time, source []byte, changes []byte)) *MockFolders_BeginWrite_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -171,11 +173,21 @@ func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, project
 		if args[3] != nil {
 			arg3 = args[3].(*time.Time)
 		}
+		var arg4 []byte
+		if args[4] != nil {
+			arg4 = args[4].([]byte)
+		}
+		var arg5 []byte
+		if args[5] != nil {
+			arg5 = args[5].([]byte)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
+			arg5,
 		)
 	})
 	return _c
@@ -186,7 +198,7 @@ func (_c *MockFolders_BeginWrite_Call) Return(stamp *exchange.Stamp, err error) 
 	return _c
 }
 
-func (_c *MockFolders_BeginWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, seen *time.Time) (*exchange.Stamp, error)) *MockFolders_BeginWrite_Call {
+func (_c *MockFolders_BeginWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, seen *time.Time, source []byte, changes []byte) (*exchange.Stamp, error)) *MockFolders_BeginWrite_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -9,6 +9,7 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/project/infra/strategyfork"
 	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
+	"git.stit.tech/stit-core/golibinfra/logkit"
 )
 
 var Module = fx.Module(
@@ -16,7 +17,9 @@ var Module = fx.Module(
 	fx.Provide(
 		projectpg.NewRepository,
 		projectpg.NewMapFolderRepository,
-		func(a *appconfig.App) layertool.Config { return layertool.Config{ProjectsDir: a.ProjectsDir} },
+		func(a *appconfig.App, log logkit.Logger) layertool.Config {
+			return layertool.Config{ProjectsDir: a.ProjectsDir, Log: log}
+		},
 		strategyfork.New,
 		project.NewPolicy,
 		project.NewUsecase,
