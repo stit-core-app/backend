@@ -55,6 +55,14 @@ func Fingerprints(files []MapFile) []Fingerprint {
 	return out
 }
 
+// Finding — находка утилиты слоя по карте: правило, тяжесть (error, warning, info), текст и файл.
+type Finding struct {
+	Code     string
+	Severity string
+	Message  string
+	File     string
+}
+
 // LoadStamp — отметка загрузки, которая что-то изменила: кто и когда. Вид карты, открытый до неё, устарел.
 type LoadStamp struct {
 	By string

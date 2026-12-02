@@ -1,0 +1,128 @@
+//go:build integration
+
+package module
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/changesfile"
+	journalpg "git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	projectpg "git.stit.tech/stit-core-app/backend/internal/domain/project/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
+	"git.stit.tech/stit-core-app/backend/internal/domain/xpm/infra/mapfile"
+	xpmpg "git.stit.tech/stit-core-app/backend/internal/domain/xpm/infra/postgres"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/identitytest"
+	"git.stit.tech/stit-core-app/backend/internal/testkit/repopath"
+	sessionpg "git.stit.tech/stit-core/golibinfra/authnkit/session/pgstore"
+	"git.stit.tech/stit-core/golibinfra/clockkit"
+	"git.stit.tech/stit-core/golibinfra/logkit"
+	"git.stit.tech/stit-core/golibinfra/testkit"
+)
+
+// memoryFork — форк в памяти: файлы карты clinic по порядку MapFiles и проверка утилитой без находок.
+type memoryFork struct {
+	files map[string][]byte
+}
+
+func (f *memoryFork) Inspect(_ context.Context, path string) (string, error) { return path, nil }
+
+func (f *memoryFork) Maps(context.Context, string) ([]string, error) { return []string{"clinic"}, nil }
+
+func (f *memoryFork) ReadMap(_ context.Context, _, slug string) ([]project.MapFile, error) {
+	out := []project.MapFile{}
+	for _, name := range project.MapFiles(slug) {
+		data, ok := f.files[name]
+		out = append(out, project.MapFile{Name: name, Data: data, Absent: !ok})
+	}
+	return out, nil
+}
+
+func (f *memoryFork) Check(context.Context, string, string) ([]project.Finding, error) {
+	return []project.Finding{}, nil
+}
+
+const changes = `context: 1
+map: xpm:map:clinic
+changes:
+  - n: 1
+    at: "2026-11-29T14:05:00+03:00"
+    by: агент
+    action: rename
+    items:
+      - {ref: "xpm:point:clinic/1", field: name, op: изменение, before: a, after: b}
+    state: допущение
+`
+
+// Сбой посреди папки не оставляет записей; загрузка — журнал, карта и папка с отметкой; повтор ничего не меняет.
+func TestLoadProject_Database(t *testing.T) {
+	t.Parallel()
+	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
+	ctx := identitytest.Admin("a1")
+	tx := pg.Transactor(t)
+	projects, folders := projectpg.NewRepository(pg.DB(t)), projectpg.NewMapFolderRepository(pg.DB(t))
+	maps, journals := xpmpg.NewRepository(pg.DB(t)), journalpg.NewRepository(pg.DB(t))
+	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	require.NoError(t, err)
+	fork := &memoryFork{files: map[string][]byte{
+		"docs/xpm/clinic/map.yaml":         append(append([]byte{}, clinic...), "colors: []\n"...),
+		"docs/xpm/clinic/map.changes.yaml": []byte(changes),
+	}}
+	acme, err := project.NewProject("acme", "Акме", "/projects/acme")
+	require.NoError(t, err)
+	require.NoError(t, projects.Insert(context.Background(), acme))
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	trusted := project.NewTrusted(project.TrustedDeps{Projects: projects, Folders: folders, Fork: fork, Tx: tx})
+	uc := exchange.NewUsecase(exchange.UsecaseDeps{
+		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted),
+		Maps:     newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: maps, Codec: mapfile.New()})),
+		Journals: newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: journals, Codec: changesfile.New(), Tx: tx})),
+		Tx:       tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
+	})
+
+	_, err = uc.LoadProject(ctx, acme.ID)
+	require.ErrorIs(t, err, exchange.ErrInvalidMapFiles, "the map is not by the schema after the journal is written")
+	_, err = journals.Get(context.Background(), acme.ID, "clinic")
+	require.ErrorIs(t, err, journal.ErrNotFound, "the folder transaction leaves no journal")
+	none, err := folders.List(context.Background(), acme.ID)
+	require.NoError(t, err)
+	require.Empty(t, none, "the folder transaction leaves no folder")
+
+	fork.files["docs/xpm/clinic/map.yaml"] = clinic
+	report, err := uc.LoadProject(ctx, acme.ID)
+	require.NoError(t, err)
+	require.Equal(t, []exchange.MapLoad{{Slug: "clinic", Outcome: exchange.OutcomeLoaded, Findings: []exchange.Finding{}}}, report.Maps)
+	loaded, err := folders.List(context.Background(), acme.ID)
+	require.NoError(t, err)
+	require.Len(t, loaded, 1)
+	require.Equal(t, "агент", loaded[0].Loaded.By)
+	require.True(t, at.Equal(loaded[0].Loaded.At))
+	m, err := maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, clinic, m.Source)
+	j, err := journals.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, 1, j.Version())
+	require.Equal(t, "2026-11-29T14:05:00+03:00", j.Changes[0].At)
+
+	again, err := uc.LoadProject(ctx, acme.ID)
+	require.NoError(t, err)
+	require.Equal(t, []exchange.MapLoad{{Slug: "clinic", Outcome: exchange.OutcomeInBase, Findings: []exchange.Finding{}}}, again.Maps)
+	same, err := folders.List(context.Background(), acme.ID)
+	require.NoError(t, err)
+	require.Equal(t, loaded, same, "a repeat changes neither the folder nor its load stamp")
+	sameMap, err := maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, m, sameMap)
+	sameJournal, err := journals.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, j, sameJournal)
+}

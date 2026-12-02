@@ -58,6 +58,26 @@ func (r *MapFolderRepository) GetForUpdate(ctx context.Context, projectID, slug 
 	if err != nil {
 		return nil, fmt.Errorf("map folder repo: get for update: %w", err)
 	}
+	return rowToFolder(row), nil
+}
+
+func (r *MapFolderRepository) List(ctx context.Context, projectID string) ([]*project.MapFolder, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return nil, project.ErrNotFound
+	}
+	rows, err := r.q.ListMapFolders(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("map folder repo: list: %w", err)
+	}
+	out := make([]*project.MapFolder, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, rowToFolder(row))
+	}
+	return out, nil
+}
+
+func rowToFolder(row db.MapFolder) *project.MapFolder {
 	f := &project.MapFolder{
 		ID: pgkit.UUIDString(row.ID), ProjectID: pgkit.UUIDString(row.ProjectID), Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix),
 		Access: project.Access(row.Access), ReadOnlyReason: row.ReadOnlyReason, Files: make([]project.Fingerprint, len(row.FileNames)),
@@ -70,7 +90,7 @@ func (r *MapFolderRepository) GetForUpdate(ctx context.Context, projectID, slug 
 	if row.LoadedBy != nil {
 		f.Loaded = &project.LoadStamp{By: *row.LoadedBy, At: row.LoadedAt.Time}
 	}
-	return f, nil
+	return f
 }
 
 func (r *MapFolderRepository) Update(ctx context.Context, f *project.MapFolder) error {

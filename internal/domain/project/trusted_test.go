@@ -55,6 +55,34 @@ func TestTrusted_ReadMap(t *testing.T) {
 	require.Equal(t, files, got)
 }
 
+// Проверка карты — утилитой слоя по пути форка проекта: находки как есть.
+func TestTrusted_CheckMap(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	findings := []project.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(findings, nil).Once()
+
+	got, err := tr.CheckMap(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, findings, got)
+}
+
+// Папки карт проекта — из базы, когда проект есть.
+func TestTrusted_ListMapFolders(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	folders := []*project.MapFolder{loadedFolder(t)}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "p1").Return(folders, nil).Once()
+
+	got, err := tr.ListMapFolders(context.Background(), "p1")
+
+	require.NoError(t, err)
+	require.Equal(t, folders, got)
+}
+
 // Новая папка — заводится в транзакции; загрузка — папка под замком получает отпечатки и отметку.
 func TestTrusted_RecordMapFolderSync(t *testing.T) {
 	t.Parallel()
@@ -101,7 +129,44 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		outcomes []error // исходы порта по его контракту; nil — путь без порта
 		call     func(t *testing.T, outcome error) error
 	}
+	checkErrs := append(slices.Clone(forkErrs), project.ErrFormatVersionMismatch, project.ErrLayerCheckFailed,
+		project.ErrLayerUtilityFailed, project.ErrInvalidMapFolder)
 	calls := map[string][]path{
+		"CheckMap": {
+			{nil, func(t *testing.T, _ error) error {
+				tr, _ := newTrusted(t)
+				_, err := tr.CheckMap(context.Background(), "p1", "../etc")
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.CheckMap(context.Background(), "p1", "clinic")
+				return err
+			}},
+			{checkErrs, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
+				_, err := tr.CheckMap(context.Background(), "p1", "clinic")
+				return err
+			}},
+		},
+		"ListMapFolders": {
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.ListMapFolders(context.Background(), "p1")
+				return err
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.folders.EXPECT().List(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.ListMapFolders(context.Background(), "p1")
+				return err
+			}},
+		},
 		"ListMaps": {
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)

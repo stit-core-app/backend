@@ -16,3 +16,10 @@ SET file_names = $2, file_hashes = $3, revision = $4, written_revision = $5, loa
     sync = $8, updated_at = NOW()
 WHERE id = $1
 RETURNING updated_at;
+
+-- name: ListMapFolders :many
+SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
+       loaded_by, loaded_at, sync, created_at, updated_at
+FROM map_folders
+WHERE project_id = $1
+ORDER BY map_ref;

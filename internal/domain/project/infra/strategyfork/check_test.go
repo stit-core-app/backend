@@ -1,0 +1,120 @@
+package strategyfork_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	"git.stit.tech/stit-core-app/backend/internal/domain/project/infra/strategyfork"
+	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
+)
+
+// utility — поведение подставной утилиты слоя: тестовый бинарь, запущенный как «python -I -B <скрипт> …», читает его
+// из файла скрипта.
+type utility struct {
+	Stdout string `json:"stdout"`
+	Exit   int    `json:"exit"`
+}
+
+func TestMain(m *testing.M) {
+	if len(os.Args) > 3 && os.Args[1] == "-I" && os.Args[2] == "-B" {
+		// syscall.Exit — мимо хуков выхода: бинарь с покрытием написал бы в вывод утилиты своё.
+		syscall.Exit(runUtility(os.Args[3]))
+	}
+	os.Exit(m.Run())
+}
+
+func runUtility(script string) int {
+	data, err := os.ReadFile(script)
+	var u utility
+	if err != nil || json.Unmarshal(data, &u) != nil {
+		return 3
+	}
+	os.Stdout.WriteString(u.Stdout)
+	return u.Exit
+}
+
+// checkFork — форк в папке проектов и копия утилиты слоя, чей скрипт — поведение u.
+func checkFork(t *testing.T, u utility) (project.StrategyFork, string) {
+	t.Helper()
+	projects := projectsDir(t)
+	tools := t.TempDir()
+	require.NoError(t, os.CopyFS(tools, os.DirFS(filepath.Join(repo, "layer-tools"))))
+	spec, err := json.Marshal(u)
+	require.NoError(t, err)
+	script := filepath.Join(tools, "xpm-deep-dive", "scripts", "xpm.py")
+	require.NoError(t, os.Chmod(script, 0o600))
+	require.NoError(t, os.WriteFile(script, spec, 0o600))
+	self, err := os.Executable()
+	require.NoError(t, err)
+	f, err := strategyfork.New(layertool.Config{ProjectsDir: projects, ToolsDir: tools, Python: self, TempDir: t.TempDir(), Timeout: 30 * time.Second})
+	require.NoError(t, err)
+	return f, filepath.Join(projects, "strategy")
+}
+
+const finding = `{"map": "clinic", "code": "XPM-E01", "severity": "%s", "message": "нет узла 9", "file": "docs/xpm/clinic/map.yaml"}`
+
+// Находки без ошибок — карта годится, находки как есть.
+func TestCheck(t *testing.T) {
+	t.Parallel()
+	f, fork := checkFork(t, utility{Stdout: "[" + fmt.Sprintf(finding, "warning") + "]"})
+
+	got, err := f.Check(t.Context(), fork, "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, []project.Finding{{Code: "XPM-E01", Severity: "warning", Message: "нет узла 9", File: "docs/xpm/clinic/map.yaml"}}, got)
+}
+
+// Ошибки в карте — находки и ErrLayerCheckFailed; сбой утилиты, формат, папка карты и форк — свои sentinel домена.
+func TestCheck_Refused(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		utility  utility
+		arrange  func(t *testing.T, fork string) (string, string)
+		want     error
+		findings int
+	}{
+		{"error findings", utility{Stdout: "[" + fmt.Sprintf(finding, "error") + "]", Exit: 1}, nil, project.ErrLayerCheckFailed, 1},
+		{"utility failed", utility{Stdout: "[]", Exit: 2}, nil, project.ErrLayerUtilityFailed, 0},
+		{"slug not by the pattern", utility{Stdout: "[]"}, func(_ *testing.T, fork string) (string, string) {
+			return fork, "Clinic"
+		}, project.ErrInvalidMapFolder, 0},
+		{"no such map", utility{Stdout: "[]"}, func(_ *testing.T, fork string) (string, string) {
+			return fork, "other"
+		}, project.ErrStrategyNotFound, 0},
+		{"outside the projects", utility{Stdout: "[]"}, func(t *testing.T, _ string) (string, string) {
+			return t.TempDir(), "clinic"
+		}, project.ErrOutsideProjects, 0},
+		{"schema edited", utility{Stdout: "[]"}, func(t *testing.T, fork string) (string, string) {
+			schema := filepath.Join(fork, ".claude", "skills", "xpm-deep-dive", "schemas", "map.schema.json")
+			require.NoError(t, os.WriteFile(schema, []byte(`{"properties": {"xpm": {"const": 4}}}`), 0o600))
+			return fork, "clinic"
+		}, project.ErrFormatVersionMismatch, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, fork := checkFork(t, tc.utility)
+			path, slug := fork, "clinic"
+			if tc.arrange != nil {
+				path, slug = tc.arrange(t, fork)
+			}
+			got, err := f.Check(t.Context(), path, slug)
+			require.ErrorIs(t, err, tc.want)
+			require.Len(t, got, tc.findings)
+		})
+	}
+
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	_, err = none.Check(t.Context(), "/projects/strategy", "clinic")
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}

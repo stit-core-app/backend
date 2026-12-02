@@ -78,6 +78,31 @@ func (f *Fork) ReadMap(_ context.Context, strategy, slug string) ([]project.MapF
 	return out, nil
 }
 
+// Check — карта slug форка проверена утилитой слоя: находки; ошибки среди них — ещё и ErrLayerCheckFailed.
+func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	found, err := f.tool.Check(ctx, strategy, slug)
+	out := make([]project.Finding, 0, len(found))
+	for _, x := range found {
+		out = append(out, project.Finding{Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File})
+	}
+	switch {
+	case err == nil:
+		return out, nil
+	case errors.Is(err, layertool.ErrLayerCheckFailed):
+		return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+	case errors.Is(err, layertool.ErrLayerUtilityFailed):
+		return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
+	case errors.Is(err, layertool.ErrFormatVersionMismatch):
+		return nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
+	case errors.Is(err, layertool.ErrInvalidSlug):
+		return nil, fmt.Errorf("%w: %w", project.ErrInvalidMapFolder, err)
+	}
+	return nil, forkErr(err)
+}
+
 // forkErr — отказ папки проектов: форк вне её или пропал, файл карты не читается, нет прав.
 func forkErr(err error) error {
 	switch {

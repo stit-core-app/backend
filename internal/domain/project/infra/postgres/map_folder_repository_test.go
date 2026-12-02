@@ -66,6 +66,27 @@ func TestMapFolderRepository(t *testing.T) {
 		require.Error(t, repo.Update(ctx, &broken), "written revision over the revision")
 	})
 
+	t.Run("list — folders of the project by map address", func(t *testing.T) {
+		atlas, err := project.NewMapFolder(acme.ID, "atlas", project.AccessReadOnly, "чужая карта")
+		require.NoError(t, err)
+		require.NoError(t, repo.Insert(ctx, atlas))
+		other := newProject(t, "other", "/projects/other")
+		require.NoError(t, projects.Insert(ctx, other))
+
+		list, err := repo.List(ctx, acme.ID)
+		require.NoError(t, err)
+		require.Len(t, list, 2)
+		require.Equal(t, atlas, list[0])
+		require.Equal(t, "clinic", list[1].Slug)
+		for _, id := range []string{other.ID, "00000000-0000-0000-0000-000000000000"} {
+			none, err := repo.List(ctx, id)
+			require.NoError(t, err)
+			require.Empty(t, none, "project %q", id)
+		}
+		_, err = repo.List(ctx, "not-a-uuid")
+		require.ErrorIs(t, err, project.ErrNotFound)
+	})
+
 	t.Run("one folder per map of a project", func(t *testing.T) {
 		again, err := project.NewMapFolder(acme.ID, "clinic", project.AccessEditable, "")
 		require.NoError(t, err)
@@ -87,5 +108,7 @@ func TestMapFolderRepository(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, project.ErrNotFound)
 		require.ErrorIs(t, repo.Update(canceled, clinic), context.Canceled)
+		_, err = repo.List(canceled, acme.ID)
+		require.ErrorIs(t, err, context.Canceled)
 	})
 }

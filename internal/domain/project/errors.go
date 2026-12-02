@@ -23,4 +23,8 @@ var (
 	ErrInvalidMapFolder = errors.New("project: invalid map folder")
 	// ErrUnreadableMapFile — файл карты — ссылка, не обычный файл или больше предела.
 	ErrUnreadableMapFile = errors.New("project: unreadable map file")
+	// ErrLayerCheckFailed — утилита слоя нашла в карте ошибки.
+	ErrLayerCheckFailed = errors.New("project: layer check found errors in the map")
+	// ErrLayerUtilityFailed — утилита слоя не отработала: сбой, таймаут или вывод не по контракту.
+	ErrLayerUtilityFailed = errors.New("project: layer utility failed")
 )

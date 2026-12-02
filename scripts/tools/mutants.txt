@@ -2693,8 +2693,10 @@ internal/domain/project/map_folder.go
 
 ## project-73 trusted — ReadMap: slug не проверяется
 internal/domain/project/trusted.go
-- if !slugPattern.MatchString(slug) {
-+ if !slugPattern.MatchString(slug) && false {
+- func (t *Trusted) ReadMap(ctx context.Context, projectID, slug string) ([]MapFile, error) {
+- 	if !slugPattern.MatchString(slug) {
++ func (t *Trusted) ReadMap(ctx context.Context, projectID, slug string) ([]MapFile, error) {
++ 	if !slugPattern.MatchString(slug) && false {
 
 ## project-74 trusted — ListMaps: проекта нет — карты пустого пути
 internal/domain/project/trusted.go
@@ -3570,3 +3572,283 @@ internal/domain/journal/infra/postgres/queries/journal.sql
 internal/domain/journal/infra/postgres/queries/journal.sql
 - DELETE FROM journal_changes WHERE journal_id = $1;
 + DELETE FROM journal_changes WHERE journal_id <> $1;
+
+## exchange-01 usecase — LoadProject: не админ грузит карты
+internal/domain/exchange/usecase.go
+- if d := uc.d.Policy.CanLoadProject(ctx, caller); !d.IsAllowed {
++ if d := uc.d.Policy.CanLoadProject(ctx, caller); !d.IsAllowed && false {
+
+## exchange-02 usecase — LoadProject: карта в базе загружается заново
+internal/domain/exchange/usecase.go
+- if slices.Contains(loaded, slug) {
++ if slices.Contains(loaded, slug) && false {
+
+## exchange-03 usecase — LoadProject: ошибка карты не останавливает загрузку
+internal/domain/exchange/usecase.go
+- return nil, fmt.Errorf("map %s: %w", slug, err)
++ _ = fmt.Errorf("map %s: %w", slug, err)
+
+## exchange-04 usecase — load: отказ утилиты слоя пропущен
+internal/domain/exchange/usecase.go
+- uc.d.Log.Warn(ctx, "layer check refused the map", "project_id", projectID, "map", slug, "findings", len(findings))
+- return nil, err
++ uc.d.Log.Warn(ctx, "layer check refused the map", "project_id", projectID, "map", slug, "findings", len(findings))
+
+## exchange-05 usecase — load: файлы после проверки не сверяются
+internal/domain/exchange/usecase.go
+- if !sameFiles(files, again) {
++ if !sameFiles(files, again) && false {
+
+## exchange-06 usecase — sameFiles: содержимое файлов не сравнивается
+internal/domain/exchange/usecase.go
+- && bytes.Equal(x.Data, y.Data)
++ && len(x.Data) >= 0 && len(y.Data) >= 0 && bytes.Equal(nil, nil)
+
+## exchange-08 usecase — load: отметка загрузки не агента
+internal/domain/exchange/usecase.go
+- const loader = "агент"
++ const loader = "человек"
+
+## exchange-09 usecase — load: отметка загрузки без времени
+internal/domain/exchange/usecase.go
+- stamp := Stamp{By: loader, At: uc.d.Clock.Now()}
++ stamp := Stamp{By: loader}
++ _ = uc.d.Clock
+
+## exchange-10 usecase — load: журнал не восстанавливается
+internal/domain/exchange/usecase.go
+- err := uc.d.Journals.RestoreJournal(txCtx, projectID, slug, data(files, layer+"map.changes.yaml"))
++ var err error
+
+## exchange-11 usecase — load: сбой карты пропущен
+internal/domain/exchange/usecase.go
+- err = uc.d.Maps.RestoreMap(txCtx, projectID, slug, data(files, layer+"map.yaml"))
++ _ = uc.d.Maps.RestoreMap(txCtx, projectID, slug, data(files, layer+"map.yaml"))
+
+## exchange-12 usecase — load: карта из файла правок
+internal/domain/exchange/usecase.go
+- data(files, layer+"map.yaml"))
++ data(files, layer+"map.changes.yaml"))
+
+## exchange-13 usecase — load: запись мимо транзакции
+internal/domain/exchange/usecase.go
+- return findings, uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
++ return findings, func(fn func(context.Context) error) error { return fn(ctx) }(func(txCtx context.Context) error {
+
+## exchange-14 usecase — load: папка не записывается
+internal/domain/exchange/usecase.go
+- err = uc.d.Folders.Record(txCtx, projectID, slug, files, stamp)
++ _ = stamp
+
+## exchange-15 usecase — data: файл без содержимого
+internal/domain/exchange/usecase.go
+- return f.Data
++ return nil
+
+## exchange-16 usecase — LoadProject: загруженная карта — «в базе»
+internal/domain/exchange/usecase.go
+- report.Maps = append(report.Maps, MapLoad{Slug: slug, Outcome: OutcomeLoaded, Findings: findings})
++ report.Maps = append(report.Maps, MapLoad{Slug: slug, Outcome: OutcomeInBase, Findings: findings})
+
+## exchange-17 usecase — LoadProject: находки утилиты потеряны
+internal/domain/exchange/usecase.go
+- Outcome: OutcomeLoaded, Findings: findings})
++ Outcome: OutcomeLoaded, Findings: findings[:0]})
+
+## exchange-18 usecase — LoadProject: сбой чтения папок в базе пропущен
+internal/domain/exchange/usecase.go
+- loaded, err := uc.d.Folders.Loaded(ctx, projectID)
+- if err != nil {
+- 	return nil, err
++ loaded, err := uc.d.Folders.Loaded(ctx, projectID)
++ if err != nil {
++ 	loaded = nil
+
+## exchange-19 policy — CanLoadProject: грузит не админ
+internal/domain/exchange/policy.go
+- if caller.Role == identity.RoleAdmin {
++ if caller.Role != identity.RoleAdmin {
+
+## exchange-20 adapters — mapProjectErr: нет проекта — форк недоступен
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrNotFound
+- case errors.Is(err, project.ErrStrategyUnavailable)
++ return exchange.ErrStrategyUnavailable
++ case errors.Is(err, project.ErrStrategyUnavailable)
+
+## exchange-21 adapters — mapProjectErr: форк пропал — ошибка project наружу
+internal/domain/exchange/module/adapters.go
+- errors.Is(err, project.ErrStrategyNotFound):
++ errors.Is(err, project.ErrStrategyNotFound) && false:
+
+## exchange-22 adapters — mapProjectErr: формат — файлы не по схеме
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrFormatVersionMismatch
+- case errors.Is(err, project.ErrLayerCheckFailed):
++ return exchange.ErrInvalidMapFiles
++ case errors.Is(err, project.ErrLayerCheckFailed):
+
+## exchange-23 adapters — mapProjectErr: находки — сбой утилиты
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrLayerCheckFailed
++ return exchange.ErrLayerUtilityFailed
+
+## exchange-24 adapters — mapProjectErr: занятая папка — файлы не по схеме
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrFilesChanged
++ return exchange.ErrInvalidMapFiles
+
+## exchange-25 adapters — Check: файл находки потерян
+internal/domain/exchange/module/adapters.go
+- out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
++ out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message}
+
+## exchange-26 adapters — Files: пропавший файл — пустой
+internal/domain/exchange/module/adapters.go
+- out[i] = exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}
++ out[i] = exchange.File{Name: f.Name, Data: f.Data}
+
+## exchange-27 adapters — Loaded: папка — по ID, а не slug
+internal/domain/exchange/module/adapters.go
+- out[i] = f.Slug
++ out[i] = f.ID
+
+## exchange-28 adapters — Record: загрузка не отмечается
+internal/domain/exchange/module/adapters.go
+- if err == nil {
++ if err == nil && false {
+
+## exchange-29 adapters — Record: время отметки другое
+internal/domain/exchange/module/adapters.go
+- Stamp: project.LoadStamp{By: stamp.By, At: stamp.At},
++ Stamp: project.LoadStamp{By: stamp.By, At: stamp.At.Add(1)},
+
+## exchange-30 adapters — RestoreMap: битая ссылка — ошибка xpm наружу
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, xpm.ErrInvalidMap), errors.Is(err, xpm.ErrBrokenReference):
++ case errors.Is(err, xpm.ErrInvalidMap):
+
+## exchange-31 adapters — RestoreMap: формат — файлы не по схеме
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, xpm.ErrFormatVersionMismatch):
+- 	return exchange.ErrFormatVersionMismatch
++ case errors.Is(err, xpm.ErrFormatVersionMismatch):
++ 	return exchange.ErrInvalidMapFiles
+
+## exchange-32 adapters — RestoreMap: нет проекта — ошибка xpm наружу
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, xpm.ErrNotFound):
++ case errors.Is(err, xpm.ErrNotFound) && false:
+
+## exchange-33 adapters — RestoreJournal: журнал не по схеме — ошибка journal наружу
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, journal.ErrInvalidJournal):
++ case errors.Is(err, journal.ErrInvalidJournal) && false:
+
+## exchange-34 adapters — RestoreJournal: формат — файлы не по схеме
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, journal.ErrFormatVersionMismatch):
+- 	return exchange.ErrFormatVersionMismatch
++ case errors.Is(err, journal.ErrFormatVersionMismatch):
++ 	return exchange.ErrInvalidMapFiles
+
+## exchange-35 adapters — RestoreJournal: нет проекта — ошибка journal наружу
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, journal.ErrNotFound):
++ case errors.Is(err, journal.ErrNotFound) && false:
+
+## exchange-36 handler — loadProject: ошибка домена — 500
+internal/domain/exchange/delivery/http/handler.go
+- return nil, exchangeErrors.Map(err)
++ return nil, err
+
+## exchange-37 handler — FromReport: исход карты — её имя
+internal/domain/exchange/delivery/http/dto.go
+- Outcome: m.Outcome,
++ Outcome: m.Slug,
+
+## exchange-38 handler — FromReport: файл находки потерян
+internal/domain/exchange/delivery/http/dto.go
+- Message: f.Message, File: f.File}
++ Message: f.Message}
+
+## project-89 trusted — CheckMap: папка не по образцу идёт к утилите
+internal/domain/project/trusted.go
+- func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, error) {
+- 	if !slugPattern.MatchString(slug) {
++ func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, error) {
++ 	if !slugPattern.MatchString(slug) && false {
+
+## project-90 trusted — CheckMap: проверка по ID вместо пути форка
+internal/domain/project/trusted.go
+- return t.d.Fork.Check(ctx, p.Strategy, slug)
++ return t.d.Fork.Check(ctx, projectID+p.Strategy[:0], slug)
+
+## project-91 trusted — ListMapFolders: проект не проверяется
+internal/domain/project/trusted.go
+- if _, err := t.d.Projects.GetByID(ctx, projectID); err != nil {
++ if _, err := t.d.Projects.GetByID(ctx, projectID); err != nil && false {
+
+## project-92 strategyfork — Check: тяжесть находки потеряна
+internal/domain/project/infra/strategyfork/fork.go
+- out = append(out, project.Finding{Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File})
++ out = append(out, project.Finding{Code: x.Code, Message: x.Message, File: x.File})
+
+## project-93 strategyfork — Check: находки отказа потеряны
+internal/domain/project/infra/strategyfork/fork.go
+- return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
++ return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+
+## project-94 strategyfork — Check: сбой утилиты — находки
+internal/domain/project/infra/strategyfork/fork.go
+- return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
++ return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+
+## project-95 strategyfork — Check: формат — сбой
+internal/domain/project/infra/strategyfork/fork.go
+- case errors.Is(err, layertool.ErrFormatVersionMismatch):
+- 	return nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
+- case errors.Is(err, layertool.ErrInvalidSlug):
++ case errors.Is(err, layertool.ErrInvalidSlug):
+
+## project-96 strategyfork — Check: папка не по образцу — сбой
+internal/domain/project/infra/strategyfork/fork.go
+- case errors.Is(err, layertool.ErrInvalidSlug):
++ case errors.Is(err, layertool.ErrInvalidSlug) && false:
+
+## project-97 strategyfork — Check: без папки проектов — паника
+internal/domain/project/infra/strategyfork/fork.go
+- func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, error) {
+- 	if f.tool == nil {
++ func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, error) {
++ 	if f.tool == nil && false {
+
+## project-98 repository — List: битый id проекта — сбой (500), а не «нет такого»
+internal/domain/project/infra/postgres/map_folder_repository.go
+- id, err := pgkit.ParseUUID(projectID)
+- if err != nil {
+- 	return nil, project.ErrNotFound
+- }
+- rows, err := r.q.ListMapFolders(ctx, id)
++ id, err := pgkit.ParseUUID(projectID)
++ if err != nil {
++ 	return nil, err
++ }
++ rows, err := r.q.ListMapFolders(ctx, id)
+
+## project-99 repository — List: папки потеряны
+internal/domain/project/infra/postgres/map_folder_repository.go
+- out = append(out, rowToFolder(row))
++ out = append(out, rowToFolder(row))[:0]
+
+## project-100 sql — ListMapFolders: папки чужих проектов
+internal/domain/project/infra/postgres/queries/map_folder.sql
+- WHERE project_id = $1
+- ORDER BY map_ref;
++ WHERE project_id <> $1
++ ORDER BY map_ref;
+
+## project-101 sql — ListMapFolders: порядок обратный
+internal/domain/project/infra/postgres/queries/map_folder.sql
+- ORDER BY map_ref;
++ ORDER BY map_ref DESC;

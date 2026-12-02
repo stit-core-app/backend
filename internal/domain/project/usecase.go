@@ -32,6 +32,8 @@ type MapFolderRepository interface {
 	GetForUpdate(ctx context.Context, projectID, slug string) (*MapFolder, error)
 	// Update пишет отпечатки, счётчики, отметку загрузки и состояние папки и проставляет ей время.
 	Update(ctx context.Context, f *MapFolder) error
+	// List — папки карт проекта по адресу карты.
+	List(ctx context.Context, projectID string) ([]*MapFolder, error)
 }
 
 // StrategyFork — форки стратегии в папке проектов.
@@ -42,6 +44,8 @@ type StrategyFork interface {
 	Maps(ctx context.Context, strategy string) ([]string, error)
 	// ReadMap — файлы карты slug форка по порядку MapFiles: содержимое или его нет.
 	ReadMap(ctx context.Context, strategy, slug string) ([]MapFile, error)
+	// Check — карта slug форка проверена утилитой слоя: находки; ошибки среди них — ещё и ErrLayerCheckFailed.
+	Check(ctx context.Context, strategy, slug string) ([]Finding, error)
 }
 
 type Authorizer interface {

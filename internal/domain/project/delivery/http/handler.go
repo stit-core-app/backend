@@ -83,11 +83,13 @@ var (
 	strategyTakenRule   = httpkit.ErrorRule{Err: project.ErrStrategyTaken, Status: http.StatusConflict, Code: "PROJECT_STRATEGY_TAKEN", Detail: "Этот форк уже подключён проектом другой организации. Проверьте путь или организацию."}
 	invalidFolderRule   = httpkit.ErrorRule{Err: project.ErrInvalidMapFolder, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_MAP_FOLDER", Detail: "Папка карты названа не по правилам слоя: строчные латинские буквы и цифры через дефис. Переименуйте папку карты."}
 	unreadableFileRule  = httpkit.ErrorRule{Err: project.ErrUnreadableMapFile, Status: http.StatusUnprocessableEntity, Code: "PROJECT_UNREADABLE_MAP_FILE", Detail: "Файл карты — ссылка, не обычный файл или слишком большой. Замените его обычным файлом."}
+	checkFailedRule     = httpkit.ErrorRule{Err: project.ErrLayerCheckFailed, Status: http.StatusUnprocessableEntity, Code: "PROJECT_LAYER_CHECK_FAILED", Detail: "Утилита слоя нашла в карте ошибки. Проверьте карту скиллом слоя и исправьте их."}
+	utilityFailedRule   = httpkit.ErrorRule{Err: project.ErrLayerUtilityFailed, Status: http.StatusBadGateway, Code: "PROJECT_LAYER_UTILITY_FAILED", Detail: "Утилита слоя не отработала. Повторите позже или проверьте образ приложения."}
 	concurrentRule      = httpkit.ErrorRule{Err: project.ErrConcurrentUpdate, Status: http.StatusConflict, Code: "PROJECT_CONCURRENT_UPDATE", Detail: "Проект в эту же минуту подключили или перенесли другим запросом. Повторите подключение."}
 
 	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,
-		concurrentRule, authgate.ForbiddenRule)
+		checkFailedRule, utilityFailedRule, concurrentRule, authgate.ForbiddenRule)
 
 	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, authgate.ForbiddenRule)

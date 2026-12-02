@@ -1,0 +1,229 @@
+// White-box (package module): адаптеры — неэкспортируемые типы, проверяется их маппинг полей и ошибок поверх
+// настоящих Trusted поставщиков.
+package module
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
+	journalmocks "git.stit.tech/stit-core-app/backend/internal/domain/journal/mocks"
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	projectmocks "git.stit.tech/stit-core-app/backend/internal/domain/project/mocks"
+	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
+	xpmmocks "git.stit.tech/stit-core-app/backend/internal/domain/xpm/mocks"
+	"git.stit.tech/stit-core/golibinfra/pgkit"
+	"git.stit.tech/stit-core/golibinfra/testkit/pgtest"
+)
+
+type projectPorts struct {
+	projects *projectmocks.MockProjectRepository
+	folders  *projectmocks.MockMapFolderRepository
+	fork     *projectmocks.MockStrategyFork
+}
+
+func newProjectPorts(t *testing.T) (*projectAdapter, projectPorts) {
+	t.Helper()
+	m := projectPorts{projectmocks.NewMockProjectRepository(t), projectmocks.NewMockMapFolderRepository(t), projectmocks.NewMockStrategyFork(t)}
+	return newProjectAdapter(project.NewTrusted(project.TrustedDeps{Projects: m.projects, Folders: m.folders, Fork: m.fork, Tx: pgtest.Identity{}})), m
+}
+
+var acme = &project.Project{ID: "p1", Org: "acme", Strategy: "/projects/acme"}
+
+// Перечень карт, файлы, находки и папки в базе — поля project как есть в типах exchange.
+func TestProjectAdapter_Reads(t *testing.T) {
+	t.Parallel()
+	a, m := newProjectPorts(t)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Times(4)
+	m.fork.EXPECT().Maps(mock.Anything, "/projects/acme").Return([]string{"clinic"}, nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, "/projects/acme", "clinic").Return([]project.MapFile{
+		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
+	}, nil).Once()
+	m.fork.EXPECT().Check(mock.Anything, "/projects/acme", "clinic").Return([]project.Finding{
+		{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"},
+	}, nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{{Slug: "atlas"}, {Slug: "clinic"}}, nil).Once()
+	ctx := context.Background()
+
+	slugs, err := a.Maps(ctx, "p1")
+	require.NoError(t, err)
+	require.Equal(t, []string{"clinic"}, slugs)
+	files, err := a.Files(ctx, "p1", "clinic")
+	require.NoError(t, err)
+	require.Equal(t, []exchange.File{
+		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
+	}, files)
+	findings, err := a.Check(ctx, "p1", "clinic")
+	require.NoError(t, err)
+	require.Equal(t, []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}, findings)
+	loaded, err := a.Loaded(ctx, "p1")
+	require.NoError(t, err)
+	require.Equal(t, []string{"atlas", "clinic"}, loaded)
+}
+
+// Папка новой карты заводится и получает отпечатки файлов и отметку загрузки — в транзакции вызывающего.
+func TestProjectAdapter_Record(t *testing.T) {
+	t.Parallel()
+	a, m := newProjectPorts(t)
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	files := []exchange.File{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
+	fresh, err := project.NewMapFolder("p1", "clinic", project.AccessEditable, "")
+	require.NoError(t, err)
+	m.folders.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), fresh).Return(nil).Once()
+	m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(fresh, nil).Once()
+	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
+		return f.Loaded != nil && *f.Loaded == project.LoadStamp{By: "агент", At: at} && slices.Equal(f.Files, project.Fingerprints([]project.MapFile{
+			{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
+		}))
+	})).Return(nil).Once()
+
+	err = a.Record(pgkit.WithTestTx(context.Background()), "p1", "clinic", files, exchange.Stamp{By: "агент", At: at})
+
+	require.NoError(t, err)
+}
+
+// Ошибки методов project.Trusted, которые зовут методы адаптера (TrustedErrors[метод]), доходят до exchange своими
+// sentinel'ами, а не чужими; сбой инфраструктуры — как есть.
+func TestProjectAdapter_MapsProjectErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		project.ErrNotFound:              exchange.ErrNotFound,
+		project.ErrStrategyUnavailable:   exchange.ErrStrategyUnavailable,
+		project.ErrOutsideProjects:       exchange.ErrStrategyUnavailable,
+		project.ErrStrategyNotFound:      exchange.ErrStrategyUnavailable,
+		project.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
+		project.ErrLayerCheckFailed:      exchange.ErrLayerCheckFailed,
+		project.ErrLayerUtilityFailed:    exchange.ErrLayerUtilityFailed,
+		project.ErrUnreadableMapFile:     exchange.ErrInvalidMapFiles,
+		project.ErrInvalidMapFolder:      exchange.ErrInvalidMapFiles,
+		project.ErrConcurrentUpdate:      exchange.ErrFilesChanged,
+	}
+	for _, method := range []string{"ListMaps", "ReadMap", "CheckMap", "ListMapFolders", "RecordMapFolderSync"} {
+		for _, err := range project.TrustedErrors[method] {
+			want, ok := translated[err]
+			require.True(t, ok, "%s: %v has no translation", method, err)
+			got := mapProjectErr(err)
+			require.ErrorIs(t, got, want, "%s: %v", method, err)
+			require.NotErrorIs(t, got, err, "%s: %v reaches exchange", method, err)
+		}
+	}
+	failure := errors.New("db down")
+	require.Equal(t, failure, mapProjectErr(failure))
+
+	a, m := newProjectPorts(t)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrNotFound).Times(4)
+	m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(project.ErrConcurrentUpdate).Once()
+	ctx := context.Background()
+	_, err := a.Maps(ctx, "p1")
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+	_, err = a.Files(ctx, "p1", "clinic")
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+	_, err = a.Check(ctx, "p1", "clinic")
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+	_, err = a.Loaded(ctx, "p1")
+	require.ErrorIs(t, err, exchange.ErrNotFound)
+	require.ErrorIs(t, a.Record(ctx, "p1", "clinic", nil, exchange.Stamp{}), exchange.ErrFilesChanged)
+}
+
+func newMapsPorts(t *testing.T) (*mapsAdapter, *xpmmocks.MockMapRepository, *xpmmocks.MockMapCodec) {
+	t.Helper()
+	repo, codec := xpmmocks.NewMockMapRepository(t), xpmmocks.NewMockMapCodec(t)
+	return newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: codec})), repo, codec
+}
+
+var lane = xpm.MapDocument{Name: "Запись к врачу", Status: "draft", Lanes: []xpm.Lane{{ID: "patient"}}}
+
+// Карта из файла ложится в базу через xpm.Trusted; каждая ошибка RestoreMap — свой sentinel exchange.
+func TestMapsAdapter(t *testing.T) {
+	t.Parallel()
+	a, repo, codec := newMapsPorts(t)
+	codec.EXPECT().Parse([]byte("xpm: 4\n")).Return(lane, nil).Once()
+	repo.EXPECT().Save(mock.Anything, mock.MatchedBy(func(m *xpm.Map) bool { return m.ProjectID == "p1" && m.Slug == "clinic" })).Return(nil).Once()
+	require.NoError(t, a.RestoreMap(context.Background(), "p1", "clinic", []byte("xpm: 4\n")))
+
+	broken := lane
+	broken.Links = []xpm.Link{{From: "1", To: "2"}}
+	failure := errors.New("db down")
+	tests := []struct {
+		name    string
+		arrange func(repo *xpmmocks.MockMapRepository, codec *xpmmocks.MockMapCodec)
+		want    error
+	}{
+		{"invalid map", func(_ *xpmmocks.MockMapRepository, codec *xpmmocks.MockMapCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(xpm.MapDocument{}, xpm.ErrInvalidMap).Once()
+		}, exchange.ErrInvalidMapFiles},
+		{"format", func(_ *xpmmocks.MockMapRepository, codec *xpmmocks.MockMapCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(xpm.MapDocument{}, xpm.ErrFormatVersionMismatch).Once()
+		}, exchange.ErrFormatVersionMismatch},
+		{"broken reference", func(_ *xpmmocks.MockMapRepository, codec *xpmmocks.MockMapCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(broken, nil).Once()
+		}, exchange.ErrInvalidMapFiles},
+		{"no project", func(repo *xpmmocks.MockMapRepository, codec *xpmmocks.MockMapCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(lane, nil).Once()
+			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(xpm.ErrNotFound).Once()
+		}, exchange.ErrNotFound},
+		{"infrastructure", func(repo *xpmmocks.MockMapRepository, codec *xpmmocks.MockMapCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(lane, nil).Once()
+			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(failure).Once()
+		}, failure},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a, repo, codec := newMapsPorts(t)
+			tc.arrange(repo, codec)
+			require.ErrorIs(t, a.RestoreMap(context.Background(), "p1", "clinic", []byte("xpm: 4\n")), tc.want)
+		})
+	}
+}
+
+func newJournalsPorts(t *testing.T) (*journalsAdapter, *journalmocks.MockJournalRepository, *journalmocks.MockJournalCodec) {
+	t.Helper()
+	repo, codec := journalmocks.NewMockJournalRepository(t), journalmocks.NewMockJournalCodec(t)
+	return newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: repo, Codec: codec, Tx: pgtest.Identity{}})), repo, codec
+}
+
+// Журнал из файла ложится в базу через journal.Trusted; каждая ошибка RestoreJournal — свой sentinel exchange.
+func TestJournalsAdapter(t *testing.T) {
+	t.Parallel()
+	a, repo, _ := newJournalsPorts(t)
+	repo.EXPECT().Save(mock.Anything, &journal.Journal{ProjectID: "p1", Slug: "clinic", Changes: []journal.Change{}}).Return(nil).Once()
+	require.NoError(t, a.RestoreJournal(context.Background(), "p1", "clinic", nil))
+
+	failure := errors.New("db down")
+	tests := []struct {
+		name    string
+		arrange func(repo *journalmocks.MockJournalRepository, codec *journalmocks.MockJournalCodec)
+		want    error
+	}{
+		{"invalid journal", func(_ *journalmocks.MockJournalRepository, codec *journalmocks.MockJournalCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{}, journal.ErrInvalidJournal).Once()
+		}, exchange.ErrInvalidMapFiles},
+		{"format", func(_ *journalmocks.MockJournalRepository, codec *journalmocks.MockJournalCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{}, journal.ErrFormatVersionMismatch).Once()
+		}, exchange.ErrFormatVersionMismatch},
+		{"no project", func(repo *journalmocks.MockJournalRepository, codec *journalmocks.MockJournalCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{MapRef: "xpm:map:clinic"}, nil).Once()
+			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(journal.ErrNotFound).Once()
+		}, exchange.ErrNotFound},
+		{"infrastructure", func(repo *journalmocks.MockJournalRepository, codec *journalmocks.MockJournalCodec) {
+			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{MapRef: "xpm:map:clinic"}, nil).Once()
+			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(failure).Once()
+		}, failure},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a, repo, codec := newJournalsPorts(t)
+			tc.arrange(repo, codec)
+			require.ErrorIs(t, a.RestoreJournal(context.Background(), "p1", "clinic", []byte("context: 1\n")), tc.want)
+		})
+	}
+}

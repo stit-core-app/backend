@@ -10,6 +10,7 @@ import (
 	"git.stit.tech/stit-core/golibinfra/httpkit"
 
 	authhttp "git.stit.tech/stit-core-app/backend/internal/domain/auth/delivery/http"
+	exchangehttp "git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http"
 	projecthttp "git.stit.tech/stit-core-app/backend/internal/domain/project/delivery/http"
 	userhttp "git.stit.tech/stit-core-app/backend/internal/domain/user/delivery/http"
 	"git.stit.tech/stit-core-app/backend/internal/platform/authlimit"
@@ -45,9 +46,10 @@ func noStore(next http.Handler) http.Handler {
 type httpHandlers struct {
 	fx.In
 
-	User    *userhttp.Handler
-	Auth    *authhttp.Handler
-	Project *projecthttp.Handler
+	User     *userhttp.Handler
+	Auth     *authhttp.Handler
+	Project  *projecthttp.Handler
+	Exchange *exchangehttp.Handler
 }
 
 // registerHTTP — единственный набор операций API: его регистрирует сервис, а тесты собирают
@@ -56,4 +58,5 @@ func registerHTTP(api huma.API, h httpHandlers) {
 	userhttp.Register(api, h.User)
 	authhttp.Register(api, h.Auth)
 	projecthttp.Register(api, h.Project)
+	exchangehttp.Register(api, h.Exchange)
 }

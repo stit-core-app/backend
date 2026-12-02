@@ -29,6 +29,11 @@ var TrustedErrors = map[string][]error{
 	"ListMaps":            {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
 	"ReadMap":             {ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
 	"RecordMapFolderSync": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate},
+	"CheckMap": {
+		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
+		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
+	},
+	"ListMapFolders": {ErrNotFound},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -52,6 +57,27 @@ func (t *Trusted) ReadMap(ctx context.Context, projectID, slug string) ([]MapFil
 		return nil, err
 	}
 	return t.d.Fork.ReadMap(ctx, p.Strategy, slug)
+}
+
+// CheckMap — карта slug форка проекта проверена утилитой слоя после сверки формата схем форка: находки; ошибки среди
+// них — ещё и ErrLayerCheckFailed.
+func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, error) {
+	if !slugPattern.MatchString(slug) {
+		return nil, ErrInvalidMapFolder
+	}
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return t.d.Fork.Check(ctx, p.Strategy, slug)
+}
+
+// ListMapFolders — папки карт проекта в базе по адресу карты: доступ, отпечатки, отметка загрузки и состояние.
+func (t *Trusted) ListMapFolders(ctx context.Context, projectID string) ([]*MapFolder, error) {
+	if _, err := t.d.Projects.GetByID(ctx, projectID); err != nil {
+		return nil, err
+	}
+	return t.d.Folders.List(ctx, projectID)
 }
 
 // RecordMapFolderSync отмечает, что обмен с файлами сделал с папкой карты: завёл её при первой загрузке или загрузил
