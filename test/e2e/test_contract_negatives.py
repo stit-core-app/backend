@@ -24,4 +24,4 @@ def test_get_unknown_user_404(admin: Api) -> None:
 @pytest.mark.e2e
 def test_protected_without_cookie_401(api: Api) -> None:
     assert api.status("GET", "/api/users/me") == 401
-    assert api.status("GET", "/api/users") == 401
+    assert api.status("GET", "/api/projects") == 401
