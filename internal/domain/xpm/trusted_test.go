@@ -111,23 +111,40 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 	}
 }
 
-// Карта из базы — как есть; нет карты — ErrNotFound, сбой — как есть.
+// Карта из базы — с деревом файла; нет карты — ErrNotFound, сбой — как есть.
 func TestTrusted_Map(t *testing.T) {
 	t.Parallel()
-	tr, repo, _ := newTrusted(t)
-	want := &xpm.Map{ID: "m1", ProjectID: "p1", Slug: "clinic"}
+	tr, repo, codec := newTrusted(t)
+	source := []byte("xpm: 4\n")
+	want := &xpm.Map{ID: "m1", ProjectID: "p1", Slug: "clinic", Source: source}
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(want, nil).Once()
+	codec.EXPECT().Tree(source).Return(map[string]any{"xpm": 4}, nil).Once()
 
 	got, err := tr.Map(context.Background(), "p1", "clinic")
 
 	require.NoError(t, err)
 	require.Same(t, want, got)
+	require.Equal(t, map[string]any{"xpm": 4}, got.Tree)
 	for _, outcome := range []error{xpm.ErrNotFound, errors.New("db down")} {
 		tr, repo, _ := newTrusted(t)
 		repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
 		_, err := tr.Map(context.Background(), "p1", "clinic")
 		require.ErrorIs(t, err, outcome)
 	}
+}
+
+// Файл в базе, который не читается деревом, — сбой, а не карта без дерева.
+func TestTrusted_Map_TreeFails(t *testing.T) {
+	t.Parallel()
+	tr, repo, codec := newTrusted(t)
+	failure := errors.New("map tree: broken")
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{Slug: "clinic", Source: []byte("{")}, nil).Once()
+	codec.EXPECT().Tree([]byte("{")).Return(nil, failure).Once()
+
+	got, err := tr.Map(context.Background(), "p1", "clinic")
+
+	require.ErrorIs(t, err, failure)
+	require.Nil(t, got)
 }
 
 // Имя и статус карт — из хранилища как есть.

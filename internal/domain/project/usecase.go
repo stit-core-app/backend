@@ -112,13 +112,18 @@ func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (
 	return existing, nil
 }
 
-func (uc *Usecase) ListProjects(ctx context.Context, page paging.Page) ([]*Project, int, error) {
+// ListProjects — страница проектов устройства по организации; org — только проект этой организации: она ключ проекта,
+// поэтому он один или его нет.
+func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
 		return nil, 0, &policy.ForbiddenError{Reason: "no identity"}
 	}
 	if d := uc.d.Policy.CanListProjects(ctx, caller); !d.IsAllowed {
 		return nil, 0, &policy.ForbiddenError{Reason: d.Reason}
+	}
+	if org != "" {
+		return uc.projectOf(ctx, org, page.Normalize())
 	}
 	total, err := uc.d.Projects.Count(ctx)
 	if err != nil {
@@ -129,4 +134,17 @@ func (uc *Usecase) ListProjects(ctx context.Context, page paging.Page) ([]*Proje
 		return nil, 0, fmt.Errorf("list projects: %w", err)
 	}
 	return list, total, nil
+}
+
+// projectOf — проект организации org страницей списка: он на первой странице, дальше пусто.
+func (uc *Usecase) projectOf(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
+	p, err := uc.d.Projects.GetByOrg(ctx, org)
+	if errors.Is(err, ErrNotFound) {
+		return []*Project{}, 0, nil
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("get project by org: %w", err)
+	}
+	found := []*Project{p}
+	return found[min(page.Offset(), len(found)):], len(found), nil
 }

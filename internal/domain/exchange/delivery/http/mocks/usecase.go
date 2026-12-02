@@ -114,24 +114,24 @@ func (_c *MockUsecase_GetMap_Call) RunAndReturn(run func(ctx context.Context, pr
 }
 
 // ListMaps provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapSummary, int, error) {
+func (_mock *MockUsecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error) {
 	ret := _mock.Called(ctx, projectID, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListMaps")
 	}
 
-	var r0 []exchange.MapSummary
+	var r0 []exchange.MapCard
 	var r1 int
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) ([]exchange.MapSummary, int, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) ([]exchange.MapCard, int, error)); ok {
 		return returnFunc(ctx, projectID, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) []exchange.MapSummary); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) []exchange.MapCard); ok {
 		r0 = returnFunc(ctx, projectID, page)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]exchange.MapSummary)
+			r0 = ret.Get(0).([]exchange.MapCard)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, paging.Page) int); ok {
@@ -183,12 +183,12 @@ func (_c *MockUsecase_ListMaps_Call) Run(run func(ctx context.Context, projectID
 	return _c
 }
 
-func (_c *MockUsecase_ListMaps_Call) Return(mapSummarys []exchange.MapSummary, n int, err error) *MockUsecase_ListMaps_Call {
-	_c.Call.Return(mapSummarys, n, err)
+func (_c *MockUsecase_ListMaps_Call) Return(mapCards []exchange.MapCard, n int, err error) *MockUsecase_ListMaps_Call {
+	_c.Call.Return(mapCards, n, err)
 	return _c
 }
 
-func (_c *MockUsecase_ListMaps_Call) RunAndReturn(run func(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapSummary, int, error)) *MockUsecase_ListMaps_Call {
+func (_c *MockUsecase_ListMaps_Call) RunAndReturn(run func(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error)) *MockUsecase_ListMaps_Call {
 	_c.Call.Return(run)
 	return _c
 }

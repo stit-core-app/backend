@@ -95,3 +95,65 @@ func (_c *MockMapCodec_Parse_Call) RunAndReturn(run func(data []byte) (xpm.MapDo
 	_c.Call.Return(run)
 	return _c
 }
+
+// Tree provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) Tree(data []byte) (map[string]any, error) {
+	ret := _mock.Called(data)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Tree")
+	}
+
+	var r0 map[string]any
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func([]byte) (map[string]any, error)); ok {
+		return returnFunc(data)
+	}
+	if returnFunc, ok := ret.Get(0).(func([]byte) map[string]any); ok {
+		r0 = returnFunc(data)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]any)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func([]byte) error); ok {
+		r1 = returnFunc(data)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapCodec_Tree_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Tree'
+type MockMapCodec_Tree_Call struct {
+	*mock.Call
+}
+
+// Tree is a helper method to define mock.On call
+//   - data []byte
+func (_e *MockMapCodec_Expecter) Tree(data interface{}) *MockMapCodec_Tree_Call {
+	return &MockMapCodec_Tree_Call{Call: _e.mock.On("Tree", data)}
+}
+
+func (_c *MockMapCodec_Tree_Call) Run(run func(data []byte)) *MockMapCodec_Tree_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 []byte
+		if args[0] != nil {
+			arg0 = args[0].([]byte)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_Tree_Call) Return(stringToV map[string]any, err error) *MockMapCodec_Tree_Call {
+	_c.Call.Return(stringToV, err)
+	return _c
+}
+
+func (_c *MockMapCodec_Tree_Call) RunAndReturn(run func(data []byte) (map[string]any, error)) *MockMapCodec_Tree_Call {
+	_c.Call.Return(run)
+	return _c
+}

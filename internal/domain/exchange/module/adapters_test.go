@@ -270,21 +270,24 @@ func TestProjectAdapter_List(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrNotFound)
 }
 
-// Карта из базы — имя, статус, снимок и порядок списков; нет карты — ErrMapNotFound, сбой — как есть.
+// Карта из базы — имя, статус, снимок, он же деревом и порядок списков; нет карты — ErrMapNotFound, сбой — как есть.
 func TestMapsAdapter_Map(t *testing.T) {
 	t.Parallel()
-	a, repo, _ := newMapsPorts(t)
+	a, repo, codec := newMapsPorts(t)
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{
 		Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"),
 		Order: xpm.ListOrder{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{"z1"}, Corridors: []string{"k1"}},
 	}, nil).Once()
+	codec.EXPECT().Tree([]byte("xpm: 4\n")).Return(map[string]any{"xpm": 4}, nil).Once()
 
 	m, err := a.Map(context.Background(), "p1", "clinic")
 
 	require.NoError(t, err)
-	require.Equal(t, &exchange.Map{Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"), Order: exchange.Order{
-		Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{"z1"}, Corridors: []string{"k1"},
-	}}, m)
+	require.Equal(t, &exchange.Map{
+		Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"), Tree: map[string]any{"xpm": 4}, Order: exchange.Order{
+			Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{"z1"}, Corridors: []string{"k1"},
+		},
+	}, m)
 	failure := errors.New("db down")
 	for outcome, want := range map[error]error{xpm.ErrNotFound: exchange.ErrMapNotFound, failure: failure} {
 		a, repo, _ := newMapsPorts(t)
@@ -318,15 +321,17 @@ func TestJournalsAdapter_Journal(t *testing.T) {
 	}
 }
 
-// Имя и статус карт и версии журналов — по slug; ошибки xpm и journal — свои sentinel exchange.
+// Имя и статус карт и журналы без правок — по slug; ошибки xpm и journal — свои sentinel exchange.
 func TestReaders_Heads(t *testing.T) {
 	t.Parallel()
 	maps, repo, _ := newMapsPorts(t)
 	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return([]*xpm.Map{{Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}, nil).Once()
 	repo.EXPECT().Heads(mock.Anything, "p2", []string{"clinic"}).Return(nil, xpm.ErrNotFound).Once()
 	journals, journalRepo, _ := newJournalsPorts(t)
-	journalRepo.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{"clinic": 4}, nil).Once()
-	journalRepo.EXPECT().Versions(mock.Anything, "p2", []string{"clinic"}).Return(nil, journal.ErrNotFound).Once()
+	pendingStates := []string{journal.StateAssumed, journal.StateCollision}
+	journalRepo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}, pendingStates).
+		Return(map[string]journal.Head{"clinic": {Version: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Pending: 2}}, nil).Once()
+	journalRepo.EXPECT().Heads(mock.Anything, "p2", []string{"clinic"}, pendingStates).Return(nil, journal.ErrNotFound).Once()
 	ctx := context.Background()
 
 	heads, err := maps.Heads(ctx, "p1", []string{"clinic"})
@@ -334,9 +339,9 @@ func TestReaders_Heads(t *testing.T) {
 	require.Equal(t, map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft"}}, heads)
 	_, err = maps.Heads(ctx, "p2", []string{"clinic"})
 	require.ErrorIs(t, err, exchange.ErrNotFound)
-	versions, err := journals.Versions(ctx, "p1", []string{"clinic"})
+	logs, err := journals.Heads(ctx, "p1", []string{"clinic"})
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"clinic": 4}, versions)
-	_, err = journals.Versions(ctx, "p2", []string{"clinic"})
+	require.Equal(t, map[string]exchange.JournalHead{"clinic": {Version: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Pending: 2}}, logs)
+	_, err = journals.Heads(ctx, "p2", []string{"clinic"})
 	require.ErrorIs(t, err, exchange.ErrNotFound)
 }

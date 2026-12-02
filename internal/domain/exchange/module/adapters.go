@@ -146,7 +146,7 @@ func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchang
 	if err != nil {
 		return nil, err
 	}
-	return &exchange.Map{Name: m.Name, Status: m.Status, Source: m.Source, Order: exchange.Order{
+	return &exchange.Map{Name: m.Name, Status: m.Status, Source: m.Source, Tree: m.Tree, Order: exchange.Order{
 		Stages: m.Order.Stages, Channels: m.Order.Channels, Nodes: m.Order.Nodes, Zones: m.Order.Zones, Corridors: m.Order.Corridors,
 	}}, nil
 }
@@ -206,10 +206,14 @@ func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (
 	return out, nil
 }
 
-func (a *journalsAdapter) Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error) {
-	versions, err := a.journals.Versions(ctx, projectID, slugs)
+func (a *journalsAdapter) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.JournalHead, error) {
+	heads, err := a.journals.Heads(ctx, projectID, slugs)
 	if err != nil {
 		return nil, mapJournalErr(err)
 	}
-	return versions, nil
+	out := make(map[string]exchange.JournalHead, len(heads))
+	for slug, h := range heads {
+		out[slug] = exchange.JournalHead{Version: h.Version, At: h.At, By: h.By, Pending: h.Pending}
+	}
+	return out, nil
 }

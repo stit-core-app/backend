@@ -2513,8 +2513,8 @@ internal/domain/project/delivery/http/handler.go
 
 ## project-36 handler — listProjects: страница не доходит до usecase
 internal/domain/project/delivery/http/handler.go
-- list, total, err := h.uc.ListProjects(ctx, in.Page)
-+ list, total, err := h.uc.ListProjects(ctx, paging.Page{Number: in.Number})
+- list, total, err := h.uc.ListProjects(ctx, in.Org, in.Page)
++ list, total, err := h.uc.ListProjects(ctx, in.Org, paging.Page{Number: in.Number})
 
 ## project-37 handler — listProjects: всего — длина страницы
 internal/domain/project/delivery/http/handler.go
@@ -3546,12 +3546,14 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## journal-71 repository — Get: битый id проекта — сбой (500), а не «нет такого»
 internal/domain/journal/infra/postgres/repository.go
-- id, err := pgkit.ParseUUID(projectID)
-- if err != nil {
-- 	return nil, journal.ErrNotFound
-+ id, err := pgkit.ParseUUID(projectID)
-+ if err != nil {
-+ 	return nil, err
+- func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
+- 	id, err := pgkit.ParseUUID(projectID)
+- 	if err != nil {
+- 		return nil, journal.ErrNotFound
++ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
++ 	id, err := pgkit.ParseUUID(projectID)
++ 	if err != nil {
++ 		return nil, err
 
 ## journal-72 sql — SaveJournal: повтор не заменяет файл
 internal/domain/journal/infra/postgres/queries/journal.sql
@@ -4023,6 +4025,159 @@ internal/domain/exchange/delivery/http/dto.go
 - State: c.State, Refs: c.Refs}
 + State: c.State}
 
+## xpm-90 mapfile — Tree: дата без кавычек — время, а не текст файла
+internal/domain/xpm/infra/mapfile/mapfile.go
+- case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!timestamp" || n.ShortTag() == "!!float" && notFinite.MatchString(n.Value)):
++ case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!float" && notFinite.MatchString(n.Value)):
+
+## xpm-91 mapfile — Tree: бесконечность и NaN — числами, которых нет в JSON
+internal/domain/xpm/infra/mapfile/mapfile.go
+- case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!timestamp" || n.ShortTag() == "!!float" && notFinite.MatchString(n.Value)):
++ case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!timestamp" || n.ShortTag() == "!!float" && notFinite.MatchString(n.Value) && false):
+
+## xpm-92 mapfile — Tree: всякое дробное число — текстом
+internal/domain/xpm/infra/mapfile/mapfile.go
+- case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!timestamp" || n.ShortTag() == "!!float" && notFinite.MatchString(n.Value)):
++ case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!timestamp" || n.ShortTag() == "!!float" || notFinite.MatchString(n.Value)):
+
+## xpm-93 mapfile — Tree: псевдоним в ключе не заменён строкой
+internal/domain/xpm/infra/mapfile/mapfile.go
+- *key = yaml.Node{Kind: yaml.ScalarNode, Value: key.Alias.Value}
+
+## xpm-94 mapfile — Tree: ключ объекта не строкой
+internal/domain/xpm/infra/mapfile/mapfile.go
+- key.Tag = "!!str"
+
+## xpm-95 mapfile — Tree: слияние «<<» — обычным ключом
+internal/domain/xpm/infra/mapfile/mapfile.go
+- if key.Kind == yaml.ScalarNode && key.ShortTag() != "!!merge" {
++ if key.Kind == yaml.ScalarNode {
+
+## xpm-96 mapfile — Tree: вложенные узлы не обходятся
+internal/domain/xpm/infra/mapfile/mapfile.go
+- for _, c := range n.Content {
++ for _, c := range n.Content[:0] {
+
+## xpm-97 mapfile — Tree: файл не YAML — пустое дерево без ошибки
+internal/domain/xpm/infra/mapfile/mapfile.go
+- return nil, fmt.Errorf("map tree: %w", err)
++ return nil, nil
+
+## xpm-98 mapfile — Tree: не объект — пустое дерево без ошибки
+internal/domain/xpm/infra/mapfile/mapfile.go
+- return nil, fmt.Errorf("map tree: decode: %w", err)
++ return nil, nil
+
+## xpm-99 trusted — Map: дерево файла не заполнено
+internal/domain/xpm/trusted.go
+- if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
++ if _, err = t.d.Codec.Tree(m.Source); err != nil {
+
+## xpm-100 trusted — Map: сбой дерева глотается
+internal/domain/xpm/trusted.go
+- if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
++ if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil && false {
+
+## journal-90 trusted — Heads: неразобранные — без столкновений
+internal/domain/journal/trusted.go
+- return t.d.Journals.Heads(ctx, projectID, slugs, []string{StateAssumed, StateCollision})
++ return t.d.Journals.Heads(ctx, projectID, slugs, []string{StateAssumed})
+
+## journal-91 repository — Heads: последняя правка без времени
+internal/domain/journal/infra/postgres/repository.go
+- Version: int(row.Version), At: row.LastAt, By: row.LastBy, Pending: int(row.Pending),
++ Version: int(row.Version), At: "", By: row.LastBy, Pending: int(row.Pending),
+
+## journal-92 repository — Heads: число неразобранных потеряно
+internal/domain/journal/infra/postgres/repository.go
+- Version: int(row.Version), At: row.LastAt, By: row.LastBy, Pending: int(row.Pending),
++ Version: int(row.Version), At: row.LastAt, By: row.LastBy, Pending: min(int(row.Pending), 0),
+
+## journal-93 sql — ListJournalHeads: последняя правка — первая
+internal/domain/journal/infra/postgres/queries/journal.sql
+- ORDER BY c.n DESC
++ ORDER BY c.n
+
+## journal-94 sql — ListJournalHeads: неразобранные — все правки
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE p.journal_id = j.id AND p.state = ANY(sqlc.arg(pending)::text[]))::integer AS pending
++ WHERE p.journal_id = j.id AND (p.state = ANY(sqlc.arg(pending)::text[]) OR TRUE))::integer AS pending
+
+## journal-95 sql — ListJournalHeads: неразобранные чужого журнала
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE p.journal_id = j.id AND p.state = ANY(sqlc.arg(pending)::text[]))::integer AS pending
++ WHERE p.state = ANY(sqlc.arg(pending)::text[]))::integer AS pending
+
+## exchange-90 usecase — ListMaps: последняя правка у карты без правок
+internal/domain/exchange/usecase.go
+- if jh.Version > 0 {
++ if jh.Version >= 0 {
+
+## exchange-91 usecase — ListMaps: последняя правка без автора
+internal/domain/exchange/usecase.go
+- card.Last = &Edit{At: jh.At, By: jh.By}
++ card.Last = &Edit{At: jh.At}
+
+## exchange-92 usecase — ListMaps: число неразобранных потеряно
+internal/domain/exchange/usecase.go
+- Folder: f}, Pending: jh.Pending,
++ Folder: f}, Pending: min(jh.Pending, 0),
+
+## exchange-93 usecase — view: карта без дерева
+internal/domain/exchange/usecase.go
+- Tree: m.Tree,
++ Tree: nil,
+
+## exchange-94 adapters — Map: дерево карты потеряно
+internal/domain/exchange/module/adapters.go
+- Source: m.Source, Tree: m.Tree, Order: exchange.Order{
++ Source: m.Source, Tree: nil, Order: exchange.Order{
+
+## exchange-95 adapters — Heads: журналы без последней правки и неразобранных
+internal/domain/exchange/module/adapters.go
+- out[slug] = exchange.JournalHead{Version: h.Version, At: h.At, By: h.By, Pending: h.Pending}
++ out[slug] = exchange.JournalHead{Version: h.Version}
+
+## exchange-96 handler — FromCard: число неразобранных потеряно
+internal/domain/exchange/delivery/http/dto.go
+- v.PendingCount = c.Pending
++ v.PendingCount = min(c.Pending, 0)
+
+## exchange-97 handler — FromCard: последняя правка потеряна
+internal/domain/exchange/delivery/http/dto.go
+- v.LastChange = &ExchangeEditView{At: c.Last.At, By: c.Last.By}
++ v.LastChange = nil
+
+## exchange-98 handler — FromView: карта деревом потеряна
+internal/domain/exchange/delivery/http/dto.go
+- v.Content = m.Tree
++ v.Content = nil
+
+## project-110 usecase — ListProjects: организация не отбирает проект
+internal/domain/project/usecase.go
+- if org != "" {
++ if org != "" && false {
+
+## project-111 usecase — ListProjects: проект организации на любой странице
+internal/domain/project/usecase.go
+- return found[min(page.Offset(), len(found)):], len(found), nil
++ return found, len(found), nil
+
+## project-112 usecase — ListProjects: нет проекта организации — ошибка
+internal/domain/project/usecase.go
+- if errors.Is(err, ErrNotFound) {
++ if errors.Is(err, ErrNotFound) && false {
+
+## project-113 usecase — ListProjects: сбой поиска по организации глотается
+internal/domain/project/usecase.go
+- return nil, 0, fmt.Errorf("get project by org: %w", err)
++ return nil, 0, nil
+
+## project-114 handler — listProjects: организация не доходит до usecase
+internal/domain/project/delivery/http/handler.go
+- list, total, err := h.uc.ListProjects(ctx, in.Org, in.Page)
++ list, total, err := h.uc.ListProjects(ctx, "", in.Page)
+
 ## exchange-64 handler — FromView: занятые элементы потеряны
 internal/domain/exchange/delivery/http/dto.go
 - v.Locked = m.Locked
@@ -4030,8 +4185,8 @@ internal/domain/exchange/delivery/http/dto.go
 
 ## xpm-72 trusted — Map: карта другой папки
 internal/domain/xpm/trusted.go
-- return t.d.Maps.Get(ctx, projectID, slug)
-+ return t.d.Maps.Get(ctx, projectID, slug+"x")
+- m, err := t.d.Maps.Get(ctx, projectID, slug)
++ m, err := t.d.Maps.Get(ctx, projectID, slug+"x")
 
 ## LT53 platform/layertool — forkFileErr: не папка, петля и ссылка наружу — сбой (500), а не негодный файл
 internal/platform/layertool/layertool.go
@@ -4120,10 +4275,10 @@ internal/domain/journal/infra/postgres/repository.go
 - refs[i] = mapRefPrefix + slug
 + refs[i] = slug
 
-## journal-77 repository — Versions: версия под адресом, а не под slug
+## journal-77 repository — Heads: журнал под адресом, а не под slug
 internal/domain/journal/infra/postgres/repository.go
-- out[strings.TrimPrefix(row.MapRef, mapRefPrefix)] = int(row.Version)
-+ out[row.MapRef] = int(row.Version)
+- out[strings.TrimPrefix(row.MapRef, mapRefPrefix)] = journal.Head{
++ out[row.MapRef] = journal.Head{
 
 ## exchange-67 usecase — ListMaps: страница не режется
 internal/domain/exchange/usecase.go

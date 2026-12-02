@@ -128,35 +128,55 @@ func (q *Queries) ListJournalChanges(ctx context.Context, journalID pgtype.UUID)
 	return items, nil
 }
 
-const listJournalVersions = `-- name: ListJournalVersions :many
-SELECT j.map_ref, COALESCE(MAX(c.n), 0)::integer AS version
+const listJournalHeads = `-- name: ListJournalHeads :many
+SELECT j.map_ref,
+       COALESCE(last.n, 0)::integer AS version,
+       COALESCE(last.changed_at, '')::text AS last_at,
+       COALESCE(last.author, '')::text AS last_by,
+       (SELECT COUNT(*) FROM journal_changes p
+        WHERE p.journal_id = j.id AND p.state = ANY($2::text[]))::integer AS pending
 FROM journals j
-LEFT JOIN journal_changes c ON c.journal_id = j.id
-WHERE j.project_id = $1 AND j.map_ref = ANY($2::text[])
-GROUP BY j.map_ref
+LEFT JOIN LATERAL (
+    SELECT c.n, c.changed_at, c.author
+    FROM journal_changes c
+    WHERE c.journal_id = j.id
+    ORDER BY c.n DESC
+    LIMIT 1
+) last ON TRUE
+WHERE j.project_id = $1 AND j.map_ref = ANY($3::text[])
 ORDER BY j.map_ref
 `
 
-type ListJournalVersionsParams struct {
+type ListJournalHeadsParams struct {
 	ProjectID pgtype.UUID
+	Pending   []string
 	MapRefs   []string
 }
 
-type ListJournalVersionsRow struct {
+type ListJournalHeadsRow struct {
 	MapRef  string
 	Version int32
+	LastAt  string
+	LastBy  string
+	Pending int32
 }
 
-func (q *Queries) ListJournalVersions(ctx context.Context, arg ListJournalVersionsParams) ([]ListJournalVersionsRow, error) {
-	rows, err := q.db.Query(ctx, listJournalVersions, arg.ProjectID, arg.MapRefs)
+func (q *Queries) ListJournalHeads(ctx context.Context, arg ListJournalHeadsParams) ([]ListJournalHeadsRow, error) {
+	rows, err := q.db.Query(ctx, listJournalHeads, arg.ProjectID, arg.Pending, arg.MapRefs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListJournalVersionsRow
+	var items []ListJournalHeadsRow
 	for rows.Next() {
-		var i ListJournalVersionsRow
-		if err := rows.Scan(&i.MapRef, &i.Version); err != nil {
+		var i ListJournalHeadsRow
+		if err := rows.Scan(
+			&i.MapRef,
+			&i.Version,
+			&i.LastAt,
+			&i.LastBy,
+			&i.Pending,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

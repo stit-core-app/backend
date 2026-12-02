@@ -14,7 +14,7 @@ import (
 
 type Usecase interface {
 	ConnectProject(ctx context.Context, in project.ConnectProjectInput) (*project.Project, error)
-	ListProjects(ctx context.Context, page paging.Page) ([]*project.Project, int, error)
+	ListProjects(ctx context.Context, org string, page paging.Page) ([]*project.Project, int, error)
 }
 
 type Handler struct {
@@ -54,7 +54,7 @@ func (h *Handler) connectProject(ctx context.Context, in *ProjectConnectInput) (
 }
 
 func (h *Handler) listProjects(ctx context.Context, in *ProjectListInput) (*ProjectListOutput, error) {
-	list, total, err := h.uc.ListProjects(ctx, in.Page)
+	list, total, err := h.uc.ListProjects(ctx, in.Org, in.Page)
 	if err != nil {
 		return nil, projectErrors.Map(err)
 	}

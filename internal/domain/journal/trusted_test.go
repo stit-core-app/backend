@@ -102,10 +102,10 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
 			return tr.SaveJournal(context.Background(), &journal.Journal{})
 		}},
-		{"Versions", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+		{"Heads", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
-			repo.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(nil, outcome).Once()
-			_, err := tr.Versions(context.Background(), "p1", []string{"clinic"})
+			repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}, mock.Anything).Return(nil, outcome).Once()
+			_, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
 			return err
 		}},
 		{"Journal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
@@ -141,14 +141,16 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 	}
 }
 
-// Версии журналов — из хранилища как есть.
-func TestTrusted_Versions(t *testing.T) {
+// Журналы без правок — из хранилища как есть; неразобранные — допущения и столкновения, как у Journal.Pending.
+func TestTrusted_Heads(t *testing.T) {
 	t.Parallel()
 	tr, repo, _ := newTrusted(t)
-	repo.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{"clinic": 4}, nil).Once()
+	want := map[string]journal.Head{"clinic": {Version: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Pending: 1}}
+	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}, []string{journal.StateAssumed, journal.StateCollision}).
+		Return(want, nil).Once()
 
-	got, err := tr.Versions(context.Background(), "p1", []string{"clinic"})
+	got, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
 
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"clinic": 4}, got)
+	require.Equal(t, want, got)
 }

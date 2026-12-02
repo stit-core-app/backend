@@ -14,7 +14,7 @@ import (
 
 type Usecase interface {
 	LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error)
-	ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapSummary, int, error)
+	ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error)
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 }
 
@@ -72,9 +72,9 @@ func (h *Handler) listMaps(ctx context.Context, in *ExchangeMapsInput) (*Exchang
 	}
 	out := &ExchangeMapsOutput{}
 	out.Body.Total, out.Body.Page, out.Body.Size = total, in.Number, in.Size
-	out.Body.Data = make([]ExchangeMapSummaryView, len(list))
+	out.Body.Data = make([]ExchangeMapCardView, len(list))
 	for i, m := range list {
-		out.Body.Data[i].FromSummary(m)
+		out.Body.Data[i].FromCard(m)
 	}
 	return out, nil
 }

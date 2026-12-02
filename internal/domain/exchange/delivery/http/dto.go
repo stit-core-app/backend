@@ -51,10 +51,10 @@ type ExchangeMapsInput struct {
 
 type ExchangeMapsOutput struct {
 	Body struct {
-		Data  []ExchangeMapSummaryView `json:"data"`
-		Total int                      `json:"total"`
-		Page  int                      `json:"page"`
-		Size  int                      `json:"size"`
+		Data  []ExchangeMapCardView `json:"data"`
+		Total int                   `json:"total"`
+		Page  int                   `json:"page"`
+		Size  int                   `json:"size"`
 	}
 }
 
@@ -90,6 +90,17 @@ type ExchangeMapSummaryView struct {
 	Folder  ExchangeFolderView `json:"folder"`
 }
 
+type ExchangeEditView struct {
+	At string `json:"at" doc:"Время правки строкой, как в файле правок"`
+	By string `json:"by"`
+}
+
+type ExchangeMapCardView struct {
+	ExchangeMapSummaryView
+	LastChange   *ExchangeEditView `json:"last_change,omitempty" doc:"Последняя правка карты; правок нет — поля нет"`
+	PendingCount int               `json:"pending_count"         doc:"Сколько правок карты ждут разбора"`
+}
+
 type ExchangeOrderView struct {
 	Stages    []string `json:"stages"`
 	Channels  []string `json:"channels"`
@@ -110,6 +121,7 @@ type ExchangeChangeView struct {
 type ExchangeMapView struct {
 	ExchangeMapSummaryView
 	Source  string               `json:"source"  doc:"Файл map.yaml как есть"`
+	Content map[string]any       `json:"content" doc:"Карта по схеме слоя map.schema.json: файл map.yaml в JSON"`
 	Order   ExchangeOrderView    `json:"order"`
 	Pending []ExchangeChangeView `json:"pending"`
 	Locked  []string             `json:"locked"`
@@ -123,9 +135,18 @@ func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
 	}
 }
 
+func (v *ExchangeMapCardView) FromCard(c exchange.MapCard) {
+	v.FromSummary(c.Summary)
+	v.PendingCount = c.Pending
+	if c.Last != nil {
+		v.LastChange = &ExchangeEditView{At: c.Last.At, By: c.Last.By}
+	}
+}
+
 func (v *ExchangeMapView) FromView(m *exchange.MapView) {
 	v.FromSummary(m.Summary)
 	v.Source = string(m.Source)
+	v.Content = m.Tree
 	v.Order = ExchangeOrderView{
 		Stages: m.Order.Stages, Channels: m.Order.Channels, Nodes: m.Order.Nodes, Zones: m.Order.Zones, Corridors: m.Order.Corridors,
 	}

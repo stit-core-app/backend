@@ -108,8 +108,8 @@ func (_c *MockUsecase_ConnectProject_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // ListProjects provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) ListProjects(ctx context.Context, page paging.Page) ([]*project.Project, int, error) {
-	ret := _mock.Called(ctx, page)
+func (_mock *MockUsecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]*project.Project, int, error) {
+	ret := _mock.Called(ctx, org, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListProjects")
@@ -118,23 +118,23 @@ func (_mock *MockUsecase) ListProjects(ctx context.Context, page paging.Page) ([
 	var r0 []*project.Project
 	var r1 int
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, paging.Page) ([]*project.Project, int, error)); ok {
-		return returnFunc(ctx, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) ([]*project.Project, int, error)); ok {
+		return returnFunc(ctx, org, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, paging.Page) []*project.Project); ok {
-		r0 = returnFunc(ctx, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) []*project.Project); ok {
+		r0 = returnFunc(ctx, org, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]*project.Project)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, paging.Page) int); ok {
-		r1 = returnFunc(ctx, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, paging.Page) int); ok {
+		r1 = returnFunc(ctx, org, page)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, paging.Page) error); ok {
-		r2 = returnFunc(ctx, page)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, paging.Page) error); ok {
+		r2 = returnFunc(ctx, org, page)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -148,24 +148,30 @@ type MockUsecase_ListProjects_Call struct {
 
 // ListProjects is a helper method to define mock.On call
 //   - ctx context.Context
+//   - org string
 //   - page paging.Page
-func (_e *MockUsecase_Expecter) ListProjects(ctx interface{}, page interface{}) *MockUsecase_ListProjects_Call {
-	return &MockUsecase_ListProjects_Call{Call: _e.mock.On("ListProjects", ctx, page)}
+func (_e *MockUsecase_Expecter) ListProjects(ctx interface{}, org interface{}, page interface{}) *MockUsecase_ListProjects_Call {
+	return &MockUsecase_ListProjects_Call{Call: _e.mock.On("ListProjects", ctx, org, page)}
 }
 
-func (_c *MockUsecase_ListProjects_Call) Run(run func(ctx context.Context, page paging.Page)) *MockUsecase_ListProjects_Call {
+func (_c *MockUsecase_ListProjects_Call) Run(run func(ctx context.Context, org string, page paging.Page)) *MockUsecase_ListProjects_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 paging.Page
+		var arg1 string
 		if args[1] != nil {
-			arg1 = args[1].(paging.Page)
+			arg1 = args[1].(string)
+		}
+		var arg2 paging.Page
+		if args[2] != nil {
+			arg2 = args[2].(paging.Page)
 		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -176,7 +182,7 @@ func (_c *MockUsecase_ListProjects_Call) Return(projects []*project.Project, n i
 	return _c
 }
 
-func (_c *MockUsecase_ListProjects_Call) RunAndReturn(run func(ctx context.Context, page paging.Page) ([]*project.Project, int, error)) *MockUsecase_ListProjects_Call {
+func (_c *MockUsecase_ListProjects_Call) RunAndReturn(run func(ctx context.Context, org string, page paging.Page) ([]*project.Project, int, error)) *MockUsecase_ListProjects_Call {
 	_c.Call.Return(run)
 	return _c
 }

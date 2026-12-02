@@ -37,6 +37,15 @@ type Decision struct {
 	At string
 }
 
+// Head — журнал карты без правок: версия — номер последней правки, время последней правки строкой как в файле и её
+// автор (правок нет — 0 и пустые строки) и число неразобранных правок.
+type Head struct {
+	Version int
+	At      string
+	By      string
+	Pending int
+}
+
 // Document — файл правок карты по схеме общего контекста: адрес карты и правки по порядку файла.
 type Document struct {
 	MapRef  string

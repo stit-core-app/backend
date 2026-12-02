@@ -124,7 +124,7 @@ func TestConnectProject_SchemaRefusesOrg(t *testing.T) {
 func TestListProjects_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().ListProjects(mock.Anything, paging.Page{Number: 2, Size: 5}).Return([]*project.Project{connected}, 6, nil).Once()
+	uc.EXPECT().ListProjects(mock.Anything, "", paging.Page{Number: 2, Size: 5}).Return([]*project.Project{connected}, 6, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects?page=2&size=5")
 
@@ -142,10 +142,31 @@ func TestListProjects_OK(t *testing.T) {
 	require.Equal(t, 5, body.Size)
 }
 
+// Организация из запроса доходит до usecase; не по образцу — 422 до usecase.
+func TestListProjects_Org(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	uc.EXPECT().ListProjects(mock.Anything, "acme", paging.Page{Number: 1, Size: paging.DefaultSize}).
+		Return([]*project.Project{connected}, 1, nil).Once()
+	api := setup(t, uc)
+
+	resp := api.GetCtx(identitytest.Admin("a1"), "/api/projects?org=acme")
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	var body struct {
+		Data  []view `json:"data"`
+		Total int    `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
+	require.Equal(t, []view{connectedView}, body.Data)
+	require.Equal(t, 1, body.Total)
+	handlertest.AssertStatus(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects?org=Acme_1"), http.StatusUnprocessableEntity)
+}
+
 func TestListProjects_Forbidden(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().ListProjects(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}).
+	uc.EXPECT().ListProjects(mock.Anything, "", paging.Page{Number: 1, Size: paging.DefaultSize}).
 		Return(nil, 0, &policy.ForbiddenError{Reason: "admin only"}).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Client("u1"), "/api/projects")

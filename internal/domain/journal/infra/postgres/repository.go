@@ -94,7 +94,7 @@ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.
 	return j, nil
 }
 
-func (r *Repository) Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error) {
+func (r *Repository) Heads(ctx context.Context, projectID string, slugs, pending []string) (map[string]journal.Head, error) {
 	id, err := pgkit.ParseUUID(projectID)
 	if err != nil {
 		return nil, journal.ErrNotFound
@@ -103,13 +103,15 @@ func (r *Repository) Versions(ctx context.Context, projectID string, slugs []str
 	for i, slug := range slugs {
 		refs[i] = mapRefPrefix + slug
 	}
-	rows, err := r.q.ListJournalVersions(ctx, db.ListJournalVersionsParams{ProjectID: id, MapRefs: refs})
+	rows, err := r.q.ListJournalHeads(ctx, db.ListJournalHeadsParams{ProjectID: id, MapRefs: refs, Pending: pending})
 	if err != nil {
-		return nil, fmt.Errorf("journal repo: versions: %w", err)
+		return nil, fmt.Errorf("journal repo: heads: %w", err)
 	}
-	out := make(map[string]int, len(rows))
+	out := make(map[string]journal.Head, len(rows))
 	for _, row := range rows {
-		out[strings.TrimPrefix(row.MapRef, mapRefPrefix)] = int(row.Version)
+		out[strings.TrimPrefix(row.MapRef, mapRefPrefix)] = journal.Head{
+			Version: int(row.Version), At: row.LastAt, By: row.LastBy, Pending: int(row.Pending),
+		}
 	}
 	return out, nil
 }

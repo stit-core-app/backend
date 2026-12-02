@@ -17,6 +17,7 @@ type ProjectConnectOutput struct {
 }
 
 type ProjectListInput struct {
+	Org string `doc:"Организация форка: только её проект" maxLength:"64" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" query:"org"`
 	paging.Page
 }
 

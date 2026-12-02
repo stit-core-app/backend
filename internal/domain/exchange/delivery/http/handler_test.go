@@ -106,17 +106,22 @@ var (
 		`"folder":{"access":"editable","sync":"ok","loaded":{"by":"агент","at":"2026-01-01T12:00:00Z"}}`
 )
 
+// Карта без правок — без последней правки, карта с правками — с ней и числом неразобранных.
 func TestListMaps_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
-	atlas := exchange.MapSummary{Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"}}
-	uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 2, Size: 2}).Return([]exchange.MapSummary{atlas, clinic}, 5, nil).Once()
+	atlas := exchange.MapCard{Summary: exchange.MapSummary{
+		Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"},
+	}}
+	edited := exchange.MapCard{Summary: clinic, Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2}
+	uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 2, Size: 2}).Return([]exchange.MapCard{atlas, edited}, 5, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps?page=2&size=2")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":[{"map":"atlas","ref":"xpm:map:atlas","name":"Атлас","status":"stable","version":0,`+
-		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"}},`+clinicJS+`}],`+
+		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"},"pending_count":0},`+clinicJS+`,`+
+		`"last_change":{"at":"2026-11-29T15:10:00+03:00","by":"агент"},"pending_count":2}],`+
 		`"total":5,"page":2,"size":2}`, resp.Body.String())
 }
 
@@ -124,7 +129,7 @@ func TestGetMap_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
 	uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(&exchange.MapView{
-		Summary: clinic, Source: []byte("xpm: 4\n"),
+		Summary: clinic, Source: []byte("xpm: 4\n"), Tree: map[string]any{"xpm": 4, "map": map[string]any{"name": "Запись к врачу"}},
 		Order:   exchange.Order{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{}, Corridors: []string{}},
 		Pending: []exchange.Change{{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}}},
 		Locked:  []string{"xpm:point:clinic/1"},
@@ -133,7 +138,7 @@ func TestGetMap_OK(t *testing.T) {
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
-	require.JSONEq(t, `{"data":`+clinicJS+`,"source":"xpm: 4\n",`+
+	require.JSONEq(t, `{"data":`+clinicJS+`,"source":"xpm: 4\n","content":{"xpm":4,"map":{"name":"Запись к врачу"}},`+
 		`"order":{"stages":["appeal"],"channels":["web"],"nodes":["1"],"zones":[],"corridors":[]},`+
 		`"pending":[{"n":4,"at":"2026-11-29T15:10:00+03:00","by":"агент","action":"rename","state":"допущение","refs":["xpm:point:clinic/1"]}],`+
 		`"locked":["xpm:point:clinic/1"]}}`, resp.Body.String())

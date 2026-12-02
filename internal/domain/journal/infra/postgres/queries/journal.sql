@@ -22,10 +22,20 @@ FROM journal_changes
 WHERE journal_id = $1
 ORDER BY n;
 
--- name: ListJournalVersions :many
-SELECT j.map_ref, COALESCE(MAX(c.n), 0)::integer AS version
+-- name: ListJournalHeads :many
+SELECT j.map_ref,
+       COALESCE(last.n, 0)::integer AS version,
+       COALESCE(last.changed_at, '')::text AS last_at,
+       COALESCE(last.author, '')::text AS last_by,
+       (SELECT COUNT(*) FROM journal_changes p
+        WHERE p.journal_id = j.id AND p.state = ANY(sqlc.arg(pending)::text[]))::integer AS pending
 FROM journals j
-LEFT JOIN journal_changes c ON c.journal_id = j.id
+LEFT JOIN LATERAL (
+    SELECT c.n, c.changed_at, c.author
+    FROM journal_changes c
+    WHERE c.journal_id = j.id
+    ORDER BY c.n DESC
+    LIMIT 1
+) last ON TRUE
 WHERE j.project_id = $1 AND j.map_ref = ANY(sqlc.arg(map_refs)::text[])
-GROUP BY j.map_ref
 ORDER BY j.map_ref;

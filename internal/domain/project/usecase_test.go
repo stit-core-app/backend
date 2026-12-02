@@ -164,11 +164,41 @@ func TestListProjects(t *testing.T) {
 	repo.EXPECT().Count(mock.Anything).Return(3, nil).Once()
 	repo.EXPECT().List(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}).Return([]*project.Project{stored(resolved)}, nil).Once()
 
-	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), paging.Page{})
+	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 
 	require.NoError(t, err)
 	require.Equal(t, 3, total)
 	require.Equal(t, []*project.Project{stored(resolved)}, list)
+}
+
+// Проект организации — тот, что под её ключом, на первой странице; нет такого — пусто; дальше первой страницы — пусто.
+func TestListProjects_Org(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		page  paging.Page
+		found *project.Project
+		err   error
+		want  []*project.Project
+		total int
+	}{
+		{"found", paging.Page{}, stored(resolved), nil, []*project.Project{stored(resolved)}, 1},
+		{"past the first page", paging.Page{Number: 2, Size: 1}, stored(resolved), nil, []*project.Project{}, 1},
+		{"no project", paging.Page{}, nil, project.ErrNotFound, []*project.Project{}, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := mocks.NewMockProjectRepository(t)
+			repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(tc.found, tc.err).Once()
+
+			list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "acme", tc.page)
+
+			require.NoError(t, err)
+			require.Equal(t, tc.total, total)
+			require.Equal(t, tc.want, list)
+		})
+	}
 }
 
 func TestListProjects_Errors(t *testing.T) {
@@ -176,17 +206,22 @@ func TestListProjects_Errors(t *testing.T) {
 	failure := errors.New("db down")
 	repo := mocks.NewMockProjectRepository(t)
 	repo.EXPECT().Count(mock.Anything).Return(0, failure).Once()
-	_, _, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), paging.Page{})
+	_, _, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	repo = mocks.NewMockProjectRepository(t)
 	repo.EXPECT().Count(mock.Anything).Return(1, nil).Once()
 	repo.EXPECT().List(mock.Anything, mock.Anything).Return(nil, failure).Once()
-	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), paging.Page{})
+	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	require.ErrorIs(t, err, failure)
+
+	repo = mocks.NewMockProjectRepository(t)
+	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(nil, failure).Once()
+	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "acme", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	for _, ctx := range []context.Context{identitytest.Client("u1"), identitytest.Anon()} {
-		_, _, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)).ListProjects(ctx, paging.Page{})
+		_, _, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)).ListProjects(ctx, "acme", paging.Page{})
 
 		var forbidden *policy.ForbiddenError
 		require.ErrorAs(t, err, &forbidden)

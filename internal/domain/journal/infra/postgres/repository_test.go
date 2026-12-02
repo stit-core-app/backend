@@ -46,17 +46,24 @@ func TestRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, clinic, got)
 
-	t.Run("versions are the last change numbers of the journals in the base", func(t *testing.T) {
+	t.Run("heads are the last change and the pending count of the journals in the base", func(t *testing.T) {
 		empty := &journal.Journal{ProjectID: projectID, Slug: "atlas", Changes: []journal.Change{}}
 		require.NoError(t, save(empty))
-		versions, err := repo.Versions(ctx, projectID, []string{"atlas", "clinic", "other"})
+		pending := []string{journal.StateAssumed, journal.StateCollision}
+		heads, err := repo.Heads(ctx, projectID, []string{"atlas", "clinic", "other"}, pending)
 		require.NoError(t, err)
-		require.Equal(t, map[string]int{"atlas": 0, "clinic": 4}, versions)
-		_, err = repo.Versions(ctx, "not-a-uuid", []string{"clinic"})
+		require.Equal(t, map[string]journal.Head{
+			"atlas":  {},
+			"clinic": {Version: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Pending: 1},
+		}, heads)
+		heads, err = repo.Heads(ctx, projectID, []string{"clinic"}, []string{journal.StateConfirmed})
+		require.NoError(t, err)
+		require.Equal(t, 1, heads["clinic"].Pending, "pending counts the given states only")
+		_, err = repo.Heads(ctx, "not-a-uuid", []string{"clinic"}, pending)
 		require.ErrorIs(t, err, journal.ErrNotFound)
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
-		_, err = repo.Versions(canceled, projectID, []string{"clinic"})
+		_, err = repo.Heads(canceled, projectID, []string{"clinic"}, pending)
 		require.ErrorIs(t, err, context.Canceled)
 	})
 

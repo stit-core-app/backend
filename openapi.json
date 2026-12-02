@@ -166,6 +166,23 @@
         ],
         "type": "object"
       },
+      "ExchangeEditView": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "Время правки строкой, как в файле правок",
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by"
+        ],
+        "type": "object"
+      },
       "ExchangeFindingView": {
         "additionalProperties": false,
         "properties": {
@@ -239,6 +256,53 @@
         ],
         "type": "object"
       },
+      "ExchangeMapCardView": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/ExchangeFolderView"
+          },
+          "last_change": {
+            "$ref": "#/components/schemas/ExchangeEditView",
+            "description": "Последняя правка карты; правок нет — поля нет"
+          },
+          "map": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending_count": {
+            "description": "Сколько правок карты ждут разбора",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "stable"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending_count",
+          "map",
+          "ref",
+          "name",
+          "status",
+          "version",
+          "folder"
+        ],
+        "type": "object"
+      },
       "ExchangeMapLoadView": {
         "additionalProperties": false,
         "properties": {
@@ -281,46 +345,14 @@
         ],
         "type": "object"
       },
-      "ExchangeMapSummaryView": {
-        "additionalProperties": false,
-        "properties": {
-          "folder": {
-            "$ref": "#/components/schemas/ExchangeFolderView"
-          },
-          "map": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "ref": {
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "draft",
-              "stable"
-            ],
-            "type": "string"
-          },
-          "version": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "map",
-          "ref",
-          "name",
-          "status",
-          "version",
-          "folder"
-        ],
-        "type": "object"
-      },
       "ExchangeMapView": {
         "additionalProperties": false,
         "properties": {
+          "content": {
+            "additionalProperties": {},
+            "description": "Карта по схеме слоя map.schema.json: файл map.yaml в JSON",
+            "type": "object"
+          },
           "folder": {
             "$ref": "#/components/schemas/ExchangeFolderView"
           },
@@ -372,6 +404,7 @@
         },
         "required": [
           "source",
+          "content",
           "order",
           "pending",
           "locked",
@@ -389,7 +422,7 @@
         "properties": {
           "data": {
             "items": {
-              "$ref": "#/components/schemas/ExchangeMapSummaryView"
+              "$ref": "#/components/schemas/ExchangeMapCardView"
             },
             "type": [
               "array",
@@ -1336,6 +1369,18 @@
       "get": {
         "operationId": "listProjects",
         "parameters": [
+          {
+            "description": "Организация форка: только её проект",
+            "explode": false,
+            "in": "query",
+            "name": "org",
+            "schema": {
+              "description": "Организация форка: только её проект",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          },
           {
             "explode": false,
             "in": "query",

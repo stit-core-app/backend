@@ -15,4 +15,6 @@ type MapCodec interface {
 	// Parse — строгий разбор map.yaml по схеме слоя: лишний ключ или чужой тип — ErrInvalidMap, другой номер формата —
 	// ErrFormatVersionMismatch.
 	Parse(data []byte) (MapDocument, error)
+	// Tree — map.yaml деревом для JSON по схеме слоя: псевдонимы и слияние раскрыты, ключи объектов — строки.
+	Tree(data []byte) (map[string]any, error)
 }

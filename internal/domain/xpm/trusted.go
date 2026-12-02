@@ -45,9 +45,16 @@ func (t *Trusted) SaveMap(ctx context.Context, m *Map) error {
 	return t.d.Maps.Save(ctx, m)
 }
 
-// Map — карта slug проекта из базы: снимок файла, имя, статус и порядок списков.
+// Map — карта slug проекта из базы: снимок файла, имя, статус, порядок списков и файл деревом для JSON.
 func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error) {
-	return t.d.Maps.Get(ctx, projectID, slug)
+	m, err := t.d.Maps.Get(ctx, projectID, slug)
+	if err != nil {
+		return nil, err
+	}
+	if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // Heads — slug, имя и статус карт slugs проекта без снимков файлов; карт, которых нет в базе, в ответе нет.

@@ -50,12 +50,13 @@ type Folder struct {
 	Loaded         *Stamp
 }
 
-// Map — карта в базе: снимок файла map.yaml, имя и статус из паспорта и порядок списков файла.
+// Map — карта в базе: снимок файла map.yaml, имя и статус из паспорта, порядок списков файла и файл деревом для JSON.
 type Map struct {
 	Name   string
 	Status string
 	Source []byte
 	Order  Order
+	Tree   map[string]any
 }
 
 // Order — id частей каждого списка карты по порядку файла.
@@ -72,6 +73,15 @@ type Journal struct {
 	Version int
 	Pending []Change
 	Locked  []string
+}
+
+// JournalHead — журнал карты без правок: версия, время последней правки строкой как в файле и её автор (правок нет —
+// пусто) и число неразобранных правок.
+type JournalHead struct {
+	Version int
+	At      string
+	By      string
+	Pending int
 }
 
 // Change — неразобранная правка: номер, время строкой как в файле, автор, действие, статус и адреса элементов.
@@ -99,10 +109,25 @@ type MapSummary struct {
 	Folder  Folder
 }
 
-// MapView — карта целиком: перечень, снимок файла, порядок списков, неразобранные правки и занятые элементы.
+// Edit — последняя правка карты: время строкой как в файле и автор.
+type Edit struct {
+	At string
+	By string
+}
+
+// MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок.
+type MapCard struct {
+	Summary MapSummary
+	Last    *Edit
+	Pending int
+}
+
+// MapView — карта целиком: перечень, снимок файла и он же деревом для JSON, порядок списков, неразобранные правки и
+// занятые элементы.
 type MapView struct {
 	Summary MapSummary
 	Source  []byte
+	Tree    map[string]any
 	Order   Order
 	Pending []Change
 	Locked  []string

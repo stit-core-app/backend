@@ -204,13 +204,14 @@ var (
 	clinicOrder  = exchange.Order{
 		Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1", "С1"}, Zones: []string{}, Corridors: []string{},
 	}
-	clinicMap = &exchange.Map{Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"), Order: clinicOrder}
-	pending   = []exchange.Change{{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}}}
-	clinicLog = &exchange.Journal{Version: 4, Pending: pending, Locked: []string{"xpm:point:clinic/1"}}
+	clinicTree = map[string]any{"xpm": 4}
+	clinicMap  = &exchange.Map{Name: "Запись к врачу", Status: "draft", Source: []byte("xpm: 4\n"), Tree: clinicTree, Order: clinicOrder}
+	pending    = []exchange.Change{{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}}}
+	clinicLog  = &exchange.Journal{Version: 4, Pending: pending, Locked: []string{"xpm:point:clinic/1"}}
 )
 
-// Перечень — страница папок проекта: имя и статус карт страницы одним чтением, версии журналов — другим, папка как есть;
-// всего — все папки проекта.
+// Перечень — страница папок проекта: имя и статус карт страницы одним чтением, журналы без правок — другим, папка как
+// есть; у карты — последняя правка и число неразобранных; всего — все папки проекта.
 func TestListMaps(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -218,13 +219,36 @@ func TestListMaps(t *testing.T) {
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{atlas, clinicFolder, {Slug: "zeta"}}, nil).Once()
 	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
 		Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft"}}, nil).Once()
-	m.journal.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{"clinic": 4}, nil).Once()
+	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.JournalHead{
+		"clinic": {Version: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Pending: 2},
+	}, nil).Once()
 
 	list, total, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{Number: 2, Size: 1})
 
 	require.NoError(t, err)
 	require.Equal(t, 3, total)
-	require.Equal(t, []exchange.MapSummary{{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: clinicFolder}}, list)
+	require.Equal(t, []exchange.MapCard{{
+		Summary: exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: clinicFolder},
+		Last:    &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2,
+	}}, list)
+}
+
+// Карта без правок — версия 0 и последней правки нет.
+func TestListMaps_NoChanges(t *testing.T) {
+	t.Parallel()
+	uc, m := newUC(t)
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
+	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
+		Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft"}}, nil).Once()
+	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
+		Return(map[string]exchange.JournalHead{"clinic": {}}, nil).Once()
+
+	list, _, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{})
+
+	require.NoError(t, err)
+	require.Equal(t, []exchange.MapCard{{
+		Summary: exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Folder: clinicFolder},
+	}}, list)
 }
 
 // Страница за последней — пустая, всего — все папки.
@@ -233,7 +257,7 @@ func TestListMaps_PastTheEnd(t *testing.T) {
 	uc, m := newUC(t)
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
 	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{}).Return(map[string]exchange.MapHead{}, nil).Once()
-	m.journal.EXPECT().Versions(mock.Anything, "p1", []string{}).Return(map[string]int{}, nil).Once()
+	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{}).Return(map[string]exchange.JournalHead{}, nil).Once()
 
 	list, total, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{Number: 3, Size: 20})
 
@@ -242,7 +266,7 @@ func TestListMaps_PastTheEnd(t *testing.T) {
 	require.Empty(t, list)
 }
 
-// Карта целиком — снимок файла, порядок списков, неразобранные правки и занятые элементы.
+// Карта целиком — снимок файла и он же деревом, порядок списков, неразобранные правки и занятые элементы.
 func TestGetMap(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -256,6 +280,7 @@ func TestGetMap(t *testing.T) {
 	require.Equal(t, &exchange.MapView{
 		Summary: exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: clinicFolder},
 		Source:  []byte("xpm: 4\n"), Order: clinicOrder, Pending: pending, Locked: []string{"xpm:point:clinic/1"},
+		Tree: clinicTree,
 	}, view)
 }
 
@@ -274,14 +299,15 @@ func TestReadMaps_Refused(t *testing.T) {
 		{"map", func(m ucMocks) {
 			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Twice()
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.MapHead{}, nil).Once()
-			m.journal.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{"clinic": 4}, nil).Once()
+			m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
+				Return(map[string]exchange.JournalHead{"clinic": {Version: 4}}, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrMapNotFound).Once()
 		}, exchange.ErrMapNotFound},
 		{"journal", func(m ucMocks) {
 			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Twice()
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
 				Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу"}}, nil).Once()
-			m.journal.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(nil, failure).Once()
+			m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(nil, failure).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once()
 			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		}, failure},
@@ -294,7 +320,7 @@ func TestReadMaps_Refused(t *testing.T) {
 			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Twice()
 			m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
 				Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу"}}, nil).Once()
-			m.journal.EXPECT().Versions(mock.Anything, "p1", []string{"clinic"}).Return(map[string]int{}, nil).Once()
+			m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.JournalHead{}, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once()
 			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrMapNotFound).Once()
 		}, exchange.ErrMapNotFound},

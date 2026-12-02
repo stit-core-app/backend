@@ -235,3 +235,76 @@ func TestParse_AliasBloat(t *testing.T) {
 	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(64<<20), "bytes allocated by the parse")
 	require.Less(t, elapsed, 10*time.Second)
 }
+
+// Дерево для JSON — тот же файл: значения по типам YAML, id в кавычках — строка, псевдоним и слияние «<<» раскрыты.
+func TestTree(t *testing.T) {
+	t.Parallel()
+	data := strings.NewReplacer(
+		"    name: Пациент\n", "    name: &who Пациент\n",
+		"      - text: Номер полиса\n", "      - &policy\n        text: Номер полиса\n",
+		"    means:\n", "      - text: *who\n      - <<: *policy\n        text: Полис\n    means:\n",
+	).Replace(base)
+
+	tree, err := mapfile.New().Tree([]byte(data))
+
+	require.NoError(t, err)
+	require.Equal(t, 4, tree["xpm"])
+	require.Equal(t, map[string]any{"name": "Карта", "modality": "как есть", "status": "draft"}, tree["map"])
+	point := tree["nodes"].([]any)[0].(map[string]any)
+	require.Equal(t, "1", point["id"])
+	require.Equal(t, []any{
+		"Желание попасть к врачу",
+		map[string]any{"text": "Номер полиса", "nature": "данные", "channel": "web"},
+		map[string]any{"text": "Пациент"},
+		map[string]any{"text": "Полис", "nature": "данные", "channel": "web"},
+	}, point["in"])
+	_, err = json.Marshal(tree)
+	require.NoError(t, err)
+}
+
+// Пример клиники деревом JSON принимает, а части карты на месте.
+func TestTree_Clinic(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	require.NoError(t, err)
+
+	tree, err := mapfile.New().Tree(data)
+
+	require.NoError(t, err)
+	out, err := json.Marshal(tree)
+	require.NoError(t, err)
+	var back map[string]any
+	require.NoError(t, json.Unmarshal(out, &back))
+	require.NotEmpty(t, back["lanes"])
+	require.NotEmpty(t, back["nodes"])
+}
+
+// Ключ объекта — строкой, и псевдоним в ключе тоже, а его узел-значение остаётся числом; дата, бесконечность и NaN —
+// текстом файла: дерево принимает JSON.
+func TestTree_JSONValues(t *testing.T) {
+	t.Parallel()
+	data := "xpm: 4\nnodes:\n  - id: &n 7\n    sections:\n      1: [a]\n      true: [b]\n      *n : [c]\n" +
+		"    at: 2026-11-30\n    seen: 2026-11-30T10:00:00+03:00\n    values: [.nan, .inf, -.Inf, 1.5, null, yes]\n"
+
+	tree, err := mapfile.New().Tree([]byte(data))
+
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"xpm": 4, "nodes": []any{map[string]any{
+		"id":       7,
+		"sections": map[string]any{"1": []any{"a"}, "true": []any{"b"}, "7": []any{"c"}},
+		"at":       "2026-11-30",
+		"seen":     "2026-11-30T10:00:00+03:00",
+		"values":   []any{".nan", ".inf", "-.Inf", 1.5, nil, "yes"},
+	}}}, tree)
+	_, err = json.Marshal(tree)
+	require.NoError(t, err)
+}
+
+// Не YAML или не объект — ошибка: в базе такого файла нет, это сбой.
+func TestTree_Invalid(t *testing.T) {
+	t.Parallel()
+	for _, data := range []string{"xpm: [", "- a\n- b\n"} {
+		_, err := mapfile.New().Tree([]byte(data))
+		require.Error(t, err, data)
+	}
+}

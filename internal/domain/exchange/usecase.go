@@ -56,10 +56,11 @@ type MapReader interface {
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]MapHead, error)
 }
 
-// JournalReader — журнал правок карты slug проекта из базы; Versions — версии журналов карт slugs по slug, без правок.
+// JournalReader — журнал правок карты slug проекта из базы; Heads — журналы карт slugs без правок по slug: версия,
+// последняя правка и число неразобранных.
 type JournalReader interface {
 	Journal(ctx context.Context, projectID, slug string) (*Journal, error)
-	Versions(ctx context.Context, projectID string, slugs []string) (map[string]int, error)
+	Heads(ctx context.Context, projectID string, slugs []string) (map[string]JournalHead, error)
 }
 
 type Authorizer interface {
@@ -126,9 +127,10 @@ func (uc *Usecase) LoadProject(ctx context.Context, projectID string) (*LoadRepo
 	return report, nil
 }
 
-// ListMaps — страница карт проекта в базе по адресу: имя, статус, версия журнала и папка; второе значение — сколько карт
-// всего. Снимков файлов и правок перечень не читает: имя и статус карт страницы — одним запросом, версии — другим.
-func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]MapSummary, int, error) {
+// ListMaps — страница карт проекта в базе по адресу: имя, статус, версия журнала, папка, последняя правка и число
+// неразобранных; второе значение — сколько карт всего. Снимков файлов и правок перечень не читает: имя и статус карт
+// страницы — одним запросом, журналы без правок — другим.
+func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]MapCard, int, error) {
 	if err := uc.authorizeRead(ctx); err != nil {
 		return nil, 0, err
 	}
@@ -146,24 +148,30 @@ func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.P
 	if err != nil {
 		return nil, 0, err
 	}
-	versions, err := uc.d.Journal.Versions(ctx, projectID, slugs)
+	journals, err := uc.d.Journal.Heads(ctx, projectID, slugs)
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]MapSummary, 0, len(shown))
+	out := make([]MapCard, 0, len(shown))
 	for _, f := range shown {
 		head, hasMap := heads[f.Slug]
-		version, hasJournal := versions[f.Slug]
+		jh, hasJournal := journals[f.Slug]
 		if !hasMap || !hasJournal {
 			return nil, 0, ErrMapNotFound
 		}
-		out = append(out, MapSummary{Slug: f.Slug, Name: head.Name, Status: head.Status, Version: version, Folder: f})
+		card := MapCard{
+			Summary: MapSummary{Slug: f.Slug, Name: head.Name, Status: head.Status, Version: jh.Version, Folder: f}, Pending: jh.Pending,
+		}
+		if jh.Version > 0 {
+			card.Last = &Edit{At: jh.At, By: jh.By}
+		}
+		out = append(out, card)
 	}
 	return out, len(folders), nil
 }
 
-// GetMap — карта slug проекта целиком: снимок файла, порядок списков, папка, версия, неразобранные правки и занятые
-// элементы.
+// GetMap — карта slug проекта целиком: снимок файла и он же деревом для JSON, порядок списков, папка, версия,
+// неразобранные правки и занятые элементы.
 func (uc *Usecase) GetMap(ctx context.Context, projectID, slug string) (*MapView, error) {
 	if err := uc.authorizeRead(ctx); err != nil {
 		return nil, err
@@ -203,6 +211,7 @@ func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapVi
 	return &MapView{
 		Summary: MapSummary{Slug: f.Slug, Name: m.Name, Status: m.Status, Version: j.Version, Folder: f},
 		Source:  m.Source, Order: m.Order, Pending: j.Pending, Locked: j.Locked,
+		Tree: m.Tree,
 	}, nil
 }
 

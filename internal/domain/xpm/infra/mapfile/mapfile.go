@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 
 	"go.yaml.in/yaml/v3"
 
@@ -33,6 +34,46 @@ func (Codec) Parse(data []byte) (xpm.MapDocument, error) {
 		return xpm.MapDocument{}, fmt.Errorf("%w: %v", xpm.ErrInvalidMap, misplaced)
 	}
 	return f.document(), nil
+}
+
+// Tree — файл деревом для JSON: псевдонимы и слияние «<<» раскрыты, значения — по типам YAML, а то, чего в JSON нет, —
+// текстом файла: дата и время, бесконечность и NaN, ключ объекта. Файл в базе прошёл строгий разбор: отказ здесь — сбой.
+func (Codec) Tree(data []byte) (map[string]any, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("map tree: %w", err)
+	}
+	asText(&doc)
+	var tree map[string]any
+	if err := doc.Decode(&tree); err != nil {
+		return nil, fmt.Errorf("map tree: decode: %w", err)
+	}
+	return tree, nil
+}
+
+// notFinite — бесконечность и NaN в YAML: в JSON таких чисел нет.
+var notFinite = regexp.MustCompile(`^[-+]?\.(?:inf|Inf|INF|nan|NaN|NAN)$`)
+
+// asText — тег строки значению, которого нет в JSON, и ключу объекта; псевдоним в ключе — копией строки, а не тегом
+// узла, на который он ссылается: тот может быть и значением.
+func asText(n *yaml.Node) {
+	switch {
+	case n.Kind == yaml.ScalarNode && (n.ShortTag() == "!!timestamp" || n.ShortTag() == "!!float" && notFinite.MatchString(n.Value)):
+		n.Tag = "!!str"
+	case n.Kind == yaml.MappingNode:
+		for i := 0; i < len(n.Content); i += 2 {
+			key := n.Content[i]
+			if key.Kind == yaml.AliasNode && key.Alias.Kind == yaml.ScalarNode {
+				*key = yaml.Node{Kind: yaml.ScalarNode, Value: key.Alias.Value}
+			}
+			if key.Kind == yaml.ScalarNode && key.ShortTag() != "!!merge" {
+				key.Tag = "!!str"
+			}
+		}
+	}
+	for _, c := range n.Content {
+		asText(c)
+	}
 }
 
 // strict — один документ YAML в v без лишних ключей на любой глубине.
