@@ -41,7 +41,7 @@ func Register(api huma.API, h *Handler) {
 		Path:        "/api/projects",
 		Tags:        []string{"projects"},
 		Summary:     "Проекты устройства",
-		Description: "Встроенный проект с учебными картами — первым, за ним проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации.",
+		Description: "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации.",
 	})), h.listProjects)
 }
 
@@ -92,7 +92,7 @@ var (
 	readOnlyRule        = httpkit.ErrorRule{Err: project.ErrReadOnly, Status: http.StatusConflict, Code: "PROJECT_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
 	filesChangedRule    = httpkit.ErrorRule{Err: project.ErrFilesChanged, Status: http.StatusConflict, Code: "PROJECT_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
 	staleViewRule       = httpkit.ErrorRule{Err: project.ErrStaleView, Status: http.StatusConflict, Code: "PROJECT_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
-	builtinRule         = httpkit.ErrorRule{Err: project.ErrBuiltInProject, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Эта организация — у встроенного проекта приложения с учебными картами: его не подключают и не переносят. Укажите организацию своего форка."}
+	builtinRule         = httpkit.ErrorRule{Err: project.ErrBuiltInProject, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Эта организация — у встроенного проекта приложения: его не подключают и не переносят. Укажите организацию своего форка."}
 
 	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,

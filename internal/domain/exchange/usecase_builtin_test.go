@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	guideFolder = exchange.Folder{Slug: "kak-rabotat", Access: "read-only", ReadOnlyReason: "пример", Sync: "ok"}
-	guideMap    = &exchange.DefaultMap{ProjectID: "b1", Org: "stit-core", Folder: guideFolder}
+	guideFolder = exchange.Folder{Slug: "kak-rabotat", Access: "editable", Sync: "ok"}
+	guideMap    = &exchange.DefaultMap{ProjectID: "b1", Folder: guideFolder}
 	guideHead   = map[string]exchange.MapHead{"kak-rabotat": {Name: "Как работать со stit-core", Status: "draft", Modality: "гибрид"}}
 	guideCard   = exchange.MapCard{
 		Summary:  exchange.MapSummary{Slug: "kak-rabotat", Name: "Как работать со stit-core", Status: "draft", Folder: guideFolder, Default: true},
@@ -26,46 +26,26 @@ var (
 	}
 )
 
-// В проекте, где карта по умолчанию не своя, она первой строкой первой страницы — ссылкой на встроенный проект: её
-// сводка — из него; всего — свои карты и она.
-func TestListMaps_DefaultLink(t *testing.T) {
+// В проекте заказчика — только его карты: карты по умолчанию в его перечне нет, его карта с тем же адресом — своя, без
+// отметки; всего — его карты.
+func TestListMaps_CustomerProject(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
-	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}, clinicFolder}, nil).Once()
+	own := exchange.Folder{Slug: "kak-rabotat"}
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{own, clinicFolder}, nil).Once()
 	m.builtin.EXPECT().Default(mock.Anything).Return(guideMap, nil).Once()
-	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"atlas"}).
-		Return(map[string]exchange.MapHead{"atlas": {Name: "Атлас", Status: "stable"}}, nil).Once()
-	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"atlas"}).Return(map[string]exchange.JournalHead{"atlas": {}}, nil).Once()
-	m.mapRead.EXPECT().Heads(mock.Anything, "b1", []string{"kak-rabotat"}).Return(guideHead, nil).Once()
-	m.journal.EXPECT().Heads(mock.Anything, "b1", []string{"kak-rabotat"}).Return(map[string]exchange.JournalHead{"kak-rabotat": {}}, nil).Once()
+	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"kak-rabotat"}).
+		Return(map[string]exchange.MapHead{"kak-rabotat": {Name: "Как работаем мы", Status: "draft"}}, nil).Once()
+	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"kak-rabotat"}).Return(map[string]exchange.JournalHead{"kak-rabotat": {}}, nil).Once()
 
-	list, total, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{Number: 1, Size: 2})
+	list, total, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{Number: 1, Size: 1})
 
 	require.NoError(t, err)
-	require.Equal(t, 3, total)
-	link := guideCard
-	link.Link = &exchange.Link{ProjectID: "b1", Org: "stit-core"}
-	require.Equal(t, []exchange.MapCard{link, {Summary: exchange.MapSummary{Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Slug: "atlas"}}}}, list)
+	require.Equal(t, 2, total)
+	require.Equal(t, []exchange.MapCard{{Summary: exchange.MapSummary{Slug: "kak-rabotat", Name: "Как работаем мы", Status: "draft", Folder: own}}}, list)
 }
 
-// Вторая страница — свои карты со сдвигом на ссылку, встроенный проект не читается.
-func TestListMaps_DefaultLinkNextPage(t *testing.T) {
-	t.Parallel()
-	uc, m := newUC(t)
-	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}, clinicFolder}, nil).Once()
-	m.builtin.EXPECT().Default(mock.Anything).Return(guideMap, nil).Once()
-	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
-		Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft"}}, nil).Once()
-	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.JournalHead{"clinic": {}}, nil).Once()
-
-	list, total, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{Number: 2, Size: 2})
-
-	require.NoError(t, err)
-	require.Equal(t, 3, total)
-	require.Equal(t, []exchange.MapCard{{Summary: exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Folder: clinicFolder}}}, list)
-}
-
-// Во встроенном проекте карта по умолчанию — своя: без ссылки, с отметкой, по порядку папок.
+// Во встроенном проекте stit-core карта по умолчанию — своя карта с отметкой, по порядку папок.
 func TestListMaps_BuiltinProject(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -84,39 +64,17 @@ func TestListMaps_BuiltinProject(t *testing.T) {
 	require.Equal(t, []exchange.MapCard{guideCard, {Summary: exchange.MapSummary{Slug: "zapis-k-vrachu", Name: "Запись к врачу", Status: "draft", Folder: zapis}}}, list)
 }
 
-// Карту по умолчанию не прочесть или нет её сводки во встроенном проекте — отказ перечня.
+// Карту по умолчанию не прочесть — отказ перечня до чтения карт.
 func TestListMaps_DefaultRefused(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
-	t.Run("default map", func(t *testing.T) {
-		t.Parallel()
-		uc, m := newUC(t)
-		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
-		m.builtin.EXPECT().Default(mock.Anything).Return(nil, failure).Once()
-		_, _, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{})
-		require.ErrorIs(t, err, failure)
-	})
-	t.Run("own maps", func(t *testing.T) {
-		t.Parallel()
-		uc, m := newUC(t)
-		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
-		m.builtin.EXPECT().Default(mock.Anything).Return(guideMap, nil).Once()
-		m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{}).Return(nil, failure).Once()
-		_, _, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{Size: 1})
-		require.ErrorIs(t, err, failure)
-	})
-	t.Run("link", func(t *testing.T) {
-		t.Parallel()
-		uc, m := newUC(t)
-		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
-		m.builtin.EXPECT().Default(mock.Anything).Return(guideMap, nil).Once()
-		m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.MapHead{"clinic": {}}, nil).Once()
-		m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.JournalHead{"clinic": {}}, nil).Once()
-		m.mapRead.EXPECT().Heads(mock.Anything, "b1", []string{"kak-rabotat"}).Return(map[string]exchange.MapHead{}, nil).Once()
-		m.journal.EXPECT().Heads(mock.Anything, "b1", []string{"kak-rabotat"}).Return(map[string]exchange.JournalHead{}, nil).Once()
-		_, _, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{})
-		require.ErrorIs(t, err, exchange.ErrMapNotFound)
-	})
+	uc, m := newUC(t)
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
+	m.builtin.EXPECT().Default(mock.Anything).Return(nil, failure).Once()
+
+	_, _, err := uc.ListMaps(identitytest.Admin("a1"), "p1", paging.Page{})
+
+	require.ErrorIs(t, err, failure)
 }
 
 // Карта целиком: отметка карты по умолчанию — только у неё во встроенном проекте; карту по умолчанию не прочесть —
@@ -154,8 +112,8 @@ func TestGetMap_Default(t *testing.T) {
 	require.ErrorIs(t, err, failure)
 }
 
-// Встроенный проект на старте: заведён, карты папки, которых нет в базе, загружены отметкой приложения — с проверкой
-// утилитой и папкой встроенного проекта в одной транзакции; отказ карты — в лог, следующая грузится.
+// Встроенные проекты на старте: заведены, карты их папок, которых нет в базе, загружены отметкой приложения — с
+// проверкой утилитой и папкой встроенного проекта в одной транзакции; отказ карты — в лог, следующая грузится.
 func TestLoadBuiltinProject(t *testing.T) {
 	t.Parallel()
 	rec := logtest.Capture()
@@ -163,8 +121,10 @@ func TestLoadBuiltinProject(t *testing.T) {
 	saved := 0
 	files := []exchange.File{{Name: "docs/xpm/kak-rabotat/map.yaml", Data: []byte("xpm: 4\n")}}
 	refused := errors.New("check failed")
-	m.builtin.EXPECT().Ensure(mock.Anything).Return("b1", nil).Once()
+	m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1", "c1"}, nil).Once()
 	m.strategy.EXPECT().Maps(mock.Anything, "b1").Return([]string{"dozvon-v-kliniku", "kak-rabotat", "zapis-k-vrachu"}, nil).Once()
+	m.strategy.EXPECT().Maps(mock.Anything, "c1").Return([]string{"zabor-biomateriala"}, nil).Once()
+	m.folders.EXPECT().Loaded(mock.Anything, "c1").Return([]string{"zabor-biomateriala"}, nil).Once()
 	m.folders.EXPECT().Loaded(mock.Anything, "b1").Return([]string{"zapis-k-vrachu"}, nil).Once()
 	m.strategy.EXPECT().Check(mock.Anything, "b1", "dozvon-v-kliniku").Return(nil, nil, refused).Once()
 	m.strategy.EXPECT().Check(mock.Anything, "b1", "kak-rabotat").Return(nil, files, nil).Once()
@@ -186,7 +146,7 @@ func TestLoadBuiltinProject(t *testing.T) {
 	require.Equal(t, "kak-rabotat", loaded.Str("map"))
 }
 
-// Встроенного проекта нет — ничего; не завести его, не прочесть перечень карт или папки — отказ джоба.
+// Встроенных проектов нет — ничего; не завести их, не прочесть перечень карт или папки любого из них — отказ джоба.
 func TestLoadBuiltinProject_Stops(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
@@ -196,19 +156,25 @@ func TestLoadBuiltinProject_Stops(t *testing.T) {
 		want    error
 	}{
 		{"no built-in project", func(m ucMocks) {
-			m.builtin.EXPECT().Ensure(mock.Anything).Return("", nil).Once()
+			m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{}, nil).Once()
 		}, nil},
 		{"ensure", func(m ucMocks) {
-			m.builtin.EXPECT().Ensure(mock.Anything).Return("", exchange.ErrStrategyUnavailable).Once()
+			m.builtin.EXPECT().Ensure(mock.Anything).Return(nil, exchange.ErrStrategyUnavailable).Once()
 		}, exchange.ErrStrategyUnavailable},
 		{"maps", func(m ucMocks) {
-			m.builtin.EXPECT().Ensure(mock.Anything).Return("b1", nil).Once()
+			m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1"}, nil).Once()
 			m.strategy.EXPECT().Maps(mock.Anything, "b1").Return(nil, failure).Once()
 		}, failure},
 		{"folders", func(m ucMocks) {
-			m.builtin.EXPECT().Ensure(mock.Anything).Return("b1", nil).Once()
+			m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1"}, nil).Once()
 			m.strategy.EXPECT().Maps(mock.Anything, "b1").Return([]string{"kak-rabotat"}, nil).Once()
 			m.folders.EXPECT().Loaded(mock.Anything, "b1").Return(nil, failure).Once()
+		}, failure},
+		{"the second project", func(m ucMocks) {
+			m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1", "c1"}, nil).Once()
+			m.strategy.EXPECT().Maps(mock.Anything, "b1").Return([]string{}, nil).Once()
+			m.folders.EXPECT().Loaded(mock.Anything, "b1").Return([]string{}, nil).Once()
+			m.strategy.EXPECT().Maps(mock.Anything, "c1").Return(nil, failure).Once()
 		}, failure},
 	}
 	for _, tc := range tests {
@@ -267,7 +233,7 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 			t.Parallel()
 			rec := logtest.Capture()
 			uc, m := newLoggedUC(t, rec)
-			m.builtin.EXPECT().Ensure(mock.Anything).Return("b1", nil).Once()
+			m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1"}, nil).Once()
 			m.strategy.EXPECT().Maps(mock.Anything, "b1").Return([]string{"kak-rabotat"}, nil).Once()
 			m.folders.EXPECT().Loaded(mock.Anything, "b1").Return([]string{}, nil).Once()
 			m.strategy.EXPECT().Check(mock.Anything, "b1", "kak-rabotat").Return(nil, files, nil).Once()

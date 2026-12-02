@@ -21,8 +21,9 @@ type ProjectRepository interface {
 	GetByOrg(ctx context.Context, org string) (*Project, error)
 	// UpdateStrategy пишет путь проекта, если версия в базе — версия p, и проставляет p новые версию и время.
 	UpdateStrategy(ctx context.Context, p *Project) error
-	// List — встроенный проект первым, за ним по имени в порядке русского алфавита, при равных именах — по организации.
-	List(ctx context.Context, page paging.Page) ([]*Project, error)
+	// List — встроенные проекты первыми, организации builtin — по их порядку, за ними по имени в порядке русского
+	// алфавита, при равных именах — по организации.
+	List(ctx context.Context, page paging.Page, builtin []string) ([]*Project, error)
 	Count(ctx context.Context) (int, error)
 }
 
@@ -68,11 +69,11 @@ type StrategyFork interface {
 
 // BuiltinMaps — встроенный проект образа: опись и файлы его карт.
 type BuiltinMaps interface {
-	// Catalog — опись встроенного проекта; Root пусто — встроенного проекта на этом устройстве нет.
+	// Catalog — опись встроенных проектов; пусто — их на этом устройстве нет.
 	Catalog() BuiltinCatalog
-	// Place кладёт в папку встроенного проекта схемы слоя образа и файлы карт slugs из образа, чьей папки там нет:
-	// лежащие файлы карт остаются как есть.
-	Place(ctx context.Context, slugs []string) error
+	// Place кладёт в папку встроенного проекта организации org схемы слоя образа и файлы карт slugs из образа, чьей папки
+	// там нет: лежащие файлы карт остаются как есть.
+	Place(ctx context.Context, org string, slugs []string) error
 }
 
 type Authorizer interface {
@@ -85,6 +86,7 @@ type UsecaseDeps struct {
 
 	Projects ProjectRepository
 	Fork     StrategyFork
+	Builtin  BuiltinMaps
 	Policy   Authorizer
 	Log      logkit.Logger
 }
@@ -141,8 +143,8 @@ func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (
 	return existing, nil
 }
 
-// ListProjects — страница проектов устройства: встроенный проект первым, за ним по имени, при равных именах — по
-// организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет.
+// ListProjects — страница проектов устройства: встроенные первыми по порядку описи, за ними по имени, при равных именах
+// — по организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет.
 func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
@@ -158,7 +160,7 @@ func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Pag
 	if err != nil {
 		return nil, 0, fmt.Errorf("count projects: %w", err)
 	}
-	list, err := uc.d.Projects.List(ctx, page.Normalize())
+	list, err := uc.d.Projects.List(ctx, page.Normalize(), uc.d.Builtin.Catalog().orgs())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list projects: %w", err)
 	}

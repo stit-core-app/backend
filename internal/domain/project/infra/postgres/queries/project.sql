@@ -22,10 +22,11 @@ RETURNING version, updated_at;
 -- name: ListProjects :many
 SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
 FROM projects
--- Имена — в порядке русского алфавита при любой локали базы: ё рядом с е, латиница — после кириллицы.
-ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-LIMIT $1
-OFFSET $2;
+-- Встроенные — по порядку описи образа. Имена — в порядке русского алфавита при любой локали базы: ё рядом с е,
+-- латиница — после кириллицы.
+ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
+LIMIT sqlc.arg(page_size)
+OFFSET sqlc.arg(page_offset);
 
 -- name: CountProjects :one
 SELECT COUNT(*)

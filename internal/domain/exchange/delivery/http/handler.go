@@ -47,8 +47,8 @@ func Register(api huma.API, h *Handler) {
 		Tags:        []string{"maps"},
 		Summary:     "Карты проекта в базе",
 		Description: "Карты, загруженные из файлов форка, страницами: имя, статус, версия журнала правок, доступ и отметка " +
-			"загрузки; total — сколько карт всего. Первой — карта по умолчанию (default): во встроенном проекте она своя, " +
-			"в остальных — ссылка (link) на встроенный проект, её читают и правят по link.project. Своя карта — без link.",
+			"загрузки; total — сколько карт всего. default — у карты по умолчанию встроенного проекта stit-core, в " +
+			"перечне других проектов её нет.",
 	})), h.listMaps)
 
 	huma.Register(api, getMapErrors.Declare(authgate.Secured(huma.Operation{
@@ -58,7 +58,7 @@ func Register(api huma.API, h *Handler) {
 		Tags:        []string{"maps"},
 		Summary:     "Карта проекта целиком",
 		Description: "Снимок файла map.yaml как есть, порядок списков, версия, неразобранные правки и занятые ими элементы; " +
-			"default — карта по умолчанию встроенного проекта.",
+			"default — карта по умолчанию встроенного проекта stit-core.",
 	})), h.getMap)
 
 	huma.Register(api, editMapErrors.Declare(authgate.Secured(huma.Operation{

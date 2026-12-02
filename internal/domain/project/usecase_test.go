@@ -25,9 +25,13 @@ var connect = project.ConnectProjectInput{Org: "acme", Name: "Акме", Strateg
 const resolved = "/projects/acme/strategy"
 
 // newUC — usecase на строгих моках репозитория и форков и настоящей policy: вызов, которого тест не ждёт, — провал.
-func newUC(t *testing.T, repo *mocks.MockProjectRepository, fork *mocks.MockStrategyFork) *project.Usecase {
+func newUC(t *testing.T, repo *mocks.MockProjectRepository, fork *mocks.MockStrategyFork, builtin ...*mocks.MockBuiltinMaps) *project.Usecase {
 	t.Helper()
-	return project.NewUsecase(project.UsecaseDeps{Projects: repo, Fork: fork, Policy: project.NewPolicy(), Log: logkit.Nop()})
+	b := mocks.NewMockBuiltinMaps(t)
+	if len(builtin) > 0 {
+		b = builtin[0]
+	}
+	return project.NewUsecase(project.UsecaseDeps{Projects: repo, Fork: fork, Builtin: b, Policy: project.NewPolicy(), Log: logkit.Nop()})
 }
 
 func stored(strategy string) *project.Project {
@@ -157,14 +161,16 @@ func TestConnectProject_Refused(t *testing.T) {
 	}
 }
 
-// Страница списка — нормализованная, всего — число проектов.
+// Страница списка — нормализованная, встроенные проекты — по порядку описи, всего — число проектов.
 func TestListProjects(t *testing.T) {
 	t.Parallel()
-	repo := mocks.NewMockProjectRepository(t)
+	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
+	builtin.EXPECT().Catalog().Return(guide).Once()
 	repo.EXPECT().Count(mock.Anything).Return(3, nil).Once()
-	repo.EXPECT().List(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}).Return([]*project.Project{stored(resolved)}, nil).Once()
+	repo.EXPECT().List(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}, []string{"stit-core", "clinic"}).
+		Return([]*project.Project{stored(resolved)}, nil).Once()
 
-	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t), builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 
 	require.NoError(t, err)
 	require.Equal(t, 3, total)
@@ -209,10 +215,11 @@ func TestListProjects_Errors(t *testing.T) {
 	_, _, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
-	repo = mocks.NewMockProjectRepository(t)
+	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
+	builtin.EXPECT().Catalog().Return(project.BuiltinCatalog{}).Once()
 	repo.EXPECT().Count(mock.Anything).Return(1, nil).Once()
-	repo.EXPECT().List(mock.Anything, mock.Anything).Return(nil, failure).Once()
-	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	repo.EXPECT().List(mock.Anything, mock.Anything, []string{}).Return(nil, failure).Once()
+	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t), builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	repo = mocks.NewMockProjectRepository(t)

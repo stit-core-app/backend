@@ -8,14 +8,25 @@ import (
 // builtinLoader — кто загрузил карту встроенного проекта: приложение, на старте и по таймеру.
 const builtinLoader = "приложение"
 
-// LoadBuiltinProject — встроенный проект на старте и по таймеру: он заведён, файлы карт описи, которых нет в базе,
-// лежат в его папке, а карты папки, которых нет в базе, загружены из файлов после проверки утилитой слоя — каждая своей
-// транзакцией. Встроенного проекта на этом устройстве нет — ничего. Отказ карты — в лог, следующие грузятся.
+// LoadBuiltinProject — встроенные проекты на старте и по таймеру: они заведены, файлы карт описи, которых нет в базе,
+// лежат в их папках, а карты папок, которых нет в базе, загружены из файлов после проверки утилитой слоя — каждая своей
+// транзакцией. Встроенных проектов на этом устройстве нет — ничего. Отказ карты — в лог, следующие грузятся.
 func (uc *Usecase) LoadBuiltinProject(ctx context.Context) error {
-	projectID, err := uc.d.Builtin.Ensure(ctx)
-	if err != nil || projectID == "" {
+	ids, err := uc.d.Builtin.Ensure(ctx)
+	if err != nil {
 		return err
 	}
+	for _, projectID := range ids {
+		if err := uc.loadBuiltinMaps(ctx, projectID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadBuiltinMaps — карты папки встроенного проекта, которых нет в базе, — каждая своей транзакцией; отказ карты — в
+// лог, следующие грузятся.
+func (uc *Usecase) loadBuiltinMaps(ctx context.Context, projectID string) error {
 	slugs, err := uc.d.Strategy.Maps(ctx, projectID)
 	if err != nil {
 		return err
@@ -38,7 +49,7 @@ func (uc *Usecase) LoadBuiltinProject(ctx context.Context) error {
 }
 
 // loadBuiltin — карта slug встроенного проекта из файлов его папки, как у «сборки», но папка карты заводится с
-// доступом по описи: карта по умолчанию — только для чтения с первой записи в базе.
+// доступом по описи с первой записи в базе.
 func (uc *Usecase) loadBuiltin(ctx context.Context, projectID, slug string) error {
 	_, files, err := uc.d.Strategy.Check(ctx, projectID, slug)
 	if err != nil {

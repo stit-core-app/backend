@@ -17,12 +17,19 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit/pgtest"
 )
 
-var guideCatalog = project.BuiltinCatalog{
-	Org: "stit-core", Name: "Учебный проект", Root: "/data/projects/stit-core",
-	Maps: []project.BuiltinMap{{Slug: "kak-rabotat", Access: project.AccessReadOnly, Default: true}},
-}
+var guideCatalog = project.BuiltinCatalog{Projects: []project.BuiltinProject{
+	{Org: "stit-core", Name: "stit-core", Root: "/data/projects/stit-core", Maps: []project.BuiltinMap{
+		{Slug: "kak-rabotat", Access: project.AccessReadOnly, Default: true},
+	}},
+	{Org: "clinic", Name: "Сеть клиник", Root: "/data/projects/clinic", Maps: []project.BuiltinMap{
+		{Slug: "zapis-k-vrachu", Access: project.AccessEditable},
+	}},
+}}
 
-var builtinProject = &project.Project{ID: "b1", Org: "stit-core", Strategy: "/data/projects/stit-core", Origin: project.OriginBuiltin}
+var (
+	builtinProject = &project.Project{ID: "b1", Org: "stit-core", Strategy: "/data/projects/stit-core", Origin: project.OriginBuiltin}
+	clinicProject  = &project.Project{ID: "c1", Org: "clinic", Strategy: "/data/projects/clinic", Origin: project.OriginBuiltin}
+)
 
 // newBuiltinPorts — адаптер встроенного проекта поверх настоящего project.Trusted на строгих моках; опись c Catalog
 // отвечает ровно calls раз.
@@ -37,33 +44,36 @@ func newBuiltinPorts(t *testing.T, c project.BuiltinCatalog, calls int) (*builti
 	return newBuiltinAdapter(trusted), m, b
 }
 
-// Встроенный проект — его ID; на этом устройстве его нет — пусто.
+// Встроенные проекты — их ID по порядку описи; на этом устройстве их нет — пусто.
 func TestBuiltinAdapter_Ensure(t *testing.T) {
 	t.Parallel()
 	a, m, b := newBuiltinPorts(t, guideCatalog, 1)
 	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinProject, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{{Slug: "kak-rabotat"}}, nil).Once()
-	b.EXPECT().Place(mock.Anything, []string{}).Return(nil).Once()
+	b.EXPECT().Place(mock.Anything, "stit-core", []string{}).Return(nil).Once()
+	m.projects.EXPECT().GetByOrg(mock.Anything, "clinic").Return(clinicProject, nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "c1").Return([]*project.MapFolder{{Slug: "zapis-k-vrachu"}}, nil).Once()
+	b.EXPECT().Place(mock.Anything, "clinic", []string{}).Return(nil).Once()
 
-	id, err := a.Ensure(context.Background())
+	ids, err := a.Ensure(context.Background())
 
 	require.NoError(t, err)
-	require.Equal(t, "b1", id)
+	require.Equal(t, []string{"b1", "c1"}, ids)
 
 	none, _, _ := newBuiltinPorts(t, project.BuiltinCatalog{}, 1)
-	id, err = none.Ensure(context.Background())
+	ids, err = none.Ensure(context.Background())
 	require.NoError(t, err)
-	require.Empty(t, id)
+	require.Empty(t, ids)
 }
 
-// Любая ошибка EnsureBuiltinProject из TrustedErrors и сбой инфраструктуры — встроенный проект недоступен: причина —
+// Любая ошибка EnsureBuiltinProjects из TrustedErrors и сбой инфраструктуры — встроенные проекты недоступны: причина —
 // текстом, sentinel'ы project до exchange не доходят.
 func TestBuiltinAdapter_EnsureErrors(t *testing.T) {
 	t.Parallel()
-	for _, outcome := range append(slices.Clone(project.TrustedErrors["EnsureBuiltinProject"]), errors.New("db down")) {
+	for _, outcome := range append(slices.Clone(project.TrustedErrors["EnsureBuiltinProjects"]), errors.New("db down")) {
 		a, m, b := newBuiltinPorts(t, guideCatalog, 1)
 		m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
-		b.EXPECT().Place(mock.Anything, mock.Anything).Return(outcome).Once()
+		b.EXPECT().Place(mock.Anything, "stit-core", mock.Anything).Return(outcome).Once()
 
 		_, err := a.Ensure(context.Background())
 
@@ -107,7 +117,7 @@ func TestBuiltinAdapter_Record(t *testing.T) {
 	}
 }
 
-// Карта по умолчанию — проект, организация и папка в типах exchange; её нет — nil; сбой — как есть.
+// Карта по умолчанию — проект и папка в типах exchange; её нет — nil; сбой — как есть.
 func TestBuiltinAdapter_Default(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -121,7 +131,7 @@ func TestBuiltinAdapter_Default(t *testing.T) {
 	got, err := a.Default(context.Background())
 
 	require.NoError(t, err)
-	require.Equal(t, &exchange.DefaultMap{ProjectID: "b1", Org: "stit-core", Folder: exchange.Folder{
+	require.Equal(t, &exchange.DefaultMap{ProjectID: "b1", Folder: exchange.Folder{
 		Slug: "kak-rabotat", Access: "read-only", ReadOnlyReason: "пример", Sync: "ok", Loaded: &exchange.Stamp{By: "приложение", At: at},
 	}}, got)
 

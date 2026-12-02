@@ -101,22 +101,24 @@ func (_c *MockBuiltin_Default_Call) RunAndReturn(run func(ctx context.Context) (
 }
 
 // Ensure provides a mock function for the type MockBuiltin
-func (_mock *MockBuiltin) Ensure(ctx context.Context) (string, error) {
+func (_mock *MockBuiltin) Ensure(ctx context.Context) ([]string, error) {
 	ret := _mock.Called(ctx)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Ensure")
 	}
 
-	var r0 string
+	var r0 []string
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) (string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]string, error)); ok {
 		return returnFunc(ctx)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) string); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []string); ok {
 		r0 = returnFunc(ctx)
 	} else {
-		r0 = ret.Get(0).(string)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
 		r1 = returnFunc(ctx)
@@ -150,12 +152,12 @@ func (_c *MockBuiltin_Ensure_Call) Run(run func(ctx context.Context)) *MockBuilt
 	return _c
 }
 
-func (_c *MockBuiltin_Ensure_Call) Return(s string, err error) *MockBuiltin_Ensure_Call {
-	_c.Call.Return(s, err)
+func (_c *MockBuiltin_Ensure_Call) Return(strings []string, err error) *MockBuiltin_Ensure_Call {
+	_c.Call.Return(strings, err)
 	return _c
 }
 
-func (_c *MockBuiltin_Ensure_Call) RunAndReturn(run func(ctx context.Context) (string, error)) *MockBuiltin_Ensure_Call {
+func (_c *MockBuiltin_Ensure_Call) RunAndReturn(run func(ctx context.Context) ([]string, error)) *MockBuiltin_Ensure_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -8,24 +8,25 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 )
 
-// builtinAdapter — порт exchange Builtin к домену project: встроенный проект и карта по умолчанию.
+// builtinAdapter — порт exchange Builtin к домену project: встроенные проекты и карта по умолчанию.
 type builtinAdapter struct {
 	projects *project.Trusted
 }
 
 func newBuiltinAdapter(p *project.Trusted) *builtinAdapter { return &builtinAdapter{projects: p} }
 
-// Ensure — ID встроенного проекта, пусто — его нет. Любой отказ — встроенный проект недоступен, остальное работает:
-// причина — текстом для лога, без sentinel'ов project.
-func (a *builtinAdapter) Ensure(ctx context.Context) (string, error) {
-	p, err := a.projects.EnsureBuiltinProject(ctx)
+// Ensure — ID встроенных проектов по порядку описи, пусто — их нет. Любой отказ — встроенные проекты недоступны,
+// остальное работает: причина — текстом для лога, без sentinel'ов project.
+func (a *builtinAdapter) Ensure(ctx context.Context) ([]string, error) {
+	list, err := a.projects.EnsureBuiltinProjects(ctx)
 	if err != nil {
-		return "", fmt.Errorf("%w: built-in project: %s", exchange.ErrStrategyUnavailable, err.Error())
+		return nil, fmt.Errorf("%w: built-in project: %s", exchange.ErrStrategyUnavailable, err.Error())
 	}
-	if p == nil {
-		return "", nil
+	ids := make([]string, len(list))
+	for i, p := range list {
+		ids[i] = p.ID
 	}
-	return p.ID, nil
+	return ids, nil
 }
 
 // Record — новая папка карты встроенного проекта с доступом по описи и загрузкой её файлов в транзакции вызывающего.
@@ -45,5 +46,5 @@ func (a *builtinAdapter) Default(ctx context.Context) (*exchange.DefaultMap, err
 	if err != nil || d == nil {
 		return nil, err
 	}
-	return &exchange.DefaultMap{ProjectID: d.Project.ID, Org: d.Project.Org, Folder: folderOf(d.Folder)}, nil
+	return &exchange.DefaultMap{ProjectID: d.Project.ID, Folder: folderOf(d.Folder)}, nil
 }

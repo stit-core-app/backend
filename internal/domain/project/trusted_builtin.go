@@ -6,36 +6,45 @@ import (
 	"slices"
 )
 
-// EnsureBuiltinProject — встроенный проект из описи образа: заведён, путь — его папка в папке данных приложения, файлы
-// карт описи, которых нет в базе, лежат в ней (лежащие файлы не трогаются). nil — встроенного проекта на этом
-// устройстве нет; организацию держит подключённый проект — ErrBuiltInProject.
-func (t *Trusted) EnsureBuiltinProject(ctx context.Context) (*Project, error) {
-	c := t.d.Builtin.Catalog()
-	if c.Root == "" {
-		return nil, nil
+// EnsureBuiltinProjects — встроенные проекты из описи образа по её порядку: заведены, путь каждого — его папка в папке
+// данных приложения, файлы карт описи, которых нет в базе, лежат в ней (лежащие файлы не трогаются). Пусто — встроенных
+// проектов на этом устройстве нет; организацию держит подключённый проект — ErrBuiltInProject.
+func (t *Trusted) EnsureBuiltinProjects(ctx context.Context) ([]*Project, error) {
+	out := []*Project{}
+	for _, bp := range t.d.Builtin.Catalog().Projects {
+		p, err := ensureBuiltin(ctx, t.d, bp)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
 	}
-	p, err := t.d.Projects.GetByOrg(ctx, c.Org)
+	return out, nil
+}
+
+// ensureBuiltin — встроенный проект bp описи: заведён, путь — его папка, файлы карт, которых нет в базе, — в ней.
+func ensureBuiltin(ctx context.Context, d TrustedDeps, bp BuiltinProject) (*Project, error) {
+	p, err := d.Projects.GetByOrg(ctx, bp.Org)
 	inBase := []*MapFolder{}
 	switch {
 	case errors.Is(err, ErrNotFound):
-		p, err = NewBuiltinProject(c.Org, c.Name, c.Root)
+		p, err = NewBuiltinProject(bp.Org, bp.Name, bp.Root)
 	case err == nil && p.Origin != OriginBuiltin:
 		return nil, ErrBuiltInProject
 	case err == nil:
-		inBase, err = t.d.Folders.List(ctx, p.ID)
+		inBase, err = d.Folders.List(ctx, p.ID)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := t.d.Builtin.Place(ctx, c.missing(inBase)); err != nil {
+	if err := d.Builtin.Place(ctx, bp.Org, bp.missing(inBase)); err != nil {
 		return nil, err
 	}
 	switch {
 	case p.ID == "":
-		err = t.d.Projects.Insert(ctx, p)
-	case p.Strategy != c.Root:
-		p.Strategy = c.Root
-		err = t.d.Projects.UpdateStrategy(ctx, p)
+		err = d.Projects.Insert(ctx, p)
+	case p.Strategy != bp.Root:
+		p.Strategy = bp.Root
+		err = d.Projects.UpdateStrategy(ctx, p)
 	}
 	if err != nil {
 		return nil, err
@@ -55,7 +64,8 @@ func (t *Trusted) RecordBuiltinMapFolder(
 	if p.Origin != OriginBuiltin {
 		return nil, ErrNotFound
 	}
-	access, reason := t.d.Builtin.Catalog().access(slug)
+	bp, _ := t.d.Builtin.Catalog().project(p.Org)
+	access, reason := bp.access(slug)
 	var folder *MapFolder
 	err = t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		_, err := syncFolder(txCtx, t.d.Folders, RecordMapFolderSyncInput{
@@ -75,14 +85,14 @@ func (t *Trusted) RecordBuiltinMapFolder(
 }
 
 // DefaultMap — карта по умолчанию: встроенный проект и папка карты описи с отметкой «по умолчанию» в базе. nil — её
-// нет: встроенного проекта нет на этом устройстве или в базе, в описи нет карты по умолчанию или её нет в базе.
+// нет: встроенных проектов нет на этом устройстве, в описи нет карты по умолчанию, её проект в базе не встроенный или
+// его и папки карты в базе нет.
 func (t *Trusted) DefaultMap(ctx context.Context) (*DefaultMap, error) {
-	c := t.d.Builtin.Catalog()
-	slug := c.defaultSlug()
-	if c.Root == "" || slug == "" {
+	org, slug := t.d.Builtin.Catalog().defaultMap()
+	if slug == "" {
 		return nil, nil
 	}
-	p, err := t.d.Projects.GetByOrg(ctx, c.Org)
+	p, err := t.d.Projects.GetByOrg(ctx, org)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, nil

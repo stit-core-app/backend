@@ -128,26 +128,25 @@ func TestListMaps_OK(t *testing.T) {
 		`"total":5,"page":2,"size":2}`, resp.Body.String())
 }
 
-// Карта по умолчанию в чужом перечне — с отметкой и ссылкой на проект, где она живёт.
-func TestListMaps_DefaultLink(t *testing.T) {
+// Карта по умолчанию в перечне встроенного проекта — с отметкой.
+func TestListMaps_Default(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
 	guide := exchange.MapCard{
 		Summary: exchange.MapSummary{
 			Slug: "kak-rabotat", Name: "Как работать со stit-core", Status: "draft", Default: true,
-			Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "пример", Sync: "ok"},
+			Folder: exchange.Folder{Access: "editable", Sync: "ok"},
 		},
-		Modality: "гибрид", Link: &exchange.Link{ProjectID: "00000000-0000-4000-8000-000000000002", Org: "stit-core"},
+		Modality: "гибрид",
 	}
-	uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 1, Size: 20}).Return([]exchange.MapCard{guide}, 1, nil).Once()
+	uc.EXPECT().ListMaps(mock.Anything, "b1", paging.Page{Number: 1, Size: 20}).Return([]exchange.MapCard{guide}, 1, nil).Once()
 
-	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps")
+	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/b1/maps")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":[{"map":"kak-rabotat","ref":"xpm:map:kak-rabotat","name":"Как работать со stit-core",`+
-		`"status":"draft","version":0,"default":true,"folder":{"access":"read-only","read_only_reason":"пример","sync":"ok"},`+
-		`"modality":"гибрид","pending_count":0,"link":{"project":"00000000-0000-4000-8000-000000000002","org":"stit-core"}}],`+
-		`"total":1,"page":1,"size":20}`, resp.Body.String())
+		`"status":"draft","version":0,"default":true,"folder":{"access":"editable","sync":"ok"},`+
+		`"modality":"гибрид","pending_count":0}],"total":1,"page":1,"size":20}`, resp.Body.String())
 }
 
 func TestGetMap_OK(t *testing.T) {

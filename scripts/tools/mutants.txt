@@ -17,18 +17,18 @@
 
 ## project-801 builtin — access: все карты описи — только для чтения
 internal/domain/project/builtin.go
-- if i >= 0 && c.Maps[i].Access == AccessReadOnly {
+- if i >= 0 && p.Maps[i].Access == AccessReadOnly {
 + if i >= 0 {
 
 ## project-802 builtin — access: карта вне описи — только для чтения
 internal/domain/project/builtin.go
-- if i >= 0 && c.Maps[i].Access == AccessReadOnly {
-+ if i < 0 || c.Maps[i].Access == AccessReadOnly {
+- if i >= 0 && p.Maps[i].Access == AccessReadOnly {
++ if i < 0 || p.Maps[i].Access == AccessReadOnly {
 
-## project-803 builtin — defaultSlug: карта по умолчанию — первая карта описи
+## project-803 builtin — defaultMap: карта по умолчанию — первая карта проекта описи
 internal/domain/project/builtin.go
-- i := slices.IndexFunc(c.Maps, func(m BuiltinMap) bool { return m.Default })
-+ i := slices.IndexFunc(c.Maps, func(m BuiltinMap) bool { return true })
+- if i := slices.IndexFunc(p.Maps, func(m BuiltinMap) bool { return m.Default }); i >= 0 {
++ if i := slices.IndexFunc(p.Maps, func(m BuiltinMap) bool { return true }); i >= 0 {
 
 ## project-804 builtin — order: порядок описи перевёрнут
 internal/domain/project/builtin.go
@@ -37,7 +37,7 @@ internal/domain/project/builtin.go
 
 ## project-805 builtin — order: карты вне описи — первыми
 internal/domain/project/builtin.go
-- return len(c.Maps)
+- return len(p.Maps)
 + return -1
 
 ## project-806 builtin — missing: папки в базе не учитываются
@@ -45,43 +45,44 @@ internal/domain/project/builtin.go
 - if !slices.ContainsFunc(inBase, func(f *MapFolder) bool { return f.Slug == m.Slug }) {
 + if !slices.ContainsFunc(inBase[:0], func(f *MapFolder) bool { return f.Slug == m.Slug }) {
 
-## project-807 trusted — EnsureBuiltinProject: без папки встроенного проекта он заводится
+## project-807 trusted — EnsureBuiltinProjects: заводится только первый проект описи
 internal/domain/project/trusted_builtin.go
-- if c.Root == "" {
-+ if c.Root == "" && false {
+- out = append(out, p)
++ out = append(out, p)
++ break
 
 ## project-808 trusted — EnsureBuiltinProject: организация подключённого проекта не отказ
 internal/domain/project/trusted_builtin.go
 - case err == nil && p.Origin != OriginBuiltin:
 + case err == nil && p.Origin != OriginBuiltin && false:
 
-## project-809 trusted — EnsureBuiltinProject: кладутся все карты описи, а не те, которых нет в базе
+## project-809 trusted — EnsureBuiltinProjects: кладутся все карты описи, а не те, которых нет в базе
 internal/domain/project/trusted_builtin.go
-- if err := t.d.Builtin.Place(ctx, c.missing(inBase)); err != nil {
-+ if err := t.d.Builtin.Place(ctx, c.missing(inBase[:0])); err != nil {
+- if err := d.Builtin.Place(ctx, bp.Org, bp.missing(inBase)); err != nil {
++ if err := d.Builtin.Place(ctx, bp.Org, bp.missing(inBase[:0])); err != nil {
 
-## project-810 trusted — EnsureBuiltinProject: отказ Place пропущен
+## project-810 trusted — EnsureBuiltinProjects: отказ Place пропущен
 internal/domain/project/trusted_builtin.go
-- if err := t.d.Builtin.Place(ctx, c.missing(inBase)); err != nil {
-+ if err := t.d.Builtin.Place(ctx, c.missing(inBase)); err != nil && false {
+- if err := d.Builtin.Place(ctx, bp.Org, bp.missing(inBase)); err != nil {
++ if err := d.Builtin.Place(ctx, bp.Org, bp.missing(inBase)); err != nil && false {
 
-## project-811 trusted — EnsureBuiltinProject: путь проекта не следует за папкой данных
+## project-811 trusted — EnsureBuiltinProjects: путь проекта не следует за папкой данных
 internal/domain/project/trusted_builtin.go
-- case p.Strategy != c.Root:
+- case p.Strategy != bp.Root:
 + case false:
 
-## project-812 trusted — EnsureBuiltinProject: новый путь не ставится
+## project-812 trusted — EnsureBuiltinProjects: новый путь не ставится
 internal/domain/project/trusted_builtin.go
-- p.Strategy = c.Root
-- err = t.d.Projects.UpdateStrategy(ctx, p)
-+ err = t.d.Projects.UpdateStrategy(ctx, p)
+- p.Strategy = bp.Root
+- err = d.Projects.UpdateStrategy(ctx, p)
++ err = d.Projects.UpdateStrategy(ctx, p)
 
-## project-813 trusted — EnsureBuiltinProject: отказ записи проекта пропущен
+## project-813 trusted — EnsureBuiltinProjects: отказ записи проекта пропущен
 internal/domain/project/trusted_builtin.go
-- err = t.d.Projects.UpdateStrategy(ctx, p)
+- err = d.Projects.UpdateStrategy(ctx, p)
 - }
 - if err != nil {
-+ err = t.d.Projects.UpdateStrategy(ctx, p)
++ err = d.Projects.UpdateStrategy(ctx, p)
 + }
 + if err != nil && false {
 
@@ -94,8 +95,8 @@ internal/domain/project/trusted_builtin.go
 
 ## project-815 trusted — RecordBuiltinMapFolder: доступ не по описи
 internal/domain/project/trusted_builtin.go
-- access, reason := t.d.Builtin.Catalog().access(slug)
-+ access, reason := t.d.Builtin.Catalog().access(slug + "-")
+- access, reason := bp.access(slug)
++ access, reason := bp.access(slug + "-")
 
 ## project-816 trusted — RecordBuiltinMapFolder: загрузка не отмечается
 internal/domain/project/trusted_builtin.go
@@ -104,10 +105,14 @@ internal/domain/project/trusted_builtin.go
 + if err == nil && false {
 + folder, err = syncFolder(
 
-## project-817 trusted — DefaultMap: без папки встроенного проекта карта по умолчанию ищется
+## project-817 trusted — DefaultMap: без карты по умолчанию в описи она ищется
 internal/domain/project/trusted_builtin.go
-- if c.Root == "" || slug == "" {
-+ if slug == "" {
+- if slug == "" {
+- return nil, nil
+- }
++ if slug == "" && false {
++ return nil, nil
++ }
 
 ## project-818 trusted — DefaultMap: карта по умолчанию — у подключённого проекта
 internal/domain/project/trusted_builtin.go
@@ -121,7 +126,7 @@ internal/domain/project/trusted_builtin.go
 - if i < 0 {
 + if i < 0 && false {
 
-## project-820 trusted — DefaultMap: нет встроенного проекта в базе — отказ
+## project-820 trusted — DefaultMap: проекта карты нет в базе — отказ
 internal/domain/project/trusted_builtin.go
 - case errors.Is(err, ErrNotFound):
 - return nil, nil
@@ -143,25 +148,25 @@ internal/domain/project/entity.go
 - p.Origin = OriginBuiltin
 + p.Origin = OriginConnected
 
-## project-824 sql — ListProjects: встроенный проект не первым
+## project-824 sql — ListProjects: встроенный проект вне описи — среди проектов заказчиков
 internal/domain/project/infra/postgres/queries/project.sql
-- ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-+ ORDER BY name COLLATE "ru-x-icu", org
+- ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
++ ORDER BY array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
 
 ## project-865 sql — ListProjects: имена — в порядке локали базы, а не русского алфавита
 internal/domain/project/infra/postgres/queries/project.sql
-- ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-+ ORDER BY origin = 'builtin' DESC, name, org
+- ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
++ ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name, org
 
 ## project-866 sql — ListProjects: равные имена — по организации в обратном порядке
 internal/domain/project/infra/postgres/queries/project.sql
-- ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-+ ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org DESC
+- ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
++ ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org DESC
 
 ## project-867 sql — ListProjects: проекты — по организации, а не по имени
 internal/domain/project/infra/postgres/queries/project.sql
-- ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-+ ORDER BY origin = 'builtin' DESC, org
+- ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
++ ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), org
 
 ## project-825 delivery/http — PROJECT_BUILTIN: не конфликт
 internal/domain/project/delivery/http/handler.go
@@ -185,28 +190,28 @@ internal/domain/project/infra/strategyfork/forks.go
 
 ## project-833 strategyfork — NewForks: отказ файлов карты описи пропущен
 internal/domain/project/infra/strategyfork/forks.go
-- if f.images[mm.Slug], err = readImage(dir, mm.Slug); err != nil {
-+ if f.images[mm.Slug], err = readImage(dir, mm.Slug); err != nil && false {
+- if f.images[mp.Org+"/"+mm.Slug], err = readImage(dir, mp.Org, mm.Slug); err != nil {
++ if f.images[mp.Org+"/"+mm.Slug], err = readImage(dir, mp.Org, mm.Slug); err != nil && false {
 
-## project-834 strategyfork — NewForks: опись без карт — встроенный проект
+## project-834 strategyfork — NewForks: проект описи без карт — встроенный
 internal/domain/project/infra/strategyfork/forks.go
-- if len(m.Maps) == 0 {
-+ if len(m.Maps) == 0 && false {
+- if len(bp.Maps) > 0 {
++ if len(bp.Maps) >= 0 {
 
 ## project-835 strategyfork — NewForks: папки встроенного проекта нет в описи
 internal/domain/project/infra/strategyfork/forks.go
-- f.catalog.Root = filepath.Join(projectsDir, m.Org)
-+ f.catalog.Root = filepath.Join(projectsDir, m.Org)[:0]
+- bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Root: filepath.Join(projectsDir, mp.Org)}
++ bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Root: filepath.Join(projectsDir, mp.Org)[:0]}
 
 ## project-836 strategyfork — NewForks: папку данных не создать — пропущено
 internal/domain/project/infra/strategyfork/forks.go
 - if f.unavailable == nil {
 + if true {
 
-## project-837 strategyfork — NewForks: папка встроенного проекта не создаётся
+## project-837 strategyfork — NewForks: отказ создания папки встроенного проекта пропущен
 internal/domain/project/infra/strategyfork/forks.go
-- f.unavailable = os.MkdirAll(f.catalog.Root, 0o750)
-+ f.unavailable = nil
+- f.unavailable = cmp.Or(f.unavailable, os.MkdirAll(bp.Root, 0o750))
++ _ = os.MkdirAll(bp.Root, 0o750)
 
 ## project-838 strategyfork — NewForks: утилита встроенного проекта — без его папки
 internal/domain/project/infra/strategyfork/forks.go
@@ -246,18 +251,18 @@ internal/domain/project/infra/strategyfork/forks.go
 
 ## project-846 strategyfork — readManifest: организация не kebab-case принята
 internal/domain/project/infra/strategyfork/forks.go
-- if !kebab.MatchString(m.Org) || m.Name == "" || defaults > 1 {
-+ if m.Name == "" || defaults > 1 {
+- if !kebab.MatchString(mp.Org) || slices.Contains(orgs, mp.Org) || mp.Name == "" {
++ if slices.Contains(orgs, mp.Org) || mp.Name == "" {
 
-## project-847 strategyfork — readManifest: опись без имени принята
+## project-847 strategyfork — readManifest: проект без имени принят
 internal/domain/project/infra/strategyfork/forks.go
-- if !kebab.MatchString(m.Org) || m.Name == "" || defaults > 1 {
-+ if !kebab.MatchString(m.Org) || defaults > 1 {
+- if !kebab.MatchString(mp.Org) || slices.Contains(orgs, mp.Org) || mp.Name == "" {
++ if !kebab.MatchString(mp.Org) || slices.Contains(orgs, mp.Org) {
 
 ## project-848 strategyfork — readManifest: две карты по умолчанию приняты
 internal/domain/project/infra/strategyfork/forks.go
-- if !kebab.MatchString(m.Org) || m.Name == "" || defaults > 1 {
-+ if !kebab.MatchString(m.Org) || m.Name == "" || defaults > 2 {
+- if defaults > 1 {
++ if defaults > 2 {
 
 ## project-849 strategyfork — readImage: нет файла слоя — карта без него
 internal/domain/project/infra/strategyfork/forks.go
@@ -273,6 +278,58 @@ internal/domain/project/infra/strategyfork/forks.go
 internal/domain/project/infra/strategyfork/forks.go
 - {"map.md", "docs/xpm/" + slug + "/map.md"},
 + {"map.md", "docs/xpm/" + slug + "/view.md"},
+
+## project-869 trusted — RecordBuiltinMapFolder: доступ — по описи другого проекта
+internal/domain/project/trusted_builtin.go
+- bp, _ := t.d.Builtin.Catalog().project(p.Org)
+- access, reason := bp.access(slug)
++ bp, _ := t.d.Builtin.Catalog().project("clinic")
++ access, reason := bp.access(slug)
+
+## project-873 builtin — orgs: порядок встроенных проектов — по именам
+internal/domain/project/builtin.go
+- out[i] = p.Org
++ out[i] = p.Name
+
+## project-874 builtin — project: встроенный проект — всегда первый проект описи
+internal/domain/project/builtin.go
+- i := slices.IndexFunc(c.Projects, func(p BuiltinProject) bool { return p.Org == org })
++ i := slices.IndexFunc(c.Projects, func(p BuiltinProject) bool { return true })
+
+## project-875 sql — ListProjects: встроенные проекты — в обратном порядке описи
+internal/domain/project/infra/postgres/queries/project.sql
+- ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
++ ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org) DESC, name COLLATE "ru-x-icu", org
+
+## project-876 usecase — ListProjects: порядок описи не передан
+internal/domain/project/usecase.go
+- list, err := uc.d.Projects.List(ctx, page.Normalize(), uc.d.Builtin.Catalog().orgs())
++ list, err := uc.d.Projects.List(ctx, page.Normalize(), nil)
+
+## project-877 strategyfork — readManifest: повтор организации принят
+internal/domain/project/infra/strategyfork/forks.go
+- if !kebab.MatchString(mp.Org) || slices.Contains(orgs, mp.Org) || mp.Name == "" {
++ if !kebab.MatchString(mp.Org) || mp.Name == "" {
+
+## project-878 strategyfork — Place: организации нет в описи — паника
+internal/domain/project/infra/strategyfork/forks.go
+- if at < 0 {
++ if at < 0 && false {
+
+## project-879 strategyfork — Place: файлы любого проекта — в папку первого
+internal/domain/project/infra/strategyfork/forks.go
+- root := f.catalog.Projects[at].Root
++ root := f.catalog.Projects[0].Root
+
+## project-880 strategyfork — Place: файлы карты — из образа другого проекта
+internal/domain/project/infra/strategyfork/forks.go
+- files = append(files, f.images[org+"/"+slug]...)
++ files = append(files, f.images["stit-core/"+slug]...)
+
+## project-881 trusted — ListMapFolders: папки встроенного проекта — по описи другого проекта
+internal/domain/project/trusted.go
+- bp, _ := t.d.Builtin.Catalog().project(p.Org)
++ bp, _ := t.d.Builtin.Catalog().project("stit-core")
 
 ## project-851 strategyfork — Place: без папки встроенного проекта — паника
 internal/domain/project/infra/strategyfork/forks.go
@@ -342,8 +399,8 @@ internal/domain/project/infra/strategyfork/forks.go
 
 ## project-864 strategyfork — Place: файлы карт на диске не читаются — не кладутся
 internal/domain/project/infra/strategyfork/forks.go
-- files = append(files, f.images[slug]...)
-+ files = append(files, f.images[slug][:0]...)
+- files = append(files, f.images[org+"/"+slug]...)
++ files = append(files, f.images[org+"/"+slug][:0]...)
 
 ## LT801 platform/layertool — Contains: путь внутри папки проектов — снаружи
 internal/platform/layertool/place.go
@@ -382,47 +439,6 @@ internal/platform/layertool/place.go
 - if err := r.MkdirAll(dir, 0o750); err != nil {
 + if err := r.MkdirAll(dir, 0o750); err != nil && false {
 
-## exchange-801 usecase — ListMaps: встроенный проект ссылается сам на себя
-internal/domain/exchange/usecase.go
-- if def != nil && def.ProjectID != projectID {
-+ if def != nil {
-
-## exchange-802 usecase — ListMaps: без карты по умолчанию — паника
-internal/domain/exchange/usecase.go
-- if def != nil && def.ProjectID != projectID {
-+ if def.ProjectID != projectID {
-
-## exchange-803 usecase — ListMaps: ссылка не в счёте карт
-internal/domain/exchange/usecase.go
-- total := len(folders) + link
-+ total := len(folders)
-
-## exchange-804 usecase — ListMaps: свои карты без сдвига на ссылку
-internal/domain/exchange/usecase.go
-- folders[max(start-link, 0):max(end-link, 0)]
-+ folders[max(start, 0):max(end, 0)]
-
-## exchange-805 usecase — ListMaps: ссылка на каждой странице
-internal/domain/exchange/usecase.go
-- if link == 1 && start == 0 {
-+ if link == 1 {
-
-## exchange-806 usecase — ListMaps: ссылка без адреса проекта
-internal/domain/exchange/usecase.go
-- linked[0].Link = &Link{ProjectID: def.ProjectID, Org: def.Org}
-
-## exchange-807 usecase — ListMaps: сводка ссылки — из своего проекта
-internal/domain/exchange/usecase.go
-- linked, err := uc.cards(ctx, def.ProjectID, []Folder{def.Folder}, def)
-+ linked, err := uc.cards(ctx, projectID, []Folder{def.Folder}, def)
-
-## exchange-808 usecase — ListMaps: отказ сводки ссылки пропущен
-internal/domain/exchange/usecase.go
-- linked, err := uc.cards(ctx, def.ProjectID, []Folder{def.Folder}, def)
-- if err != nil {
-+ linked, err := uc.cards(ctx, def.ProjectID, []Folder{def.Folder}, def)
-+ if err != nil && false {
-
 ## exchange-809 usecase — ListMaps: отказ карты по умолчанию пропущен
 internal/domain/exchange/usecase.go
 - def, err := uc.d.Builtin.Default(ctx)
@@ -460,10 +476,10 @@ internal/domain/exchange/usecase.go
 internal/domain/exchange/usecase.go
 - Default: isDefault(def, projectID, f.Slug),
 
-## exchange-815 usecase — LoadBuiltinProject: пустой ID — проект
+## exchange-815 usecase — LoadBuiltinProject: отказ карт встроенного проекта пропущен
 internal/domain/exchange/usecase_builtin.go
-- if err != nil || projectID == "" {
-+ if err != nil {
+- if err := uc.loadBuiltinMaps(ctx, projectID); err != nil {
++ if err := uc.loadBuiltinMaps(ctx, projectID); err != nil && false {
 
 ## exchange-817 usecase — LoadBuiltinProject: карты в базе грузятся снова
 internal/domain/exchange/usecase_builtin.go
@@ -540,13 +556,13 @@ internal/domain/exchange/usecase_builtin.go
 
 ## exchange-830 adapters — Builtin.Ensure: ошибка project наружу
 internal/domain/exchange/module/adapters_builtin.go
-- return "", fmt.Errorf("%w: built-in project: %s", exchange.ErrStrategyUnavailable, err.Error())
-+ return "", fmt.Errorf("%w: built-in project: %w", exchange.ErrStrategyUnavailable, err)
+- return nil, fmt.Errorf("%w: built-in project: %s", exchange.ErrStrategyUnavailable, err.Error())
++ return nil, fmt.Errorf("%w: built-in project: %w", exchange.ErrStrategyUnavailable, err)
 
-## exchange-831 adapters — Builtin.Ensure: нет встроенного проекта — паника
+## exchange-831 adapters — Builtin.Ensure: ID встроенных проектов не по порядку описи
 internal/domain/exchange/module/adapters_builtin.go
-- if p == nil {
-+ if p == nil && false {
+- ids[i] = p.ID
++ ids[len(ids)-1-i] = p.ID
 
 ## exchange-832 adapters — Builtin.Record: отпечатки файлов теряются
 internal/domain/exchange/module/adapters_builtin.go
@@ -568,20 +584,20 @@ internal/domain/exchange/module/adapters_builtin.go
 - if err != nil || d == nil {
 + if err != nil {
 
-## exchange-836 adapters — Builtin.Default: организация — ID проекта
-internal/domain/exchange/module/adapters_builtin.go
-- Org: d.Project.Org,
-+ Org: d.Project.ID,
-
 ## exchange-837 delivery/http — FromSummary: отметка карты по умолчанию теряется
 internal/domain/exchange/delivery/http/dto.go
 - s.Version, s.Default
 + s.Version, false
 
-## exchange-838 delivery/http — FromCard: ссылка теряется
-internal/domain/exchange/delivery/http/dto.go
-- if c.Link != nil {
-+ if c.Link != nil && false {
+## exchange-839 usecase — LoadBuiltinProject: грузится только первый встроенный проект
+internal/domain/exchange/usecase_builtin.go
+- for _, projectID := range ids {
++ for _, projectID := range ids[:min(len(ids), 1)] {
+
+## exchange-841 usecase — ListMaps: страница — всегда с первой карты
+internal/domain/exchange/usecase.go
+- folders[min(page.Offset(), len(folders)):min(page.Offset()+page.Size, len(folders))]
++ folders[min(0, len(folders)):min(page.Offset()+page.Size, len(folders))]
 
 ## M02 entity — CanLogin: allow-list → deny-list
 internal/domain/user/entity.go
@@ -2927,8 +2943,8 @@ internal/domain/project/usecase.go
 
 ## project-10 usecase — ListProjects: страница не нормализуется
 internal/domain/project/usecase.go
-- list, err := uc.d.Projects.List(ctx, page.Normalize())
-+ list, err := uc.d.Projects.List(ctx, page)
+- list, err := uc.d.Projects.List(ctx, page.Normalize(), uc.d.Builtin.Catalog().orgs())
++ list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs())
 
 ## project-11 usecase — ListProjects: всего — длина страницы
 internal/domain/project/usecase.go
@@ -3048,8 +3064,8 @@ internal/domain/project/infra/postgres/queries/project.sql
 
 ## project-33 sql — ListProjects: порядок перевёрнут
 internal/domain/project/infra/postgres/queries/project.sql
-- ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-+ ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu" DESC, org
+- ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu", org
++ ORDER BY origin = 'builtin' DESC, array_position(sqlc.arg(builtin)::text[], org), name COLLATE "ru-x-icu" DESC, org
 
 ## project-34 migration — путь к форку не уникален
 migrations/0010_projects.up.sql
@@ -6806,12 +6822,12 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## exchange-67 usecase — ListMaps: страница не режется
 internal/domain/exchange/usecase.go
-- start, end := min(page.Offset(), total), min(page.Offset()+page.Size, total)
-+ start, end := min(page.Offset(), total), total
+- folders[min(page.Offset(), len(folders)):min(page.Offset()+page.Size, len(folders))]
++ folders[min(page.Offset(), len(folders)):len(folders)]
 
 ## exchange-68 usecase — ListMaps: всего — размер страницы
 internal/domain/exchange/usecase.go
-- return out, total, nil
+- return out, len(folders), nil
 + return out, len(out), nil
 
 ## exchange-69 usecase — ListMaps: папка без журнала принята

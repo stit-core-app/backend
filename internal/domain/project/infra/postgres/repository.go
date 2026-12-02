@@ -76,8 +76,10 @@ func (r *Repository) UpdateStrategy(ctx context.Context, p *project.Project) err
 	return nil
 }
 
-func (r *Repository) List(ctx context.Context, page paging.Page) ([]*project.Project, error) {
-	rows, err := r.q.ListProjects(ctx, db.ListProjectsParams{Limit: int32(page.Size), Offset: int32(page.Offset())})
+func (r *Repository) List(ctx context.Context, page paging.Page, builtin []string) ([]*project.Project, error) {
+	rows, err := r.q.ListProjects(ctx, db.ListProjectsParams{
+		Builtin: builtin, PageSize: int32(page.Size), PageOffset: int32(page.Offset()),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("project repo: list: %w", err)
 	}

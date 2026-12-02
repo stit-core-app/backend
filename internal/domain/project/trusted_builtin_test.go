@@ -3,6 +3,7 @@ package project_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -14,7 +15,10 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit/pgtest"
 )
 
-const builtinRoot = "/data/projects/stit-core"
+const (
+	builtinRoot = "/data/projects/stit-core"
+	clinicRoot  = "/data/projects/clinic"
+)
 
 // errorPath — путь метода в TestTrusted_ErrorsAreDeclared: исходы порта по его контракту (nil — путь без порта) и вызов.
 type errorPath struct {
@@ -22,14 +26,25 @@ type errorPath struct {
 	call     func(t *testing.T, outcome error) error
 }
 
-// guide — опись встроенного проекта: карта по умолчанию только для чтения, за ней две учебные.
-var guide = project.BuiltinCatalog{
-	Org: "stit-core", Name: "Учебный проект", Root: builtinRoot,
-	Maps: []project.BuiltinMap{
-		{Slug: "kak-rabotat", Access: project.AccessReadOnly, Default: true},
+// guide — опись: stit-core с картой по умолчанию, за ним клиника — с картой только для чтения среди правимых.
+var guide = project.BuiltinCatalog{Projects: []project.BuiltinProject{
+	{Org: "stit-core", Name: "stit-core", Root: builtinRoot, Maps: []project.BuiltinMap{
+		{Slug: "kak-rabotat", Access: project.AccessEditable, Default: true},
+	}},
+	{Org: "clinic", Name: "Сеть клиник", Root: clinicRoot, Maps: []project.BuiltinMap{
 		{Slug: "zapis-k-vrachu", Access: project.AccessEditable},
-		{Slug: "dozvon-v-kliniku", Access: project.AccessEditable},
-	},
+		{Slug: "dozvon-v-kliniku", Access: project.AccessReadOnly},
+		{Slug: "zabor-biomateriala", Access: project.AccessEditable},
+	}},
+}}
+
+// catalogOf — опись из проектов guide под номерами at: своя копия, её можно менять.
+func catalogOf(at ...int) project.BuiltinCatalog {
+	c := project.BuiltinCatalog{}
+	for _, i := range at {
+		c.Projects = append(c.Projects, guide.Projects[i])
+	}
+	return c
 }
 
 // newBuiltinTrusted — Trusted на строгих моках с описью c: Catalog отвечает c ровно catalogCalls раз.
@@ -44,91 +59,115 @@ func newBuiltinTrusted(t *testing.T, c project.BuiltinCatalog, catalogCalls int)
 	return tr, m, builtin
 }
 
-// builtinStored — встроенный проект в базе по пути strategy.
+// builtinStored — встроенный проект stit-core в базе по пути strategy.
 func builtinStored(strategy string) *project.Project {
 	return &project.Project{
-		ID: "b1", Org: "stit-core", Name: "Учебный проект", Strategy: strategy, State: project.StateActive,
+		ID: "b1", Org: "stit-core", Name: "stit-core", Strategy: strategy, State: project.StateActive,
 		Origin: project.OriginBuiltin, Version: 1, CreatedAt: createdAt, UpdatedAt: createdAt,
 	}
 }
 
-func builtinFolder(t *testing.T, slug string, access project.Access, reason string) *project.MapFolder {
+// clinicStored — встроенный проект клиники в базе.
+func clinicStored() *project.Project {
+	return &project.Project{
+		ID: "c1", Org: "clinic", Name: "Сеть клиник", Strategy: clinicRoot, State: project.StateActive,
+		Origin: project.OriginBuiltin, Version: 1, CreatedAt: createdAt, UpdatedAt: createdAt,
+	}
+}
+
+func builtinFolder(t *testing.T, projectID, slug string, access project.Access, reason string) *project.MapFolder {
 	t.Helper()
-	f, err := project.NewMapFolder("b1", slug, access, reason)
+	f, err := project.NewMapFolder(projectID, slug, access, reason)
 	require.NoError(t, err)
 	return f
 }
 
-// Первый старт: проекта нет — файлы всех карт описи ложатся в его папку, проект заводится встроенным с путём папки.
-func TestTrusted_EnsureBuiltinProject_FirstStart(t *testing.T) {
+// inserted — проект, которому база проставила ID id, версию и время.
+func inserted(id string) func(context.Context, *project.Project) error {
+	return func(_ context.Context, p *project.Project) error {
+		p.ID, p.Version, p.CreatedAt, p.UpdatedAt = id, 1, createdAt, createdAt
+		return nil
+	}
+}
+
+// Первый старт: проектов нет — файлы всех карт каждого проекта описи ложатся в его папку, проекты заводятся
+// встроенными с путями своих папок по порядку описи.
+func TestTrusted_EnsureBuiltinProjects_FirstStart(t *testing.T) {
 	t.Parallel()
 	tr, m, builtin := newBuiltinTrusted(t, guide, 1)
 	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
-	placed := builtin.EXPECT().Place(mock.Anything, []string{"kak-rabotat", "zapis-k-vrachu", "dozvon-v-kliniku"}).Return(nil).Once()
+	placed := builtin.EXPECT().Place(mock.Anything, "stit-core", []string{"kak-rabotat"}).Return(nil).Once()
 	m.projects.EXPECT().Insert(mock.Anything, &project.Project{
-		Org: "stit-core", Name: "Учебный проект", Strategy: builtinRoot, State: project.StateActive, Origin: project.OriginBuiltin,
-	}).RunAndReturn(func(_ context.Context, p *project.Project) error {
-		p.ID, p.Version, p.CreatedAt, p.UpdatedAt = "b1", 1, createdAt, createdAt
-		return nil
-	}).Once().NotBefore(placed)
+		Org: "stit-core", Name: "stit-core", Strategy: builtinRoot, State: project.StateActive, Origin: project.OriginBuiltin,
+	}).RunAndReturn(inserted("b1")).Once().NotBefore(placed)
+	m.projects.EXPECT().GetByOrg(mock.Anything, "clinic").Return(nil, project.ErrNotFound).Once()
+	clinic := builtin.EXPECT().Place(mock.Anything, "clinic", []string{"zapis-k-vrachu", "dozvon-v-kliniku", "zabor-biomateriala"}).
+		Return(nil).Once()
+	m.projects.EXPECT().Insert(mock.Anything, &project.Project{
+		Org: "clinic", Name: "Сеть клиник", Strategy: clinicRoot, State: project.StateActive, Origin: project.OriginBuiltin,
+	}).RunAndReturn(inserted("c1")).Once().NotBefore(clinic)
 
-	got, err := tr.EnsureBuiltinProject(context.Background())
+	got, err := tr.EnsureBuiltinProjects(context.Background())
 
 	require.NoError(t, err)
-	require.Equal(t, builtinStored(builtinRoot), got)
+	require.Equal(t, []*project.Project{builtinStored(builtinRoot), clinicStored()}, got)
 }
 
-// Следующий старт: в папку ложатся только карты описи, которых нет в базе; проект и его путь — как есть.
-func TestTrusted_EnsureBuiltinProject_NextStart(t *testing.T) {
+// Следующий старт: в папку проекта ложатся только его карты описи, которых нет в базе; проекты и пути — как есть.
+func TestTrusted_EnsureBuiltinProjects_NextStart(t *testing.T) {
 	t.Parallel()
 	tr, m, builtin := newBuiltinTrusted(t, guide, 1)
 	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored(builtinRoot), nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{
-		builtinFolder(t, "kak-rabotat", project.AccessReadOnly, "пример"), builtinFolder(t, "svoya", project.AccessEditable, ""),
+		builtinFolder(t, "b1", "kak-rabotat", project.AccessEditable, ""), builtinFolder(t, "b1", "svoya", project.AccessEditable, ""),
 	}, nil).Once()
-	builtin.EXPECT().Place(mock.Anything, []string{"zapis-k-vrachu", "dozvon-v-kliniku"}).Return(nil).Once()
+	builtin.EXPECT().Place(mock.Anything, "stit-core", []string{}).Return(nil).Once()
+	m.projects.EXPECT().GetByOrg(mock.Anything, "clinic").Return(clinicStored(), nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "c1").Return([]*project.MapFolder{
+		builtinFolder(t, "c1", "zapis-k-vrachu", project.AccessEditable, ""),
+	}, nil).Once()
+	builtin.EXPECT().Place(mock.Anything, "clinic", []string{"dozvon-v-kliniku", "zabor-biomateriala"}).Return(nil).Once()
 
-	got, err := tr.EnsureBuiltinProject(context.Background())
+	got, err := tr.EnsureBuiltinProjects(context.Background())
 
 	require.NoError(t, err)
-	require.Equal(t, builtinStored(builtinRoot), got)
+	require.Equal(t, []*project.Project{builtinStored(builtinRoot), clinicStored()}, got)
 }
 
 // Папку данных приложения перенесли: путь проекта — новая папка, карты все в базе — класть нечего.
-func TestTrusted_EnsureBuiltinProject_Moved(t *testing.T) {
+func TestTrusted_EnsureBuiltinProjects_Moved(t *testing.T) {
 	t.Parallel()
-	tr, m, builtin := newBuiltinTrusted(t, guide, 1)
+	tr, m, builtin := newBuiltinTrusted(t, catalogOf(0), 1)
 	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored("/old/projects/stit-core"), nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{
-		builtinFolder(t, "dozvon-v-kliniku", project.AccessEditable, ""), builtinFolder(t, "kak-rabotat", project.AccessReadOnly, "пример"),
-		builtinFolder(t, "zapis-k-vrachu", project.AccessEditable, ""),
+		builtinFolder(t, "b1", "kak-rabotat", project.AccessEditable, ""),
 	}, nil).Once()
-	builtin.EXPECT().Place(mock.Anything, []string{}).Return(nil).Once()
+	builtin.EXPECT().Place(mock.Anything, "stit-core", []string{}).Return(nil).Once()
 	m.projects.EXPECT().UpdateStrategy(mock.Anything, builtinStored(builtinRoot)).RunAndReturn(func(_ context.Context, p *project.Project) error {
 		p.Version = 2
 		return nil
 	}).Once()
 
-	got, err := tr.EnsureBuiltinProject(context.Background())
+	got, err := tr.EnsureBuiltinProjects(context.Background())
 
 	require.NoError(t, err)
 	want := builtinStored(builtinRoot)
 	want.Version = 2
-	require.Equal(t, want, got)
+	require.Equal(t, []*project.Project{want}, got)
 }
 
-// Встроенного проекта на устройстве нет — ничего не читается и не кладётся; организацию держит подключённый проект —
-// отказ, файлы не кладутся.
-func TestTrusted_EnsureBuiltinProject_None(t *testing.T) {
+// Встроенных проектов на устройстве нет — ничего не читается и не кладётся; организацию держит подключённый проект —
+// отказ, файлы не кладутся, следующий проект описи не заводится.
+func TestTrusted_EnsureBuiltinProjects_None(t *testing.T) {
 	t.Parallel()
 	t.Run("no folder", func(t *testing.T) {
 		t.Parallel()
-		tr, _, _ := newBuiltinTrusted(t, project.BuiltinCatalog{Org: "stit-core", Name: "Учебный проект"}, 1)
+		tr, _, _ := newBuiltinTrusted(t, project.BuiltinCatalog{}, 1)
 
-		got, err := tr.EnsureBuiltinProject(context.Background())
+		got, err := tr.EnsureBuiltinProjects(context.Background())
 
 		require.NoError(t, err)
-		require.Nil(t, got)
+		require.Empty(t, got)
 	})
 	t.Run("organization of a connected project", func(t *testing.T) {
 		t.Parallel()
@@ -137,39 +176,61 @@ func TestTrusted_EnsureBuiltinProject_None(t *testing.T) {
 		connected.Org = "stit-core"
 		m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(connected, nil).Once()
 
-		got, err := tr.EnsureBuiltinProject(context.Background())
+		got, err := tr.EnsureBuiltinProjects(context.Background())
 
 		require.ErrorIs(t, err, project.ErrBuiltInProject)
 		require.Nil(t, got)
 	})
 }
 
-// Новая папка карты встроенного проекта — с доступом по описи: карта по умолчанию только для чтения с причиной,
-// учебная и карта вне описи правятся; загрузка — отпечатки и отметка; всё в транзакции.
+// Сбой Place встроенного проекта — отказ без записи проекта: следующий старт повторит.
+func TestTrusted_EnsureBuiltinProjects_PlaceFails(t *testing.T) {
+	t.Parallel()
+	tr, m, builtin := newBuiltinTrusted(t, guide, 1)
+	failure := errors.New("disk full")
+	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
+	builtin.EXPECT().Place(mock.Anything, "stit-core", mock.Anything).Return(failure).Once()
+
+	got, err := tr.EnsureBuiltinProjects(context.Background())
+
+	require.ErrorIs(t, err, failure)
+	require.Nil(t, got)
+}
+
+// Новая папка карты встроенного проекта — с доступом по описи своего проекта: карта только для чтения — с причиной,
+// остальные карты описи и карта вне описи правятся, как и карта проекта, которого нет в описи; загрузка — отпечатки и
+// отметка; всё в транзакции.
 func TestTrusted_RecordBuiltinMapFolder(t *testing.T) {
 	t.Parallel()
+	gone := clinicStored()
+	gone.ID, gone.Org = "g1", "gone"
 	for _, tc := range []struct {
+		name   string
+		owner  *project.Project
 		slug   string
 		access project.Access
 		reason string
 	}{
-		{"kak-rabotat", project.AccessReadOnly, "карта-пример приложения: её только читают"},
-		{"zapis-k-vrachu", project.AccessEditable, ""},
-		{"svoya", project.AccessEditable, ""},
+		{"the default map", builtinStored(builtinRoot), "kak-rabotat", project.AccessEditable, ""},
+		{"a read-only map", clinicStored(), "dozvon-v-kliniku", project.AccessReadOnly, "карта-пример приложения: её только читают"},
+		{"another project of the manifest", builtinStored(builtinRoot), "dozvon-v-kliniku", project.AccessEditable, ""},
+		{"a map outside the manifest", clinicStored(), "svoya", project.AccessEditable, ""},
+		{"a project outside the manifest", gone, "dozvon-v-kliniku", project.AccessEditable, ""},
 	} {
-		t.Run(tc.slug, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tr, m, _ := newBuiltinTrusted(t, guide, 1)
 			files := disk(map[string]string{"map.yaml": "m1"})
-			fresh := builtinFolder(t, tc.slug, tc.access, tc.reason)
-			want := builtinFolder(t, tc.slug, tc.access, tc.reason)
+			fresh := builtinFolder(t, tc.owner.ID, tc.slug, tc.access, tc.reason)
+			want := builtinFolder(t, tc.owner.ID, tc.slug, tc.access, tc.reason)
 			require.NoError(t, want.RecordLoaded(files, stamp))
-			m.projects.EXPECT().GetByID(mock.Anything, "b1").Return(builtinStored(builtinRoot), nil).Once()
+			m.projects.EXPECT().GetByID(mock.Anything, tc.owner.ID).Return(tc.owner, nil).Once()
 			m.folders.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), fresh).Return(nil).Once()
-			m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "b1", tc.slug).Return(builtinFolder(t, tc.slug, tc.access, tc.reason), nil).Once()
+			m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), tc.owner.ID, tc.slug).
+				Return(builtinFolder(t, tc.owner.ID, tc.slug, tc.access, tc.reason), nil).Once()
 			m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
 
-			got, err := tr.RecordBuiltinMapFolder(context.Background(), "b1", tc.slug, files, stamp)
+			got, err := tr.RecordBuiltinMapFolder(context.Background(), tc.owner.ID, tc.slug, files, stamp)
 
 			require.NoError(t, err)
 			require.Equal(t, want, got)
@@ -186,42 +247,38 @@ func TestTrusted_RecordBuiltinMapFolder(t *testing.T) {
 	})
 }
 
-// Карта по умолчанию — папка карты описи с отметкой во встроенном проекте; нет папки данных, отметки, проекта или
-// папки в базе, организация — подключённого проекта — её нет.
+// Карта по умолчанию — папка карты описи с отметкой в её встроенном проекте, где бы он ни стоял в описи. Нет
+// встроенных проектов или отметки в описи, проекта карты в базе, его организацию держит подключённый проект или папки
+// карты нет в базе — её нет.
 func TestTrusted_DefaultMap(t *testing.T) {
 	t.Parallel()
-	guideFolder := builtinFolder(t, "kak-rabotat", project.AccessReadOnly, "пример")
-	t.Run("found", func(t *testing.T) {
-		t.Parallel()
-		tr, m, _ := newBuiltinTrusted(t, guide, 1)
-		m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored(builtinRoot), nil).Once()
-		m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{builtinFolder(t, "dozvon-v-kliniku", project.AccessEditable, ""), guideFolder}, nil).Once()
+	guideFolder := builtinFolder(t, "b1", "kak-rabotat", project.AccessEditable, "")
+	tr, m, _ := newBuiltinTrusted(t, catalogOf(1, 0), 1)
+	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored(builtinRoot), nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{builtinFolder(t, "b1", "alpha", project.AccessEditable, ""), guideFolder}, nil).Once()
 
-		got, err := tr.DefaultMap(context.Background())
+	got, err := tr.DefaultMap(context.Background())
 
-		require.NoError(t, err)
-		require.Equal(t, &project.DefaultMap{Project: builtinStored(builtinRoot), Folder: guideFolder}, got)
-	})
-	noDefault := guide
-	noDefault.Maps = guide.Maps[1:]
-	noFolder := guide
-	noFolder.Root = ""
+	require.NoError(t, err)
+	require.Equal(t, &project.DefaultMap{Project: builtinStored(builtinRoot), Folder: guideFolder}, got)
+	connected := stored(resolved)
+	connected.Org = "stit-core"
 	for _, tc := range []struct {
 		name    string
 		catalog project.BuiltinCatalog
 		setup   func(m trustedMocks)
 	}{
-		{"no folder of the built-in project", noFolder, func(trustedMocks) {}},
-		{"no default map in the manifest", noDefault, func(trustedMocks) {}},
-		{"no built-in project in the base", guide, func(m trustedMocks) {
+		{"no built-in projects", project.BuiltinCatalog{}, func(trustedMocks) {}},
+		{"no default map in the manifest", catalogOf(1), func(trustedMocks) {}},
+		{"the project of the map is not in the base", catalogOf(0, 1), func(m trustedMocks) {
 			m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
 		}},
-		{"organization of a connected project", guide, func(m trustedMocks) {
-			m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(stored(resolved), nil).Once()
+		{"organization of a connected project", catalogOf(0), func(m trustedMocks) {
+			m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(connected, nil).Once()
 		}},
-		{"default map not loaded", guide, func(m trustedMocks) {
+		{"default map not loaded", catalogOf(0), func(m trustedMocks) {
 			m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored(builtinRoot), nil).Once()
-			m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{builtinFolder(t, "zapis-k-vrachu", project.AccessEditable, "")}, nil).Once()
+			m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{}, nil).Once()
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -237,40 +294,54 @@ func TestTrusted_DefaultMap(t *testing.T) {
 	}
 }
 
-// Папки встроенного проекта — по порядку описи, карты вне описи — за ними, как отдала база.
+// Папки встроенного проекта — по порядку его описи, карты вне описи — за ними, как отдала база; у проекта, которого в
+// описи нет, — как отдала база.
 func TestTrusted_ListMapFolders_Builtin(t *testing.T) {
 	t.Parallel()
-	tr, m, _ := newBuiltinTrusted(t, guide, 1)
-	alpha, dozvon := builtinFolder(t, "alpha", project.AccessEditable, ""), builtinFolder(t, "dozvon-v-kliniku", project.AccessEditable, "")
-	kak, svoya := builtinFolder(t, "kak-rabotat", project.AccessReadOnly, "пример"), builtinFolder(t, "svoya", project.AccessEditable, "")
-	zapis := builtinFolder(t, "zapis-k-vrachu", project.AccessEditable, "")
-	m.projects.EXPECT().GetByID(mock.Anything, "b1").Return(builtinStored(builtinRoot), nil).Once()
-	m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{alpha, dozvon, kak, svoya, zapis}, nil).Once()
+	alpha, dozvon := builtinFolder(t, "c1", "alpha", project.AccessEditable, ""), builtinFolder(t, "c1", "dozvon-v-kliniku", project.AccessEditable, "")
+	kak, zabor := builtinFolder(t, "c1", "kak-rabotat", project.AccessEditable, ""), builtinFolder(t, "c1", "zabor-biomateriala", project.AccessEditable, "")
+	zapis := builtinFolder(t, "c1", "zapis-k-vrachu", project.AccessEditable, "")
+	base := []*project.MapFolder{alpha, dozvon, kak, zabor, zapis}
+	for _, tc := range []struct {
+		name    string
+		catalog project.BuiltinCatalog
+		want    []*project.MapFolder
+	}{
+		{"by the manifest", guide, []*project.MapFolder{zapis, dozvon, zabor, alpha, kak}},
+		{"not in the manifest", catalogOf(0), base},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr, m, _ := newBuiltinTrusted(t, tc.catalog, 1)
+			m.projects.EXPECT().GetByID(mock.Anything, "c1").Return(clinicStored(), nil).Once()
+			m.folders.EXPECT().List(mock.Anything, "c1").Return(slices.Clone(base), nil).Once()
 
-	got, err := tr.ListMapFolders(context.Background(), "b1")
+			got, err := tr.ListMapFolders(context.Background(), "c1")
 
-	require.NoError(t, err)
-	require.Equal(t, []*project.MapFolder{kak, zapis, dozvon, alpha, svoya}, got)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
 
-// builtinPaths — пути методов встроенного проекта для TestTrusted_ErrorsAreDeclared: исходы портов и ошибки описи.
+// builtinPaths — пути методов встроенных проектов для TestTrusted_ErrorsAreDeclared: исходы портов и ошибки описи.
 func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 	ensure := func(t *testing.T, c project.BuiltinCatalog, setup func(m trustedMocks, b *mocks.MockBuiltinMaps)) error {
 		tr, m, b := newBuiltinTrusted(t, c, 1)
 		setup(m, b)
-		_, err := tr.EnsureBuiltinProject(context.Background())
+		_, err := tr.EnsureBuiltinProjects(context.Background())
 		return err
 	}
 	firstStart := func(m trustedMocks, b *mocks.MockBuiltinMaps) {
 		m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
-		b.EXPECT().Place(mock.Anything, mock.Anything).Return(nil).Once()
+		b.EXPECT().Place(mock.Anything, "stit-core", mock.Anything).Return(nil).Once()
 	}
-	invalid := func(change func(c *project.BuiltinCatalog)) func(t *testing.T, _ error) error {
+	invalid := func(change func(p *project.BuiltinProject)) func(t *testing.T, _ error) error {
 		return func(t *testing.T, _ error) error {
-			c := guide
-			change(&c)
+			c := catalogOf(0)
+			change(&c.Projects[0])
 			return ensure(t, c, func(m trustedMocks, _ *mocks.MockBuiltinMaps) {
-				m.projects.EXPECT().GetByOrg(mock.Anything, c.Org).Return(nil, project.ErrNotFound).Once()
+				m.projects.EXPECT().GetByOrg(mock.Anything, c.Projects[0].Org).Return(nil, project.ErrNotFound).Once()
 			})
 		}
 	}
@@ -282,7 +353,7 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 		return err
 	}
 	return map[string][]errorPath{
-		"EnsureBuiltinProject": {
+		"EnsureBuiltinProjects": {
 			{[]error{infra}, func(t *testing.T, outcome error) error {
 				return ensure(t, guide, func(m trustedMocks, _ *mocks.MockBuiltinMaps) {
 					m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, outcome).Once()
@@ -293,9 +364,9 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 					m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(stored(resolved), nil).Once()
 				})
 			}},
-			{nil, invalid(func(c *project.BuiltinCatalog) { c.Org = "Stit Core" })},
-			{nil, invalid(func(c *project.BuiltinCatalog) { c.Name = " " })},
-			{nil, invalid(func(c *project.BuiltinCatalog) { c.Root = "data/projects/stit-core" })},
+			{nil, invalid(func(p *project.BuiltinProject) { p.Org = "Stit Core" })},
+			{nil, invalid(func(p *project.BuiltinProject) { p.Name = " " })},
+			{nil, invalid(func(p *project.BuiltinProject) { p.Root = "data/projects/stit-core" })},
 			{[]error{infra}, func(t *testing.T, outcome error) error {
 				return ensure(t, guide, func(m trustedMocks, _ *mocks.MockBuiltinMaps) {
 					m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored(builtinRoot), nil).Once()
@@ -305,7 +376,7 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 			{append(forkErrs, project.ErrFilesChanged), func(t *testing.T, outcome error) error {
 				return ensure(t, guide, func(m trustedMocks, b *mocks.MockBuiltinMaps) {
 					m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
-					b.EXPECT().Place(mock.Anything, mock.Anything).Return(outcome).Once()
+					b.EXPECT().Place(mock.Anything, "stit-core", mock.Anything).Return(outcome).Once()
 				})
 			}},
 			{[]error{infra, project.ErrConcurrentUpdate, project.ErrStrategyTaken}, func(t *testing.T, outcome error) error {
@@ -318,7 +389,7 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 				return ensure(t, guide, func(m trustedMocks, b *mocks.MockBuiltinMaps) {
 					m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored("/old"), nil).Once()
 					m.folders.EXPECT().List(mock.Anything, "b1").Return(nil, nil).Once()
-					b.EXPECT().Place(mock.Anything, mock.Anything).Return(nil).Once()
+					b.EXPECT().Place(mock.Anything, "stit-core", mock.Anything).Return(nil).Once()
 					m.projects.EXPECT().UpdateStrategy(mock.Anything, mock.Anything).Return(outcome).Once()
 				})
 			}},
@@ -352,7 +423,7 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 				return record(t, "kak-rabotat", func(m trustedMocks) {
 					m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(nil).Once()
 					m.folders.EXPECT().GetForUpdate(mock.Anything, "b1", "kak-rabotat").
-						Return(builtinFolder(t, "kak-rabotat", project.AccessReadOnly, "пример"), nil).Once()
+						Return(builtinFolder(t, "b1", "kak-rabotat", project.AccessEditable, ""), nil).Once()
 					m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
 				})
 			}},
@@ -373,18 +444,4 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 			}},
 		},
 	}
-}
-
-// Сбой Place встроенного проекта — отказ без записи проекта: следующий старт повторит.
-func TestTrusted_EnsureBuiltinProject_PlaceFails(t *testing.T) {
-	t.Parallel()
-	tr, m, builtin := newBuiltinTrusted(t, guide, 1)
-	failure := errors.New("disk full")
-	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
-	builtin.EXPECT().Place(mock.Anything, mock.Anything).Return(failure).Once()
-
-	got, err := tr.EnsureBuiltinProject(context.Background())
-
-	require.ErrorIs(t, err, failure)
-	require.Nil(t, got)
 }

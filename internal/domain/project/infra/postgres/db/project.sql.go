@@ -111,19 +111,21 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) (I
 const listProjects = `-- name: ListProjects :many
 SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
 FROM projects
-ORDER BY origin = 'builtin' DESC, name COLLATE "ru-x-icu", org
-LIMIT $1
+ORDER BY origin = 'builtin' DESC, array_position($1::text[], org), name COLLATE "ru-x-icu", org
+LIMIT $3
 OFFSET $2
 `
 
 type ListProjectsParams struct {
-	Limit  int32
-	Offset int32
+	Builtin    []string
+	PageOffset int32
+	PageSize   int32
 }
 
-// Имена — в порядке русского алфавита при любой локали базы: ё рядом с е, латиница — после кириллицы.
+// Встроенные — по порядку описи образа. Имена — в порядке русского алфавита при любой локали базы: ё рядом с е,
+// латиница — после кириллицы.
 func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error) {
-	rows, err := q.db.Query(ctx, listProjects, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listProjects, arg.Builtin, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}

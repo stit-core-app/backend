@@ -35,7 +35,7 @@ timerkit), `platformModules` (config, authgate, сессии, brute-force, ау�
 | очистка счётчиков brute-force — `bruteforcekit.cleanup` | `BRUTEFORCE_CLEANUP_INTERVAL=5m` |
 | удаление записей аудита старше `AUDIT_RETENTION_DAYS` (решено: 30 дней) — `auditkit.retention` | раз в час |
 | отставшие файлы карт догоняют базу — `exchange.map_files_catchup` | на старте и `MAP_FILES_CATCHUP_INTERVAL=5m` |
-| встроенный проект: файлы карт описи, которых нет в базе, — в папку данных, карты папки — в базу; `exchange.builtin_project` | на старте и `MAP_FILES_CATCHUP_INTERVAL=5m`; без `APP_DATA_DIR` — ничего |
+| встроенные проекты: файлы карт описи, которых нет в базе, — в папку данных, карты папок — в базу; `exchange.builtin_project` | на старте и `MAP_FILES_CATCHUP_INTERVAL=5m`; без `APP_DATA_DIR` — ничего |
 
 Правку в файлы карты пишет шаг сразу после коммита правки, а отставшие файлы тот же шаг дописывает при старте и по
 таймеру `exchange.map_files_catchup`; порядок записи — `persistence.md` § Engine.

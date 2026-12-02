@@ -91,29 +91,38 @@ func TestRepository(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 3, n)
 
-		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 2})
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 2}, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"acme", "alpha"}, orgs(list))
 		require.Equal(t, "/projects/acme-2", list[0].Strategy)
-		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2})
+		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2}, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"beta"}, orgs(list))
 	})
 
-	t.Run("built-in project first", func(t *testing.T) {
-		builtin, err := project.NewBuiltinProject("stit-core", "Учебный проект", "/data/projects/stit-core")
-		require.NoError(t, err)
-		require.NoError(t, repo.Insert(ctx, builtin))
+	t.Run("built-in projects first, in the order of the manifest", func(t *testing.T) {
+		for _, b := range []struct{ org, name string }{{"stit-core", "stit-core"}, {"clinic", "Сеть клиник"}} {
+			builtin, err := project.NewBuiltinProject(b.org, b.name, "/data/projects/"+b.org)
+			require.NoError(t, err)
+			require.NoError(t, repo.Insert(ctx, builtin))
+		}
 		got, err := repo.GetByOrg(ctx, "stit-core")
 		require.NoError(t, err)
 		require.Equal(t, project.OriginBuiltin, got.Origin)
+		manifest := []string{"stit-core", "clinic"}
 
-		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 2})
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 3}, manifest)
 		require.NoError(t, err)
-		require.Equal(t, []string{"stit-core", "acme"}, orgs(list))
-		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2})
+		require.Equal(t, []string{"stit-core", "clinic", "acme"}, orgs(list))
+		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 3}, manifest)
 		require.NoError(t, err)
 		require.Equal(t, []string{"alpha", "beta"}, orgs(list))
+		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 2}, []string{"clinic", "stit-core"})
+		require.NoError(t, err)
+		require.Equal(t, []string{"clinic", "stit-core"}, orgs(list), "the order of the manifest, not of the names")
+		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 3}, []string{"stit-core"})
+		require.NoError(t, err)
+		require.Equal(t, []string{"stit-core", "clinic", "acme"}, orgs(list), "a built-in project outside the manifest goes after it")
 	})
 
 	// Локаль базы образа (musl) сравнивает строки по кодам символов: Ё раньше А, латиница раньше кириллицы.
@@ -126,10 +135,13 @@ func TestRepository(t *testing.T) {
 			require.NoError(t, repo.Insert(ctx, p))
 		}
 
-		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 20})
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 20}, []string{"stit-core", "clinic"})
 
 		require.NoError(t, err)
-		require.Equal(t, []string{"stit-core", "apteka", "yozh", "el-a", "el-b", "acme", "alpha", "beta", "acme-ltd"}, orgs(list))
+		require.Equal(t, []string{"stit-core", "clinic", "apteka", "yozh", "el-a", "el-b", "acme", "alpha", "beta", "acme-ltd"}, orgs(list))
+		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 3}, []string{"stit-core"})
+		require.NoError(t, err)
+		require.Equal(t, []string{"stit-core", "clinic", "apteka"}, orgs(list), "a built-in project outside the manifest goes before the customers")
 	})
 
 	t.Run("database failure is not a domain error", func(t *testing.T) {
@@ -143,7 +155,7 @@ func TestRepository(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, project.ErrNotFound)
 		require.ErrorIs(t, repo.UpdateStrategy(canceled, acme), context.Canceled)
-		_, err = repo.List(canceled, paging.Page{Number: 1, Size: 2})
+		_, err = repo.List(canceled, paging.Page{Number: 1, Size: 2}, nil)
 		require.ErrorIs(t, err, context.Canceled)
 		_, err = repo.Count(canceled)
 		require.ErrorIs(t, err, context.Canceled)

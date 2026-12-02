@@ -1,17 +1,37 @@
 {
-  "org": "stit-core",
-  "name": "Учебный проект",
-  "maps": [
+  "projects": [
     {
-      "slug": "kak-rabotat",
-      "access": "read-only",
-      "default": true,
-      "source": "stit-core-app/strategy 085868096737370d5bd402dc8719d416389a89ba, docs/xpm/kak-rabotat: map.yaml, map.md и prep.yaml"
+      "org": "stit-core",
+      "name": "stit-core",
+      "maps": [
+        {
+          "slug": "kak-rabotat",
+          "access": "editable",
+          "default": true,
+          "source": "stit-core-app/strategy 085868096737370d5bd402dc8719d416389a89ba, docs/xpm/kak-rabotat: map.yaml, map.md и prep.yaml"
+        }
+      ]
     },
     {
-      "slug": "zapis-k-vrachu",
-      "access": "editable",
-      "source": "business-strategy-template v2.3.0, .claude/skills/xpm-deep-dive/examples/clinic: map.yaml и map.md"
+      "org": "clinic",
+      "name": "Сеть клиник",
+      "maps": [
+        {
+          "slug": "zapis-k-vrachu",
+          "access": "editable",
+          "source": "stit-core-app/strategy 9af11efca3614bfd3794f0b9485c8c9dd8343152, docs/xpm/zapis-k-vrachu: map.yaml, map.md и prep.yaml"
+        },
+        {
+          "slug": "dozvon-v-kliniku",
+          "access": "editable",
+          "source": "stit-core-app/strategy 9af11efca3614bfd3794f0b9485c8c9dd8343152, docs/xpm/dozvon-v-kliniku: map.yaml и map.md"
+        },
+        {
+          "slug": "zabor-biomateriala",
+          "access": "editable",
+          "source": "stit-core-app/strategy 9af11efca3614bfd3794f0b9485c8c9dd8343152, docs/xpm/zabor-biomateriala: map.yaml и map.md"
+        }
+      ]
     }
   ]
 }

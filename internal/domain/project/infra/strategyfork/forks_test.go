@@ -15,10 +15,17 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
 )
 
-// guideManifest — опись: карта по умолчанию только для чтения и учебная карта.
-const guideManifest = `{"org": "stit-core", "name": "Учебный проект", "maps": [
-	{"slug": "kak-rabotat", "access": "read-only", "default": true, "source": "тест"},
-	{"slug": "zapis-k-vrachu", "access": "editable", "source": "тест"}
+// guideManifest — опись: stit-core с картой по умолчанию, клиника — с картой только для чтения и правимой, проект без
+// карт.
+const guideManifest = `{"projects": [
+	{"org": "stit-core", "name": "stit-core", "maps": [
+		{"slug": "kak-rabotat", "access": "editable", "default": true, "source": "тест"}
+	]},
+	{"org": "clinic", "name": "Сеть клиник", "maps": [
+		{"slug": "zapis-k-vrachu", "access": "read-only", "source": "тест"},
+		{"slug": "dozvon-v-kliniku", "access": "editable", "source": "тест"}
+	]},
+	{"org": "empty", "name": "Пусто", "maps": []}
 ]}`
 
 // fixture — файл учебного форка репо.
@@ -35,13 +42,13 @@ func image(t *testing.T, manifest string) string {
 	t.Helper()
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600))
-	for _, slug := range []string{"kak-rabotat", "zapis-k-vrachu"} {
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "maps", slug), 0o750))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", slug, "map.yaml"), fixture(t, "docs/xpm/clinic/map.yaml"), 0o600))
+	for _, m := range []string{"stit-core/kak-rabotat", "clinic/zapis-k-vrachu", "clinic/dozvon-v-kliniku"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "maps", m), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", m, "map.yaml"), fixture(t, "docs/xpm/clinic/map.yaml"), 0o600))
 	}
-	prep := fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", "kak-rabotat", "prep.yaml"), prep, 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", "kak-rabotat", "map.md"), fixture(t, "docs/xpm/clinic/map.md"), 0o600))
+	guide := filepath.Join(dir, "maps", "stit-core", "kak-rabotat")
+	require.NoError(t, os.WriteFile(filepath.Join(guide, "prep.yaml"), fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(guide, "map.md"), fixture(t, "docs/xpm/clinic/map.md"), 0o600))
 	return dir
 }
 
@@ -64,24 +71,27 @@ func newForks(t *testing.T, projects, appData, dir string) *strategyfork.Forks {
 	return f
 }
 
-// Опись — организация, имя, папка проекта в папке данных и карты по порядку; Place кладёт схемы слоя образа и файлы
-// карт без файла слоя на диске: правка человека в лежащей карте остаётся, схемы возвращаются к образу. Путь папки
-// встроенного проекта читает её утилита, подключить его нельзя.
+// Опись — встроенные проекты с картами по порядку, у каждого — своя папка в папке данных, проект без карт не в счёт;
+// Place кладёт в папку проекта схемы слоя образа и файлы его карт без файла слоя на диске: правка человека в лежащей
+// карте остаётся, схемы возвращаются к образу; организации вне описи — отказ. Путь папки встроенного проекта читает её
+// утилита, подключить его нельзя.
 func TestForks_Builtin(t *testing.T) {
 	t.Parallel()
 	appData := t.TempDir()
 	f := newForks(t, projectsDir(t), appData, image(t, guideManifest))
-	root := filepath.Join(appData, "projects", "stit-core")
-	require.Equal(t, project.BuiltinCatalog{
-		Org: "stit-core", Name: "Учебный проект", Root: root,
-		Maps: []project.BuiltinMap{
-			{Slug: "kak-rabotat", Access: project.AccessReadOnly, Default: true},
-			{Slug: "zapis-k-vrachu", Access: project.AccessEditable},
-		},
-	}, f.Catalog())
+	root, clinic := filepath.Join(appData, "projects", "stit-core"), filepath.Join(appData, "projects", "clinic")
+	require.Equal(t, project.BuiltinCatalog{Projects: []project.BuiltinProject{
+		{Org: "stit-core", Name: "stit-core", Root: root, Maps: []project.BuiltinMap{
+			{Slug: "kak-rabotat", Access: project.AccessEditable, Default: true},
+		}},
+		{Org: "clinic", Name: "Сеть клиник", Root: clinic, Maps: []project.BuiltinMap{
+			{Slug: "zapis-k-vrachu", Access: project.AccessReadOnly},
+			{Slug: "dozvon-v-kliniku", Access: project.AccessEditable},
+		}},
+	}}, f.Catalog())
 	ctx := context.Background()
 
-	require.NoError(t, f.Place(ctx, []string{"kak-rabotat"}))
+	require.NoError(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}))
 	files, err := f.ReadMap(ctx, root, "kak-rabotat")
 	require.NoError(t, err)
 	require.Equal(t, fixture(t, "docs/xpm/clinic/map.yaml"), files[0].Data)
@@ -92,25 +102,29 @@ func TestForks_Builtin(t *testing.T) {
 	require.Equal(t, fixture(t, "docs/xpm/clinic/map.md"), read(t, filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.md")))
 	schema := filepath.Join(root, ".claude", "skills", "xpm-deep-dive", "schemas", "map.schema.json")
 	require.Equal(t, fixture(t, ".claude/skills/xpm-deep-dive/schemas/map.schema.json"), read(t, schema))
+	_, err = os.Stat(filepath.Join(clinic, "docs"))
+	require.ErrorIs(t, err, os.ErrNotExist, "the maps of a project go to its own folder")
 
 	edited := append(fixture(t, "docs/xpm/clinic/map.yaml"), "# правка человека\n"...)
 	require.NoError(t, os.WriteFile(filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.yaml"), edited, 0o600))
 	require.NoError(t, os.WriteFile(schema, []byte("{}"), 0o600))
-	require.NoError(t, f.Place(ctx, []string{"kak-rabotat", "zapis-k-vrachu"}))
+	require.NoError(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}))
 	require.Equal(t, edited, read(t, filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.yaml")))
 	require.Equal(t, fixture(t, ".claude/skills/xpm-deep-dive/schemas/map.schema.json"), read(t, schema))
-	_, err = os.Stat(filepath.Join(root, ".claude", "skills", "entrypoint", "state", "xpm", "zapis-k-vrachu", "prep.yaml"))
+	require.NoError(t, f.Place(ctx, "clinic", []string{"zapis-k-vrachu", "dozvon-v-kliniku"}))
+	_, err = os.Stat(filepath.Join(clinic, ".claude", "skills", "entrypoint", "state", "xpm", "zapis-k-vrachu", "prep.yaml"))
 	require.ErrorIs(t, err, os.ErrNotExist, "a map without prep.yaml in the manifest gets none")
-	_, err = os.Stat(filepath.Join(root, "docs", "xpm", "zapis-k-vrachu", "map.md"))
+	_, err = os.Stat(filepath.Join(clinic, "docs", "xpm", "zapis-k-vrachu", "map.md"))
 	require.ErrorIs(t, err, os.ErrNotExist, "a map without map.md in the manifest gets none")
+	require.ErrorContains(t, f.Place(ctx, "empty", nil), `organization "empty" is not in the manifest`)
 
-	slugs, err := f.Maps(ctx, root)
+	slugs, err := f.Maps(ctx, clinic)
 	require.NoError(t, err)
-	require.Equal(t, []string{"kak-rabotat", "zapis-k-vrachu"}, slugs)
+	require.Equal(t, []string{"dozvon-v-kliniku", "zapis-k-vrachu"}, slugs)
 	note := project.MapFile{Name: "docs/xpm/zapis-k-vrachu/map.changes.yaml", Data: []byte("changes: []\n")}
-	require.NoError(t, f.Write(ctx, root, []project.MapFile{note}, []project.Fingerprint{{Name: note.Name}}))
-	require.Equal(t, note.Data, read(t, filepath.Join(root, "docs", "xpm", "zapis-k-vrachu", "map.changes.yaml")))
-	require.NoError(t, f.Sweep(ctx, root, []string{note.Name}, time.Now()))
+	require.NoError(t, f.Write(ctx, clinic, []project.MapFile{note}, []project.Fingerprint{{Name: note.Name}}))
+	require.Equal(t, note.Data, read(t, filepath.Join(clinic, "docs", "xpm", "zapis-k-vrachu", "map.changes.yaml")))
+	require.NoError(t, f.Sweep(ctx, clinic, []string{note.Name}, time.Now()))
 	_, err = f.Inspect(ctx, root)
 	require.ErrorIs(t, err, project.ErrOutsideProjects)
 }
@@ -122,23 +136,23 @@ func read(t *testing.T, name string) []byte {
 	return data
 }
 
-// Без папки данных и с описью без карт встроенного проекта нет; папку данных не создать — опись есть, Place — отказ с
+// Без папки данных и с описью без карт встроенных проектов нет; папку данных не создать — опись есть, Place — отказ с
 // причиной.
 func TestForks_NoBuiltin(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	none := newForks(t, projectsDir(t), "", "")
 	require.Equal(t, project.BuiltinCatalog{}, none.Catalog())
-	require.ErrorIs(t, none.Place(ctx, nil), project.ErrStrategyUnavailable)
-
-	empty := newForks(t, projectsDir(t), t.TempDir(), image(t, `{"org": "stit-core", "name": "Учебный проект", "maps": []}`))
-	require.Equal(t, project.BuiltinCatalog{Org: "stit-core", Name: "Учебный проект", Maps: []project.BuiltinMap{}}, empty.Catalog())
+	require.ErrorIs(t, none.Place(ctx, "stit-core", nil), project.ErrStrategyUnavailable)
+	empty := newForks(t, projectsDir(t), t.TempDir(), image(t, `{"projects": [{"org": "stit-core", "name": "stit-core", "maps": []}]}`))
+	require.Equal(t, project.BuiltinCatalog{}, empty.Catalog())
+	require.ErrorIs(t, empty.Place(ctx, "stit-core", nil), project.ErrStrategyUnavailable)
 
 	file := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	blocked := newForks(t, projectsDir(t), file, image(t, guideManifest))
-	require.Equal(t, filepath.Join(file, "projects", "stit-core"), blocked.Catalog().Root)
-	err := blocked.Place(ctx, []string{"kak-rabotat"})
+	require.Equal(t, filepath.Join(file, "projects", "clinic"), blocked.Catalog().Projects[1].Root)
+	err := blocked.Place(ctx, "clinic", []string{"zapis-k-vrachu"})
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	require.ErrorContains(t, err, "not a directory")
 }
@@ -158,19 +172,20 @@ func TestNewForks_Refused(t *testing.T) {
 			require.NoError(t, os.Remove(filepath.Join(dir, "manifest.json")))
 		}, "manifest"},
 		{"not JSON", "{", "", nil, "unexpected EOF"},
-		{"unknown field", `{"org": "stit-core", "name": "Учебный проект", "maps": [], "extra": 1}`, "", nil, "unknown field"},
+		{"unknown field", `{"projects": [], "extra": 1}`, "", nil, "unknown field"},
 		{"slug not kebab-case", strings.Replace(valid, `"zapis-k-vrachu"`, `"Zapis"`, 1), "", nil, `map "Zapis"`},
-		{"slug repeated", strings.Replace(valid, `"zapis-k-vrachu"`, `"kak-rabotat"`, 1), "", nil, `map "kak-rabotat"`},
-		{"access unknown", strings.Replace(valid, `"editable"`, `"write"`, 1), "", nil, `map "zapis-k-vrachu"`},
-		{"organization not kebab-case", strings.Replace(valid, `"stit-core"`, `"stit core"`, 1), "", nil, "organization"},
-		{"no name", strings.Replace(valid, `"Учебный проект"`, `""`, 1), "", nil, "no name"},
-		{"two default maps", strings.Replace(valid, `"editable"`, `"editable", "default": true`, 1), "", nil, "several default maps"},
+		{"slug repeated in a project", strings.Replace(valid, `"dozvon-v-kliniku"`, `"zapis-k-vrachu"`, 1), "", nil, `map "zapis-k-vrachu"`},
+		{"access unknown", strings.Replace(valid, `"editable"`, `"write"`, 1), "", nil, `map "kak-rabotat"`},
+		{"organization not kebab-case", strings.Replace(valid, `"org": "stit-core"`, `"org": "stit core"`, 1), "", nil, `project "stit core"`},
+		{"organization repeated", strings.Replace(valid, `"org": "clinic"`, `"org": "stit-core"`, 1), "", nil, `project "stit-core"`},
+		{"no name", strings.Replace(valid, `"name": "Сеть клиник"`, `"name": ""`, 1), "", nil, `project "clinic"`},
+		{"two default maps", strings.Replace(valid, `"read-only"`, `"read-only", "default": true`, 1), "", nil, "several default maps"},
 		{"no map file", valid, "", func(t *testing.T, dir string, _ *layertool.Config) {
-			require.NoError(t, os.Remove(filepath.Join(dir, "maps", "zapis-k-vrachu", "map.yaml")))
-		}, "map zapis-k-vrachu"},
+			require.NoError(t, os.Remove(filepath.Join(dir, "maps", "clinic", "zapis-k-vrachu", "map.yaml")))
+		}, "map clinic/zapis-k-vrachu"},
 		{"prep not a file", valid, "", func(t *testing.T, dir string, _ *layertool.Config) {
-			require.NoError(t, os.Mkdir(filepath.Join(dir, "maps", "zapis-k-vrachu", "prep.yaml"), 0o750))
-		}, "map zapis-k-vrachu"},
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "maps", "clinic", "zapis-k-vrachu", "prep.yaml"), 0o750))
+		}, "map clinic/zapis-k-vrachu"},
 		{"no utility", valid, "", func(_ *testing.T, _ string, tools *layertool.Config) { tools.ToolsDir = "/nonexistent" }, "manifest in /nonexistent"},
 	}
 	for _, tc := range tests {
@@ -200,7 +215,7 @@ func TestForks_PlaceRefused(t *testing.T) {
 		f, err := strategyfork.NewForks(nil, strategyfork.BuiltinConfig{AppDataDir: t.TempDir(), Dir: image(t, guideManifest)},
 			layertool.Config{ToolsDir: tools})
 		require.NoError(t, err)
-		require.ErrorContains(t, f.Place(ctx, nil), "builtin project: layertool: context schema")
+		require.ErrorContains(t, f.Place(ctx, "stit-core", nil), "builtin project: layertool: context schema")
 	})
 	for _, tc := range []struct {
 		name, path string
@@ -213,19 +228,19 @@ func TestForks_PlaceRefused(t *testing.T) {
 			t.Parallel()
 			appData := t.TempDir()
 			f := newForks(t, projectsDir(t), appData, image(t, guideManifest))
-			name := filepath.Join(f.Catalog().Root, filepath.FromSlash(tc.path))
+			name := filepath.Join(f.Catalog().Projects[0].Root, filepath.FromSlash(tc.path))
 			require.NoError(t, os.MkdirAll(filepath.Dir(name), 0o750))
 			require.NoError(t, os.WriteFile(name, nil, 0o600))
-			require.ErrorIs(t, f.Place(ctx, []string{"kak-rabotat"}), tc.want)
+			require.ErrorIs(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}), tc.want)
 		})
 	}
 	t.Run("folder not writable", func(t *testing.T) {
 		t.Parallel()
 		f := newForks(t, projectsDir(t), t.TempDir(), image(t, guideManifest))
-		docs := filepath.Join(f.Catalog().Root, "docs")
+		docs := filepath.Join(f.Catalog().Projects[0].Root, "docs")
 		require.NoError(t, os.Mkdir(docs, 0o500))
 		t.Cleanup(func() { require.NoError(t, os.Chmod(docs, 0o750)) })
-		require.ErrorIs(t, f.Place(ctx, []string{"kak-rabotat"}), project.ErrStrategyUnavailable)
+		require.ErrorIs(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}), project.ErrStrategyUnavailable)
 	})
 }
 
@@ -261,19 +276,25 @@ func TestForks_Projects(t *testing.T) {
 	require.Equal(t, []string{"clinic"}, slugs)
 }
 
-// Опись репо — по форме: образ с ней стартует и кладёт её карты в папку встроенного проекта.
+// Опись репо — по форме: образ с ней стартует и кладёт карты каждого встроенного проекта в его папку; первым идёт
+// stit-core с картой по умолчанию.
 func TestForks_RepoManifest(t *testing.T) {
 	t.Parallel()
 	f, err := strategyfork.NewForks(nil, strategyfork.BuiltinConfig{AppDataDir: t.TempDir(), Dir: filepath.Join(repo, "builtin")}, toolsConfig(t))
 	require.NoError(t, err)
-	require.Equal(t, "stit-core", f.Catalog().Org)
-	slugs := []string{}
-	for _, m := range f.Catalog().Maps {
-		slugs = append(slugs, m.Slug)
+	orgs := []string{}
+	for _, bp := range f.Catalog().Projects {
+		orgs = append(orgs, bp.Org)
+		slugs := []string{}
+		for _, m := range bp.Maps {
+			slugs = append(slugs, m.Slug)
+		}
+		require.NoError(t, f.Place(context.Background(), bp.Org, slugs))
+		for _, slug := range slugs {
+			_, err := os.Stat(filepath.Join(bp.Root, "docs", "xpm", slug, "map.yaml"))
+			require.NoError(t, err, slug)
+		}
 	}
-	require.NoError(t, f.Place(context.Background(), slugs))
-	for _, slug := range slugs {
-		_, err := os.Stat(filepath.Join(f.Catalog().Root, "docs", "xpm", slug, "map.yaml"))
-		require.NoError(t, err, slug)
-	}
+	require.Equal(t, []string{"stit-core", "clinic"}, orgs)
+	require.Equal(t, project.BuiltinMap{Slug: "kak-rabotat", Access: project.AccessEditable, Default: true}, f.Catalog().Projects[0].Maps[0])
 }

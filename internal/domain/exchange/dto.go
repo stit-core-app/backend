@@ -251,26 +251,17 @@ type Edit struct {
 	By string
 }
 
-// MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок; Link —
-// где живёт карта, когда в перечне проекта она ссылка, nil — своя карта проекта.
+// MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок.
 type MapCard struct {
 	Summary  MapSummary
 	Modality string
 	Last     *Edit
 	Pending  int
-	Link     *Link
 }
 
-// Link — проект, где живёт карта, на которую ссылается перечень другого проекта, и его организация.
-type Link struct {
-	ProjectID string
-	Org       string
-}
-
-// DefaultMap — карта по умолчанию: встроенный проект, его организация и папка карты.
+// DefaultMap — карта по умолчанию: встроенный проект и папка карты.
 type DefaultMap struct {
 	ProjectID string
-	Org       string
 	Folder    Folder
 }
 

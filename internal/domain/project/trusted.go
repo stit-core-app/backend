@@ -57,7 +57,7 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrReadOnly, ErrFilesChanged, ErrStrategyUnavailable, ErrOutsideProjects,
 		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFormatVersionMismatch, ErrLayerUtilityFailed,
 	},
-	"EnsureBuiltinProject": {
+	"EnsureBuiltinProjects": {
 		ErrBuiltInProject, ErrInvalidOrg, ErrInvalidName, ErrInvalidStrategy, ErrStrategyUnavailable, ErrOutsideProjects,
 		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFilesChanged, ErrConcurrentUpdate, ErrStrategyTaken,
 	},
@@ -150,7 +150,8 @@ func (t *Trusted) ListMapFolders(ctx context.Context, projectID string) ([]*MapF
 	if err != nil || p.Origin != OriginBuiltin {
 		return folders, err
 	}
-	return t.d.Builtin.Catalog().order(folders), nil
+	bp, _ := t.d.Builtin.Catalog().project(p.Org)
+	return bp.order(folders), nil
 }
 
 // RecordMapFolderSync отмечает, что обмен с файлами сделал с папкой карты: завёл её при первой загрузке или загрузил

@@ -129,15 +129,15 @@ type Signatures interface {
 	Name(ctx context.Context, userID string) (string, error)
 }
 
-// Builtin — встроенный проект приложения: его карты из образа и карта по умолчанию.
+// Builtin — встроенные проекты приложения: их карты из образа и карта по умолчанию.
 type Builtin interface {
-	// Ensure заводит встроенный проект и кладёт в его папку файлы карт описи, которых нет в базе: ID проекта; пусто —
-	// встроенного проекта на этом устройстве нет.
-	Ensure(ctx context.Context) (string, error)
+	// Ensure заводит встроенные проекты и кладёт в их папки файлы карт описи, которых нет в базе: ID проектов по порядку
+	// описи; пусто — встроенных проектов на этом устройстве нет.
+	Ensure(ctx context.Context) ([]string, error)
 	// Record заводит папку карты slug встроенного проекта с доступом по описи и загрузкой её файлов в транзакции
 	// вызывающего.
 	Record(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
-	// Default — карта по умолчанию: встроенный проект, его организация и папка карты; nil — её нет в базе.
+	// Default — карта по умолчанию: встроенный проект и папка карты; nil — её нет в базе.
 	Default(ctx context.Context) (*DefaultMap, error)
 }
 
@@ -212,10 +212,10 @@ func (uc *Usecase) LoadProject(ctx context.Context, projectID string) (*LoadRepo
 	return report, nil
 }
 
-// ListMaps — страница карт проекта в базе: имя, статус, модальность, версия журнала, папка, последняя правка и число
-// неразобранных; второе значение — сколько карт всего. Первой идёт карта по умолчанию: в проекте, где она не своя, —
-// ссылкой на встроенный проект. Свои карты — по порядку папок. Правок перечень не читает: карты страницы со снимками —
-// одним запросом на проект, модальность — из паспорта снимка, журналы без правок — другим запросом.
+// ListMaps — страница карт проекта в базе по порядку папок: имя, статус, модальность, версия журнала, папка, отметка
+// карты по умолчанию, последняя правка и число неразобранных; второе значение — сколько карт всего. Правок перечень не
+// читает: карты страницы со снимками — одним запросом, модальность — из паспорта снимка, журналы без правок — другим
+// запросом.
 func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]MapCard, int, error) {
 	if err := uc.authorizeRead(ctx); err != nil {
 		return nil, 0, err
@@ -228,26 +228,12 @@ func (uc *Usecase) ListMaps(ctx context.Context, projectID string, page paging.P
 	if err != nil {
 		return nil, 0, err
 	}
-	link := 0
-	if def != nil && def.ProjectID != projectID {
-		link = 1
-	}
-	total := len(folders) + link
 	page = page.Normalize()
-	start, end := min(page.Offset(), total), min(page.Offset()+page.Size, total)
-	out, err := uc.cards(ctx, projectID, folders[max(start-link, 0):max(end-link, 0)], def)
+	out, err := uc.cards(ctx, projectID, folders[min(page.Offset(), len(folders)):min(page.Offset()+page.Size, len(folders))], def)
 	if err != nil {
 		return nil, 0, err
 	}
-	if link == 1 && start == 0 {
-		linked, err := uc.cards(ctx, def.ProjectID, []Folder{def.Folder}, def)
-		if err != nil {
-			return nil, 0, err
-		}
-		linked[0].Link = &Link{ProjectID: def.ProjectID, Org: def.Org}
-		out = append(linked, out...)
-	}
-	return out, total, nil
+	return out, len(folders), nil
 }
 
 // cards — карточки папок shown проекта: имя, статус и модальность — одним чтением, журналы без правок — другим; у карты
