@@ -23,12 +23,15 @@ import (
 var now = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 type ucMocks struct {
-	strategy *mocks.MockStrategy
-	folders  *mocks.MockFolders
-	maps     *mocks.MockMapRestorer
-	journals *mocks.MockJournalRestorer
-	mapRead  *mocks.MockMapReader
-	journal  *mocks.MockJournalReader
+	strategy   *mocks.MockStrategy
+	folders    *mocks.MockFolders
+	maps       *mocks.MockMapRestorer
+	journals   *mocks.MockJournalRestorer
+	mapRead    *mocks.MockMapReader
+	journal    *mocks.MockJournalReader
+	editor     *mocks.MockMapEditor
+	changes    *mocks.MockJournalWriter
+	signatures *mocks.MockSignatures
 }
 
 // newUC — usecase на строгих моках портов и настоящей policy: вызов, которого кейс не ждёт, — провал.
@@ -36,10 +39,12 @@ func newUC(t *testing.T) (*exchange.Usecase, ucMocks) {
 	t.Helper()
 	m := ucMocks{
 		mocks.NewMockStrategy(t), mocks.NewMockFolders(t), mocks.NewMockMapRestorer(t), mocks.NewMockJournalRestorer(t),
-		mocks.NewMockMapReader(t), mocks.NewMockJournalReader(t),
+		mocks.NewMockMapReader(t), mocks.NewMockJournalReader(t), mocks.NewMockMapEditor(t), mocks.NewMockJournalWriter(t),
+		mocks.NewMockSignatures(t),
 	}
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: m.strategy, Folders: m.folders, Maps: m.maps, Journals: m.journals, MapRead: m.mapRead, Journal: m.journal,
+		Editor: m.editor, Changes: m.changes, Signatures: m.signatures,
 		Tx:    pgtest.Identity{},
 		Clock: clockkit.NewFixed(now), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})

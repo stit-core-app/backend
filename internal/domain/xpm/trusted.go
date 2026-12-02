@@ -2,6 +2,8 @@ package xpm
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"go.uber.org/fx"
 )
@@ -26,6 +28,10 @@ var TrustedErrors = map[string][]error{
 	"SaveMap":    {ErrNotFound},
 	"Map":        {ErrNotFound},
 	"Heads":      {ErrNotFound},
+	"EditMap": {
+		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
+		ErrNothingChanged, ErrMapStable,
+	},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -60,4 +66,57 @@ func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error)
 // Heads — slug, имя и статус карт slugs проекта без снимков файлов; карт, которых нет в базе, в ответе нет.
 func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error) {
 	return t.d.Maps.Heads(ctx, projectID, slugs)
+}
+
+// EditMap — действие над картой slug проекта из базы: элементы правки — по карте, итог — строгий разбор и ссылки внутри
+// карты, перенос — чем карта отличается от собранной из журнала. Журнал с переносом и правкой объясняет карту после
+// правки, иначе ErrInvalidMap. Только расчёт и проверки: в базу карту кладёт SaveMap.
+func (t *Trusted) EditMap(ctx context.Context, in EditMapInput) (*Edited, error) {
+	m, err := t.d.Maps.Get(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := t.d.Codec.Elements(m.Source, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	items, err := Plan(in.Slug, cur, in.Taken, in.Edit)
+	if err != nil {
+		return nil, err
+	}
+	source, err := t.d.Codec.Apply(m.Source, in.Slug, items)
+	if err != nil {
+		return nil, err
+	}
+	edited, err := t.PrepareMap(ctx, in.ProjectID, in.Slug, source)
+	if err != nil {
+		return nil, err
+	}
+	pull, err := explained(t.d.Codec, in, cur, items, source)
+	if err != nil {
+		return nil, err
+	}
+	return &Edited{Pull: pull, Items: items, Map: edited}, nil
+}
+
+// explained — перенос карты cur от собранной из журнала in; журнал с переносом и элементами правки объясняет карту
+// source после правки, иначе ErrInvalidMap: такая правка разошлась бы с файлом правок.
+func explained(codec MapCodec, in EditMapInput, cur Elements, items []Item, source []byte) ([]Item, error) {
+	rebuilt, err := codec.Rebuild(in.Slug, in.Journal)
+	if err != nil {
+		return nil, err
+	}
+	pull := Transfer(in.Slug, rebuilt.Elements, cur)
+	after, err := codec.Elements(source, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	again, err := codec.Rebuild(in.Slug, slices.Concat(in.Journal, pull, items))
+	if err != nil {
+		return nil, err
+	}
+	if !again.Elements.Explains(after) {
+		return nil, fmt.Errorf("%w: the journal does not explain the edited map", ErrInvalidMap)
+	}
+	return pull, nil
 }

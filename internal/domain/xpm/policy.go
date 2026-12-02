@@ -17,5 +17,18 @@ var (
 // nodeTypes — виды узла: от вида зависит адрес узла.
 var nodeTypes = []string{"point", "trigger", "event"}
 
+// listKinds — виды элементов карты со своим адресом; nodeLetters — буква перед номером узла по виду: у точки её нет.
+var (
+	listKinds   = []string{"lane", "stage", "channel", "point", "trigger", "event", "zone", "corridor"}
+	nodeLetters = map[string]string{"point": "", "trigger": "Т", "event": "С"}
+)
+
+// Действия правки карты — slug словаря действий продукта.
+const (
+	ActionAdd    = "add"
+	ActionEdit   = "edit"
+	ActionRemove = "remove"
+)
+
 // mapStatuses — статус карты в паспорте.
 var mapStatuses = []string{"draft", "stable"}

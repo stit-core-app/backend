@@ -188,6 +188,19 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.Replay(context.Background(), "p1", "clinic")
 			return err
 		}},
+		{"Recorded", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+			return err
+		}},
+		{"Recorded", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, outcome).Once()
+			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+			return err
+		}},
 	}
 	var methods []string
 	for m := range reflect.TypeFor[*journal.Trusted]().Methods() {
@@ -279,6 +292,19 @@ func TestTrusted_Record_Replayed(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[0]}, Version: 5, Replayed: true}, got)
+}
+
+// Правка, записанная по ключу запроса, — без замка журнала, с версией журнала сейчас.
+func TestTrusted_Recorded(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(2, nil).Once()
+
+	got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+
+	require.NoError(t, err)
+	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[1]}, Version: 5, Replayed: true}, got)
 }
 
 // legacy — журнал из базы, где у первой правки нет элементов: они только в файле правок.

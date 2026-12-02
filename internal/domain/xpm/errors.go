@@ -10,4 +10,14 @@ var (
 	ErrBrokenReference = errors.New("xpm: broken reference inside the map")
 	// ErrFormatVersionMismatch — номер формата в файле карты не тот, что знает приложение.
 	ErrFormatVersionMismatch = errors.New("xpm: map format unknown to the application")
+	// ErrInvalidEdit — действие не по виду: адрес не этой карты, поле адреса или статус карты, значение не объект.
+	ErrInvalidEdit = errors.New("xpm: invalid edit")
+	// ErrElementNotFound — элемента или поля правки в карте нет.
+	ErrElementNotFound = errors.New("xpm: element not found")
+	// ErrIDTaken — id нового элемента есть в карте или был в её журнале: id не переиспользуется.
+	ErrIDTaken = errors.New("xpm: id taken")
+	// ErrNothingChanged — правка не меняет карту: значение то же или поля и так нет.
+	ErrNothingChanged = errors.New("xpm: the edit changes nothing")
+	// ErrMapStable — карта устойчивая: её правят, когда вернут в работу.
+	ErrMapStable = errors.New("xpm: map is stable")
 )

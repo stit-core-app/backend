@@ -18,4 +18,34 @@ var (
 	ErrInvalidMapFiles = errors.New("exchange: map files are not by the layer schemas")
 	// ErrFilesChanged — файлы карты менялись, пока шла загрузка, или папку карты загрузил другой запрос.
 	ErrFilesChanged = errors.New("exchange: map files changed while loading")
+	// ErrAgentEditsDisabled — правку карты от агента кабинет не принимает: разбора его правок ещё нет.
+	ErrAgentEditsDisabled = errors.New("exchange: agent edits are not accepted yet")
+	// ErrInvalidRequestID — ключ запроса правки не UUID.
+	ErrInvalidRequestID = errors.New("exchange: request id is not a UUID")
+	// ErrNoSignature — учётной записи вызывающего нет: правку нечем подписать.
+	ErrNoSignature = errors.New("exchange: no signature")
+	// ErrStaleVersion — журнал карты ушёл вперёд от версии, с которой видели карту.
+	ErrStaleVersion = errors.New("exchange: stale map version")
+	// ErrElementLocked — элемент правки — в неразобранной правке агента: его меняет только её разбор.
+	ErrElementLocked = errors.New("exchange: element of a pending change")
+	// ErrReadOnly — карта только для чтения.
+	ErrReadOnly = errors.New("exchange: map is read-only")
+	// ErrFilesDiverged — файлы карты изменились или пропали мимо приложения: запись ждёт загрузки или перезаписи.
+	ErrFilesDiverged = errors.New("exchange: map files changed outside the application")
+	// ErrStaleView — вид карты открыт до её последней загрузки.
+	ErrStaleView = errors.New("exchange: map view older than the last load")
+	// ErrInvalidEdit — действие не по виду: адрес не этой карты, поле адреса или статус карты, значение не той формы.
+	ErrInvalidEdit = errors.New("exchange: invalid edit")
+	// ErrElementNotFound — элемента или поля правки в карте нет.
+	ErrElementNotFound = errors.New("exchange: element not found")
+	// ErrIDTaken — id нового элемента есть в карте или был в её журнале.
+	ErrIDTaken = errors.New("exchange: id taken")
+	// ErrNothingChanged — правка не меняет карту.
+	ErrNothingChanged = errors.New("exchange: the edit changes nothing")
+	// ErrMapStable — карта устойчивая: её правят, когда вернут в работу.
+	ErrMapStable = errors.New("exchange: map is stable")
+	// ErrInvalidResult — после правки карта не по схеме слоя.
+	ErrInvalidResult = errors.New("exchange: the edited map is not by the layer schema")
+	// ErrBrokenReference — правка рвёт ссылку внутри карты: на удаляемое ссылаются или новое ссылается на то, чего нет.
+	ErrBrokenReference = errors.New("exchange: the edit breaks a reference inside the map")
 )

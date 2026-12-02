@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"go.uber.org/fx"
 
@@ -34,6 +35,10 @@ type Folders interface {
 	Record(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
 	// List — папки карт проекта в базе по адресу карты.
 	List(ctx context.Context, projectID string) ([]Folder, error)
+	// BeginWrite открывает запись в карту slug проекта с вида, открытого после загрузки seen, в транзакции вызывающего:
+	// папка — под замком, файлы сверены с диском, счётчик записей вырос. Ответ — отметка последней загрузки, nil —
+	// загрузки не было.
+	BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*Stamp, error)
 }
 
 // Save — запись, подготовленная заранее: её зовут в транзакции загрузки.
@@ -63,24 +68,49 @@ type JournalReader interface {
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]JournalHead, error)
 }
 
+// MapEditor — правка карты в базе: расчёт и проверки — сразу, запись карты — возвращённой Save.
+type MapEditor interface {
+	EditMap(ctx context.Context, in MapEditInput) (*MapEdit, error)
+}
+
+// JournalWriter — журнал правок карты на запись.
+type JournalWriter interface {
+	// Replay — элементы действующих правок журнала карты slug проекта по порядку и адреса всех элементов журнала.
+	Replay(ctx context.Context, projectID, slug string) (*Replay, error)
+	// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта; nil — такой нет.
+	Recorded(ctx context.Context, projectID, slug, requestID string) (*EditMapOutput, error)
+	// Record дописывает правки в журнал карты под замком строки в транзакции вызывающего и отдаёт последнюю — правку
+	// запроса; повтор ключа запроса отдаёт правку, записанную по нему.
+	Record(ctx context.Context, in RecordInput) (*EditMapOutput, error)
+}
+
+// Signatures — подпись правки человека: имя его учётной записи.
+type Signatures interface {
+	Name(ctx context.Context, userID string) (string, error)
+}
+
 type Authorizer interface {
 	CanLoadProject(ctx context.Context, caller identity.Identity) policy.Decision
 	CanReadMaps(ctx context.Context, caller identity.Identity) policy.Decision
+	CanEditMap(ctx context.Context, caller identity.Identity) policy.Decision
 }
 
 type UsecaseDeps struct {
 	fx.In
 
-	Strategy Strategy
-	Folders  Folders
-	Maps     MapRestorer
-	Journals JournalRestorer
-	MapRead  MapReader
-	Journal  JournalReader
-	Tx       pgkit.Transactor
-	Clock    clockkit.Clock
-	Policy   Authorizer
-	Log      logkit.Logger
+	Strategy   Strategy
+	Folders    Folders
+	Maps       MapRestorer
+	Journals   JournalRestorer
+	MapRead    MapReader
+	Journal    JournalReader
+	Editor     MapEditor
+	Changes    JournalWriter
+	Signatures Signatures
+	Tx         pgkit.Transactor
+	Clock      clockkit.Clock
+	Policy     Authorizer
+	Log        logkit.Logger
 }
 
 type Usecase struct {

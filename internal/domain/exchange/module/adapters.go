@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
 )
 
@@ -87,6 +89,34 @@ func (a *projectAdapter) Record(ctx context.Context, projectID, slug string, fil
 	return mapProjectErr(err)
 }
 
+// BeginWrite — запись в карту под замком папки в транзакции вызывающего: отметка последней загрузки, nil — загрузки не
+// было.
+func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*exchange.Stamp, error) {
+	f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen)
+	if err != nil {
+		return nil, mapWriteErr(err)
+	}
+	if f.Loaded == nil {
+		return nil, nil
+	}
+	return &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}, nil
+}
+
+// mapWriteErr переводит ошибки записи в карту project.Trusted в ошибки exchange: нет папки — нет карты в базе.
+func mapWriteErr(err error) error {
+	switch {
+	case errors.Is(err, project.ErrNotFound), errors.Is(err, project.ErrInvalidMapFolder):
+		return exchange.ErrMapNotFound
+	case errors.Is(err, project.ErrReadOnly):
+		return exchange.ErrReadOnly
+	case errors.Is(err, project.ErrFilesChanged):
+		return exchange.ErrFilesDiverged
+	case errors.Is(err, project.ErrStaleView):
+		return exchange.ErrStaleView
+	}
+	return mapProjectErr(err)
+}
+
 // mapProjectErr переводит каждую ошибку project.Trusted в ошибку exchange: sentinel'ов project потребитель не видит.
 func mapProjectErr(err error) error {
 	switch {
@@ -136,6 +166,61 @@ func mapXPMErr(err error) error {
 		return exchange.ErrNotFound
 	}
 	return err
+}
+
+// EditMap — правка карты в базе через xpm.Trusted: расчёт и проверки — сразу, запись карты — возвращённой Save.
+func (a *mapsAdapter) EditMap(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error) {
+	edited, err := a.maps.EditMap(ctx, xpm.EditMapInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, Edit: xpm.Edit{Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value},
+		Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
+	})
+	if err != nil {
+		return nil, mapEditErr(err)
+	}
+	return &exchange.MapEdit{
+		Pull: convert[exchange.ChangeItem](edited.Pull), Items: convert[exchange.ChangeItem](edited.Items),
+		Save: func(ctx context.Context) error { return mapEditErr(a.maps.SaveMap(ctx, edited.Map)) },
+	}, nil
+}
+
+// mapEditErr переводит ошибки правки xpm.Trusted в ошибки exchange; почему карта не по схеме или кто ссылается —
+// текстом для лога. nil и сбой инфраструктуры — как есть.
+func mapEditErr(err error) error {
+	switch {
+	case errors.Is(err, xpm.ErrNotFound):
+		return exchange.ErrMapNotFound
+	case errors.Is(err, xpm.ErrInvalidMap):
+		return fmt.Errorf("%w: %s", exchange.ErrInvalidResult, err.Error())
+	case errors.Is(err, xpm.ErrBrokenReference):
+		return fmt.Errorf("%w: %s", exchange.ErrBrokenReference, err.Error())
+	case errors.Is(err, xpm.ErrFormatVersionMismatch):
+		return exchange.ErrFormatVersionMismatch
+	case errors.Is(err, xpm.ErrInvalidEdit):
+		return exchange.ErrInvalidEdit
+	case errors.Is(err, xpm.ErrElementNotFound):
+		return exchange.ErrElementNotFound
+	case errors.Is(err, xpm.ErrIDTaken):
+		return exchange.ErrIDTaken
+	case errors.Is(err, xpm.ErrNothingChanged):
+		return exchange.ErrNothingChanged
+	case errors.Is(err, xpm.ErrMapStable):
+		return exchange.ErrMapStable
+	}
+	return err
+}
+
+// item — элемент правки в типах доменов: поля одни и те же.
+type item interface {
+	exchange.ChangeItem | xpm.Item | journal.Item
+}
+
+// convert — элементы правки в типах другого домена.
+func convert[To, From item](items []From) []To {
+	out := make([]To, len(items))
+	for i, it := range items {
+		out[i] = To(it)
+	}
+	return out
 }
 
 func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchange.Map, error) {
@@ -191,6 +276,65 @@ func mapJournalErr(err error) error {
 	return err
 }
 
+// Replay — журнал карты для правки: элементы действующих правок и адреса всех элементов журнала.
+func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug string) (*exchange.Replay, error) {
+	r, err := a.journals.Replay(ctx, projectID, slug)
+	if err != nil {
+		return nil, mapWriterErr(err)
+	}
+	return &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs}, nil
+}
+
+// Recorded — правка по ключу запроса; нет журнала или правки по ключу — nil: запрос не записан.
+func (a *journalsAdapter) Recorded(ctx context.Context, projectID, slug, requestID string) (*exchange.EditMapOutput, error) {
+	rec, err := a.journals.Recorded(ctx, projectID, slug, requestID)
+	if errors.Is(err, journal.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return recorded(rec), nil
+}
+
+// Record — правки в журнал карты в транзакции вызывающего: ответ — последняя из них, правка запроса.
+func (a *journalsAdapter) Record(ctx context.Context, in exchange.RecordInput) (*exchange.EditMapOutput, error) {
+	drafts := make([]journal.Draft, len(in.Drafts))
+	for i, d := range in.Drafts {
+		drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
+	}
+	rec, err := a.journals.Record(ctx, journal.RecordInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Drafts: drafts,
+	})
+	if err != nil {
+		return nil, mapWriterErr(err)
+	}
+	return recorded(rec), nil
+}
+
+// recorded — правка запроса — последняя из записанных — и версия журнала.
+func recorded(rec *journal.Recorded) *exchange.EditMapOutput {
+	last := rec.Changes[len(rec.Changes)-1]
+	return &exchange.EditMapOutput{
+		N: last.N, State: last.State, Items: convert[exchange.ChangeItem](last.Items), Version: rec.Version, Replayed: rec.Replayed,
+	}
+}
+
+// mapWriterErr переводит ошибки записи journal.Trusted в ошибки exchange: нет журнала — нет карты в базе.
+func mapWriterErr(err error) error {
+	switch {
+	case errors.Is(err, journal.ErrNotFound):
+		return exchange.ErrMapNotFound
+	case errors.Is(err, journal.ErrStale):
+		return exchange.ErrStaleVersion
+	case errors.Is(err, journal.ErrLocked):
+		return exchange.ErrElementLocked
+	case errors.Is(err, journal.ErrInvalidChange):
+		return exchange.ErrInvalidEdit
+	}
+	return mapJournalErr(err)
+}
+
 func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (*exchange.Journal, error) {
 	j, err := a.journals.Journal(ctx, projectID, slug)
 	if errors.Is(err, journal.ErrNotFound) {
@@ -216,4 +360,23 @@ func (a *journalsAdapter) Heads(ctx context.Context, projectID string, slugs []s
 		out[slug] = exchange.JournalHead{Version: h.Version, At: h.At, By: h.By, Pending: h.Pending}
 	}
 	return out, nil
+}
+
+// usersAdapter — порт exchange к домену user (Signatures).
+type usersAdapter struct {
+	users *user.Trusted
+}
+
+func newUsersAdapter(u *user.Trusted) *usersAdapter { return &usersAdapter{users: u} }
+
+// Name — подпись правки: имя учётной записи; учётной записи нет — ErrNoSignature.
+func (a *usersAdapter) Name(ctx context.Context, userID string) (string, error) {
+	u, err := a.users.LookupByID(ctx, userID)
+	if errors.Is(err, user.ErrNotFound) {
+		return "", exchange.ErrNoSignature
+	}
+	if err != nil {
+		return "", err
+	}
+	return u.Name, nil
 }

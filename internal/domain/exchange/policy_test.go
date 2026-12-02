@@ -26,6 +26,7 @@ func TestPolicy_CanLoadProject(t *testing.T) {
 			caller := identity.Identity{UserID: "u1", Role: tc.role}
 			require.Equal(t, tc.allowed, exchange.NewPolicy().CanLoadProject(context.Background(), caller).IsAllowed)
 			require.Equal(t, tc.allowed, exchange.NewPolicy().CanReadMaps(context.Background(), caller).IsAllowed)
+			require.Equal(t, tc.allowed, exchange.NewPolicy().CanEditMap(context.Background(), caller).IsAllowed)
 		})
 	}
 }

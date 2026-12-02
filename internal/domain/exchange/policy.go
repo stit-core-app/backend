@@ -21,6 +21,11 @@ func (p *Policy) CanLoadProject(_ context.Context, caller identity.Identity) pol
 	return adminOnly(caller)
 }
 
+// Карту правит только админ.
+func (p *Policy) CanEditMap(_ context.Context, caller identity.Identity) policy.Decision {
+	return adminOnly(caller)
+}
+
 func adminOnly(caller identity.Identity) policy.Decision {
 	if caller.Role == identity.RoleAdmin {
 		return policy.Allow()

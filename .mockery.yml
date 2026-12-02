@@ -47,6 +47,9 @@ packages:
       JournalRestorer:
       MapReader:
       JournalReader:
+      MapEditor:
+      JournalWriter:
+      Signatures:
   git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http:
     interfaces:
       Usecase:

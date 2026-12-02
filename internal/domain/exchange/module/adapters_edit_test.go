@@ -1,0 +1,265 @@
+// White-box (package module): адаптеры правки карты поверх настоящих Trusted поставщиков — маппинг полей, транзакция
+// вызывающего и каждая ошибка вызываемых методов.
+package module
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
+	"git.stit.tech/stit-core-app/backend/internal/domain/project"
+	"git.stit.tech/stit-core-app/backend/internal/domain/user"
+	usermocks "git.stit.tech/stit-core-app/backend/internal/domain/user/mocks"
+	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
+	"git.stit.tech/stit-core-app/backend/internal/domain/xpm/infra/mapfile"
+	xpmmocks "git.stit.tech/stit-core-app/backend/internal/domain/xpm/mocks"
+	"git.stit.tech/stit-core/golibinfra/pgkit"
+)
+
+// Запись в карту — под замком папки в транзакции вызывающего: ответ — отметка последней загрузки; загрузки не было —
+// nil.
+func TestProjectAdapter_BeginWrite(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	disk := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
+	for _, stamp := range []*project.LoadStamp{{By: "агент", At: at}, nil} {
+		a, m := newProjectPorts(t)
+		f := &project.MapFolder{ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints(disk), Loaded: stamp}
+		var seen *time.Time
+		if stamp != nil {
+			seen = &at
+		}
+		m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(f, nil).Once()
+		m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(acme, nil).Once()
+		m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic").Return(disk, nil).Once()
+		m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
+			return f.Revision == 1 && f.Sync == project.SyncBehind
+		})).Return(nil).Once()
+
+		got, err := a.BeginWrite(pgkit.WithTestTx(context.Background()), "p1", "clinic", seen)
+
+		require.NoError(t, err)
+		if stamp == nil {
+			require.Nil(t, got)
+			continue
+		}
+		require.Equal(t, &exchange.Stamp{By: "агент", At: at}, got)
+	}
+}
+
+// Каждая ошибка BeginMapWrite — свой sentinel exchange: нет папки — нет карты в базе; сбой — как есть.
+func TestProjectAdapter_BeginWriteErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		project.ErrNotFound:            exchange.ErrMapNotFound,
+		project.ErrInvalidMapFolder:    exchange.ErrMapNotFound,
+		project.ErrStrategyUnavailable: exchange.ErrStrategyUnavailable,
+		project.ErrOutsideProjects:     exchange.ErrStrategyUnavailable,
+		project.ErrStrategyNotFound:    exchange.ErrStrategyUnavailable,
+		project.ErrUnreadableMapFile:   exchange.ErrInvalidMapFiles,
+		project.ErrReadOnly:            exchange.ErrReadOnly,
+		project.ErrFilesChanged:        exchange.ErrFilesDiverged,
+		project.ErrStaleView:           exchange.ErrStaleView,
+	}
+	for _, err := range project.TrustedErrors["BeginMapWrite"] {
+		want, ok := translated[err]
+		require.True(t, ok, "%v has no translation", err)
+		got := mapWriteErr(err)
+		require.ErrorIs(t, got, want, "%v", err)
+		require.NotErrorIs(t, got, err, "%v reaches exchange", err)
+	}
+	failure := errors.New("db down")
+	require.Equal(t, failure, mapWriteErr(failure))
+
+	a, _ := newProjectPorts(t)
+	_, err := a.BeginWrite(context.Background(), "p1", "Clinic!", nil)
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+}
+
+// tiny — карта в одну дорожку и одну точку по схеме слоя.
+const tiny = `xpm: 4
+map:
+  name: Запись
+  modality: как есть
+  status: draft
+lanes:
+  - id: patient
+    name: Пациент
+    kind: актор
+nodes:
+  - id: "1"
+    type: point
+    lane: patient
+    name: Звонок
+`
+
+// Правка карты через xpm.Trusted: элементы и перенос — в типах exchange, запись карты после правки — возвращённой
+// Save в транзакции вызывающего.
+func TestMapsAdapter_EditMap(t *testing.T) {
+	t.Parallel()
+	repo := xpmmocks.NewMockMapRepository(t)
+	a := newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()}))
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: []byte(tiny)}, nil).Once()
+	repo.EXPECT().Save(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(m *xpm.Map) bool {
+		return m.Slug == "clinic" && m.Name == "Запись" && string(m.Source) == tiny+"    note: со слов\n"
+	})).Return(nil).Once()
+
+	got, err := a.EditMap(context.Background(), exchange.MapEditInput{
+		ProjectID: "p1", Slug: "clinic", Action: "edit", Ref: "xpm:point:clinic/1", Field: "note", Value: json.RawMessage(`"со слов"`),
+		Journal: []exchange.ChangeItem{{Ref: "xpm:map:clinic", Op: "добавление", After: json.RawMessage(`{"name":"Запись","modality":"как есть","status":"draft"}`)}},
+		Taken:   []string{"xpm:map:clinic"},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []exchange.ChangeItem{{Ref: "xpm:point:clinic/1", Field: "note", Op: "добавление", After: json.RawMessage(`"со слов"`)}}, got.Items)
+	require.Equal(t, []string{"xpm:lane:clinic/patient", "xpm:point:clinic/1"}, []string{got.Pull[0].Ref, got.Pull[1].Ref},
+		"the journal has the passport only: the rest is pulled")
+	require.NoError(t, got.Save(pgkit.WithTestTx(context.Background())))
+}
+
+// Каждая ошибка EditMap и SaveMap — свой sentinel exchange; почему карта не по схеме и кто ссылается — в тексте для
+// лога; сбой — как есть.
+func TestMapsAdapter_EditErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		xpm.ErrNotFound:              exchange.ErrMapNotFound,
+		xpm.ErrInvalidMap:            exchange.ErrInvalidResult,
+		xpm.ErrBrokenReference:       exchange.ErrBrokenReference,
+		xpm.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
+		xpm.ErrInvalidEdit:           exchange.ErrInvalidEdit,
+		xpm.ErrElementNotFound:       exchange.ErrElementNotFound,
+		xpm.ErrIDTaken:               exchange.ErrIDTaken,
+		xpm.ErrNothingChanged:        exchange.ErrNothingChanged,
+		xpm.ErrMapStable:             exchange.ErrMapStable,
+	}
+	for _, method := range []string{"EditMap", "SaveMap"} {
+		for _, err := range xpm.TrustedErrors[method] {
+			want, ok := translated[err]
+			require.True(t, ok, "%s: %v has no translation", method, err)
+			got := mapEditErr(err)
+			require.ErrorIs(t, got, want, "%s: %v", method, err)
+			require.NotErrorIs(t, got, err, "%s: %v reaches exchange", method, err)
+		}
+	}
+	failure := errors.New("db down")
+	require.Equal(t, failure, mapEditErr(failure))
+	require.NoError(t, mapEditErr(nil))
+	broken := mapEditErr(fmt.Errorf("%w: zone z2: no node 17", xpm.ErrBrokenReference))
+	require.ErrorContains(t, broken, "zone z2: no node 17", "who refers stays for the log")
+
+	repo := xpmmocks.NewMockMapRepository(t)
+	a := newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()}))
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, xpm.ErrNotFound).Once()
+	_, err := a.EditMap(context.Background(), exchange.MapEditInput{ProjectID: "p1", Slug: "clinic"})
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+}
+
+// Журнал на запись через journal.Trusted: элементы действующих правок и адреса журнала, правка по ключу запроса (нет —
+// nil) и записанные правки — в типах exchange, ответ — последняя.
+func TestJournalsAdapter_Write(t *testing.T) {
+	t.Parallel()
+	a, repo, codec := newJournalsPorts(t)
+	rename := journal.Item{Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"a"`), After: json.RawMessage(`"b"`)}
+	stored := &journal.Journal{ID: "j1", ProjectID: "p1", Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{
+		{N: 1, At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{rename.Ref}, Items: []journal.Item{rename}},
+	}}
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Twice()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, nil).Once()
+	ctx := context.Background()
+
+	replay, err := a.Replay(ctx, "p1", "clinic")
+	require.NoError(t, err)
+	item := exchange.ChangeItem{Ref: rename.Ref, Field: "name", Op: "изменение", Before: rename.Before, After: rename.After}
+	require.Equal(t, &exchange.Replay{Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref}}, replay)
+	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
+	require.NoError(t, err)
+	require.Equal(t, &exchange.EditMapOutput{N: 1, Items: []exchange.ChangeItem{item}, Version: 1, Replayed: true}, done)
+
+	repo.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(stored, nil).Once()
+	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r2").Return(0, journal.ErrNotFound).Once()
+	codec.EXPECT().Append(mock.Anything, "xpm:map:clinic", mock.Anything).Return([]byte("appended"), nil).Once()
+	repo.EXPECT().Append(mock.MatchedBy(pgkit.InTx), stored, mock.MatchedBy(func(c []journal.Change) bool {
+		return len(c) == 2 && c[0].Action == "pull" && c[1].By == "Аналитик" && c[1].Items[0].Field == "note" &&
+			c[1].Items[0].Op == journal.OpRemove && string(c[1].Items[0].Before) == `"x"`
+	}), "r2").Return(nil).Once()
+
+	got, err := a.Record(pgkit.WithTestTx(ctx), exchange.RecordInput{ProjectID: "p1", Slug: "clinic", Expected: 1, RequestID: "r2", Drafts: []exchange.Draft{
+		{At: "2026-01-01T12:00:00Z", By: "агент", Action: "pull", Items: []exchange.ChangeItem{{Ref: "xpm:lane:clinic/patient", Op: "добавление", After: json.RawMessage(`{"id":"patient"}`)}}},
+		{At: "2026-01-01T12:01:00Z", By: "Аналитик", Action: "edit", Items: []exchange.ChangeItem{{Ref: "xpm:point:clinic/1", Field: "note", Op: "удаление", Before: json.RawMessage(`"x"`)}}},
+	}})
+
+	require.NoError(t, err)
+	require.Equal(t, &exchange.EditMapOutput{
+		N: 3, Items: []exchange.ChangeItem{{Ref: "xpm:point:clinic/1", Field: "note", Op: "удаление", Before: json.RawMessage(`"x"`)}}, Version: 3,
+	}, got)
+}
+
+// Каждая ошибка записи журнала — свой sentinel exchange: нет журнала — нет карты в базе; правки по ключу нет — nil;
+// сбой — как есть.
+func TestJournalsAdapter_WriteErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		journal.ErrNotFound:              exchange.ErrMapNotFound,
+		journal.ErrStale:                 exchange.ErrStaleVersion,
+		journal.ErrLocked:                exchange.ErrElementLocked,
+		journal.ErrInvalidChange:         exchange.ErrInvalidEdit,
+		journal.ErrInvalidJournal:        exchange.ErrInvalidMapFiles,
+		journal.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
+	}
+	for _, method := range []string{"Record", "Replay"} {
+		for _, err := range journal.TrustedErrors[method] {
+			want, ok := translated[err]
+			require.True(t, ok, "%s: %v has no translation", method, err)
+			got := mapWriterErr(err)
+			require.ErrorIs(t, got, want, "%s: %v", method, err)
+			require.NotErrorIs(t, got, err, "%s: %v reaches exchange", method, err)
+		}
+	}
+	failure := errors.New("db down")
+	require.Equal(t, failure, mapWriterErr(failure))
+	require.Equal(t, []error{journal.ErrNotFound}, journal.TrustedErrors["Recorded"])
+
+	a, repo, _ := newJournalsPorts(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Twice()
+	repo.EXPECT().Get(mock.Anything, "p2", "clinic").Return(nil, failure).Once()
+	repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Once()
+	ctx := context.Background()
+	_, err := a.Replay(ctx, "p1", "clinic")
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
+	require.NoError(t, err)
+	require.Nil(t, done, "no journal: the request is not recorded")
+	_, err = a.Recorded(ctx, "p2", "clinic", "r1")
+	require.ErrorIs(t, err, failure)
+	_, err = a.Record(ctx, exchange.RecordInput{ProjectID: "p1", Slug: "clinic", Drafts: []exchange.Draft{{Action: "edit"}}})
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+}
+
+// Подпись правки — имя учётной записи; учётной записи нет — ErrNoSignature, сбой — как есть.
+func TestUsersAdapter_Name(t *testing.T) {
+	t.Parallel()
+	repo := usermocks.NewMockRepository(t)
+	a := newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: repo}))
+	failure := errors.New("db down")
+	repo.EXPECT().GetByID(mock.Anything, "a1").Return(&user.User{ID: "a1", Name: "Аналитик"}, nil).Once()
+	repo.EXPECT().GetByID(mock.Anything, "a2").Return(nil, user.ErrNotFound).Once()
+	repo.EXPECT().GetByID(mock.Anything, "a3").Return(nil, failure).Once()
+	ctx := context.Background()
+
+	name, err := a.Name(ctx, "a1")
+	require.NoError(t, err)
+	require.Equal(t, "Аналитик", name)
+	_, err = a.Name(ctx, "a2")
+	require.ErrorIs(t, err, exchange.ErrNoSignature)
+	require.Equal(t, []error{user.ErrNotFound}, user.TrustedErrors["LookupByID"])
+	_, err = a.Name(ctx, "a3")
+	require.ErrorIs(t, err, failure)
+}

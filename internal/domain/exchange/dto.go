@@ -1,6 +1,9 @@
 package exchange
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // File — файл карты от корня форка: содержимое или его нет.
 type File struct {
@@ -120,6 +123,86 @@ type MapCard struct {
 	Summary MapSummary
 	Last    *Edit
 	Pending int
+}
+
+// ChangeItem — изменение элемента карты в правке: адрес, поле первого уровня (пусто — элемент целиком), вид и значения
+// до и после — JSON по схеме слоя, nil — значения нет; у перестановки — id соседа слева, null — первое место.
+type ChangeItem struct {
+	Ref    string
+	Field  string
+	Op     string
+	Before json.RawMessage
+	After  json.RawMessage
+}
+
+// EditMapInput — действие над картой slug проекта: действие словаря действий продукта, адрес элемента и поле, значение
+// по схеме слоя; версия журнала и отметка загрузки (nil — загрузки не было), с которыми видели карту, и ключ запроса —
+// UUID.
+type EditMapInput struct {
+	ProjectID string
+	Slug      string
+	Action    string
+	Ref       string
+	Field     string
+	Value     json.RawMessage
+	Expected  int
+	Seen      *time.Time
+	RequestID string
+}
+
+// EditMapOutput — записанная правка: номер, статус (у правки человека пусто), элементы и версия журнала после неё;
+// Replayed — правка, записанная раньше по тому же ключу запроса.
+type EditMapOutput struct {
+	N        int
+	State    string
+	Items    []ChangeItem
+	Version  int
+	Replayed bool
+}
+
+// MapEditInput — действие над картой из базы и журнал для сборки карты: элементы действующих правок по порядку и
+// адреса всех элементов журнала.
+type MapEditInput struct {
+	ProjectID string
+	Slug      string
+	Action    string
+	Ref       string
+	Field     string
+	Value     json.RawMessage
+	Journal   []ChangeItem
+	Taken     []string
+}
+
+// MapEdit — правка карты: перенос из файлов перед ней (пусто — журнал объяснял карту), её элементы и запись карты после
+// правки — её зовут в транзакции правки.
+type MapEdit struct {
+	Pull  []ChangeItem
+	Items []ChangeItem
+	Save  Save
+}
+
+// Replay — журнал карты для правки: элементы действующих правок по порядку и адреса всех элементов, какие в нём были.
+type Replay struct {
+	Items []ChangeItem
+	Refs  []string
+}
+
+// Draft — правка к записи в журнал: время по RFC 3339, подпись, действие и элементы.
+type Draft struct {
+	At     string
+	By     string
+	Action string
+	Items  []ChangeItem
+}
+
+// RecordInput — правки в журнал карты slug проекта по порядку: отложенный перенос, за ним правка запроса. Expected —
+// версия журнала, которую видел автор; RequestID — ключ запроса.
+type RecordInput struct {
+	ProjectID string
+	Slug      string
+	Expected  int
+	RequestID string
+	Drafts    []Draft
 }
 
 // MapView — карта целиком: перечень, снимок файла и он же деревом для JSON, порядок списков, неразобранные правки и

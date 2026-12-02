@@ -3713,15 +3713,19 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-31 adapters — RestoreMap: формат — файлы не по схеме
 internal/domain/exchange/module/adapters.go
+- 	return exchange.ErrInvalidMapFiles
 - case errors.Is(err, xpm.ErrFormatVersionMismatch):
 - 	return exchange.ErrFormatVersionMismatch
++ 	return exchange.ErrInvalidMapFiles
 + case errors.Is(err, xpm.ErrFormatVersionMismatch):
 + 	return exchange.ErrInvalidMapFiles
 
 ## exchange-32 adapters — RestoreMap: нет проекта — ошибка xpm наружу
 internal/domain/exchange/module/adapters.go
 - case errors.Is(err, xpm.ErrNotFound):
+- 	return exchange.ErrNotFound
 + case errors.Is(err, xpm.ErrNotFound) && false:
++ 	return exchange.ErrNotFound
 
 ## exchange-33 adapters — RestoreJournal: журнал не по схеме — ошибка journal наружу
 internal/domain/exchange/module/adapters.go
@@ -3738,7 +3742,9 @@ internal/domain/exchange/module/adapters.go
 ## exchange-35 adapters — RestoreJournal: нет проекта — ошибка journal наружу
 internal/domain/exchange/module/adapters.go
 - case errors.Is(err, journal.ErrNotFound):
+- 	return exchange.ErrNotFound
 + case errors.Is(err, journal.ErrNotFound) && false:
++ 	return exchange.ErrNotFound
 
 ## exchange-36 handler — loadProject: ошибка домена — 500
 internal/domain/exchange/delivery/http/handler.go
@@ -3955,7 +3961,9 @@ internal/domain/exchange/module/adapters.go
 ## exchange-55 adapters — Journal: нет журнала — сбой
 internal/domain/exchange/module/adapters.go
 - if errors.Is(err, journal.ErrNotFound) {
+- 	return nil, exchange.ErrMapNotFound
 + if errors.Is(err, journal.ErrNotFound) && false {
++ 	return nil, exchange.ErrMapNotFound
 
 ## exchange-56 adapters — Journal: неразобранные — все правки
 internal/domain/exchange/module/adapters.go
@@ -4187,8 +4195,10 @@ internal/domain/journal/trusted.go
 
 ## journal-219 trusted — Record: повтор отдаёт не ту правку
 internal/domain/journal/trusted.go
-- return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
-+ return &Recorded{Changes: []Change{j.Changes[n]}, Version: j.Version(), Replayed: true}, nil
+- if err == nil {
+- 	return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
++ if err == nil {
++ 	return &Recorded{Changes: []Change{j.Changes[n]}, Version: j.Version(), Replayed: true}, nil
 
 ## journal-220 trusted — Record: сбой поиска ключа запроса глотается
 internal/domain/journal/trusted.go
@@ -4677,6 +4687,440 @@ internal/domain/journal/effective.go
 internal/domain/journal/trusted.go
 - if err := withItems(j, t.d.Codec); err != nil {
 + if err := withItems(j, t.d.Codec); err != nil && false {
+
+## xpm-300 edit — Plan: устойчивая карта правится
+internal/domain/xpm/edit.go
+- case stable(cur, slug):
++ case false && stable(cur, slug):
+
+## xpm-301 edit — Plan: значение не JSON принято
+internal/domain/xpm/edit.go
+- case !ok || len(e.Value) > 0 && !json.Valid(e.Value):
++ case !ok:
+
+## xpm-302 edit — Plan: адрес не этой карты принят
+internal/domain/xpm/edit.go
+- case !ok || len(e.Value) > 0 && !json.Valid(e.Value):
++ case !ok && false || len(e.Value) > 0 && !json.Valid(e.Value):
+
+## xpm-303 edit — planAdd: новый узел без следующего номера
+internal/domain/xpm/edit.go
+- id = nextNumber(slug, kind, used)
++ id = "1"
+
+## xpm-304 edit — planAdd: id не по образцу принят
+internal/domain/xpm/edit.go
+- case !idPattern.MatchString(id):
++ case false && !idPattern.MatchString(id):
+
+## xpm-305 edit — planAdd: занятый id принят
+internal/domain/xpm/edit.go
+- if slices.ContainsFunc(used, sameID(slug, kind, id)) {
++ if false && slices.ContainsFunc(used, sameID(slug, kind, id)) {
+
+## xpm-306 edit — planAdd: дорожка без id получает номер
+internal/domain/xpm/edit.go
+- case kind == "map" || e.Field != "" || id == "" && !node:
++ case kind == "map" || e.Field != "" || id == "" && !node && false:
+
+## xpm-307 edit — planEdit: id правится полем
+internal/domain/xpm/edit.go
+- case e.Field == "" || e.Field == "id":
++ case e.Field == "":
+
+## xpm-308 edit — planEdit: вид узла правится полем
+internal/domain/xpm/edit.go
+- case e.Field == "type" && slices.Contains(nodeTypes, kind), e.Field == "status" && kind == "map":
++ case e.Field == "status" && kind == "map":
+
+## xpm-309 edit — planEdit: статус карты правится полем
+internal/domain/xpm/edit.go
+- case e.Field == "type" && slices.Contains(nodeTypes, kind), e.Field == "status" && kind == "map":
++ case e.Field == "type" && slices.Contains(nodeTypes, kind):
+
+## xpm-310 edit — planEdit: поле, которое есть, — добавление
+internal/domain/xpm/edit.go
+- before, had := obj.values[e.Field]
++ before, had := obj.values[e.Field+"-"]
+
+## xpm-311 edit — planEdit: очистка поля, которого нет, — удаление
+internal/domain/xpm/edit.go
+- case empty && !had:
++ case empty && !had && false:
+
+## xpm-312 edit — planEdit: то же значение — изменение
+internal/domain/xpm/edit.go
+- case sameJSON(before, e.Value):
++ case false && sameJSON(before, e.Value):
+
+## xpm-313 edit — planEdit: новое поле — изменение
+internal/domain/xpm/edit.go
+- return []Item{{Ref: e.Ref, Field: e.Field, Op: OpAdd, After: e.Value}}, nil
++ return []Item{{Ref: e.Ref, Field: e.Field, Op: OpChange, After: e.Value}}, nil
+
+## xpm-314 edit — planEdit: очистка поля — изменение
+internal/domain/xpm/edit.go
+- return []Item{{Ref: e.Ref, Field: e.Field, Op: OpRemove, Before: before}}, nil
++ return []Item{{Ref: e.Ref, Field: e.Field, Op: OpChange, Before: before}}, nil
+
+## xpm-315 edit — planRemove: удаление со значением принято
+internal/domain/xpm/edit.go
+- case !isEmpty(e.Value):
++ case false && !isEmpty(e.Value):
+
+## xpm-316 edit — planRemove: удаление поля уносит элемент
+internal/domain/xpm/edit.go
+- case e.Field != "":
+- return planEdit(cur, kind, Edit{Ref: e.Ref, Field: e.Field})
++ case false && e.Field != "":
++ return planEdit(cur, kind, Edit{Ref: e.Ref, Field: e.Field})
+
+## xpm-317 edit — planRemove: карта целиком удаляется
+internal/domain/xpm/edit.go
+- case kind == "map":
+- return nil, ErrInvalidEdit
+- }
+- value, ok := cur.Values[e.Ref]
++ case kind == "map" && false:
++ return nil, ErrInvalidEdit
++ }
++ value, ok := cur.Values[e.Ref]
+
+## xpm-318 edit — planRemove: линии удалённого узла остаются
+internal/domain/xpm/edit.go
+- items = append(items, linksWithout(cur, slug, id)...)
++ items = append(items, linksWithout(cur, slug, id)[:0]...)
+
+## xpm-319 edit — linksWithout: линии к узлу остаются
+internal/domain/xpm/edit.go
+- return json.Unmarshal(l, &ends) == nil && (ends.From == id || ends.To == id)
++ return json.Unmarshal(l, &ends) == nil && ends.From == id
+
+## xpm-320 edit — linksWithout: правка линий, когда у узла их нет
+internal/domain/xpm/edit.go
+- if len(kept) == len(links) {
++ if false && len(kept) == len(links) {
+
+## xpm-321 edit — nextNumber: у точки «20.1» номер не 20
+internal/domain/xpm/edit.go
+- head, _, _ := strings.Cut(digits, ".")
++ head, _, _ := strings.Cut(digits, "|")
+
+## xpm-322 edit — nextNumber: номер не больше прежних
+internal/domain/xpm/edit.go
+- if n, err := strconv.Atoi(head); ok && err == nil && n > top {
++ if n, err := strconv.Atoi(head); ok && err == nil && n < top {
+
+## xpm-323 edit — nextNumber: буква вида не берётся
+internal/domain/xpm/edit.go
+- digits, ok := strings.CutPrefix(id, letter)
++ digits, ok := strings.CutPrefix(id, "")
+
+## xpm-324 edit — nextNumber: номера узлов других видов не считаются
+internal/domain/xpm/edit.go
+- if !ok || !slices.Contains(nodeTypes, k) {
++ if !ok || k != kind {
+
+## xpm-325 edit — sameID: id узлов разных видов не общий
+internal/domain/xpm/edit.go
+- return ok && i == id && (k == kind || node && slices.Contains(nodeTypes, k))
++ return ok && i == id && (k == kind || node && false && slices.Contains(nodeTypes, k))
+
+## xpm-326 edit — withID: id в значении принят
+internal/domain/xpm/edit.go
+- if !ok || slices.Contains(obj.keys, "id") {
++ if !ok {
+
+## xpm-327 edit — withID: type другого вида принят
+internal/domain/xpm/edit.go
+- if typed && (!node || !sameJSON(t, json.RawMessage(strconv.Quote(kind)))) {
++ if typed && (!node || false && !sameJSON(t, json.RawMessage(strconv.Quote(kind)))) {
+
+## xpm-328 edit — withID: type у дорожки принят
+internal/domain/xpm/edit.go
+- if typed && (!node || !sameJSON(t, json.RawMessage(strconv.Quote(kind)))) {
++ if typed && !sameJSON(t, json.RawMessage(strconv.Quote(kind))) {
+
+## xpm-329 edit — withID: у нового узла нет type
+internal/domain/xpm/edit.go
+- if node && !typed {
++ if false && node && !typed {
+
+## xpm-330 edit — withID: запятая после id у пустого значения
+internal/domain/xpm/edit.go
+- if len(obj.keys) > 0 {
++ if len(obj.keys) >= 0 {
+
+## xpm-331 edit — isEmpty: null — не пусто
+internal/domain/xpm/edit.go
+- return len(bytes.TrimSpace(v)) == 0 || bytes.Equal(bytes.TrimSpace(v), []byte("null"))
++ return len(bytes.TrimSpace(v)) == 0 || bytes.Equal(bytes.TrimSpace(v), []byte("nil"))
+
+## xpm-332 edit — stable: черновик — устойчивая
+internal/domain/xpm/edit.go
+- return sameJSON(whole.values["status"], json.RawMessage(`"stable"`))
++ return sameJSON(whole.values["status"], json.RawMessage(`"draft"`))
+
+## xpm-333 edit — splitAddress: адрес вида без id не принят
+internal/domain/xpm/edit.go
+- return kind, "", slices.Contains(listKinds, kind)
++ return kind, "", false
+
+## xpm-334 edit — splitAddress: карта другого slug принята
+internal/domain/xpm/edit.go
+- return kind, "", path == slug
++ return kind, "", true
+
+## xpm-335 edit — splitAddress: вид без своего списка принят
+internal/domain/xpm/edit.go
+- return kind, id, inMap && slices.Contains(listKinds, kind)
++ return kind, id, inMap
+
+## xpm-336 trusted — EditMap: перенос не доходит
+internal/domain/xpm/trusted.go
+- return &Edited{Pull: pull, Items: items, Map: edited}, nil
++ return &Edited{Pull: pull[:0], Items: items, Map: edited}, nil
+
+## xpm-337 trusted — explained: журнал, который не объясняет правку, принят
+internal/domain/xpm/trusted.go
+- if !again.Elements.Explains(after) {
++ if false && !again.Elements.Explains(after) {
+
+## xpm-338 trusted — explained: перенос не входит в сборку после правки
+internal/domain/xpm/trusted.go
+- again, err := codec.Rebuild(in.Slug, slices.Concat(in.Journal, pull, items))
++ again, err := codec.Rebuild(in.Slug, slices.Concat(in.Journal, pull[:0], items))
+
+## xpm-339 trusted — EditMap: карта после правки не проверяется
+internal/domain/xpm/trusted.go
+- edited, err := t.PrepareMap(ctx, in.ProjectID, in.Slug, source)
++ edited, err := &Map{ProjectID: in.ProjectID, Slug: in.Slug, Source: source}, error(nil)
+
+## journal-300 trusted — Recorded: не та правка и не повтор
+internal/domain/journal/trusted.go
+- n, err := t.d.Journals.Request(ctx, j.ID, requestID)
+- if err != nil {
+- return nil, err
+- }
+- return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
++ n, err := t.d.Journals.Request(ctx, j.ID, requestID)
++ if err != nil {
++ return nil, err
++ }
++ return &Recorded{Changes: []Change{j.Changes[0]}, Version: j.Version() + n*0, Replayed: true}, nil
+
+## journal-301 trusted — Recorded: правка по ключу — не повтор
+internal/domain/journal/trusted.go
+- n, err := t.d.Journals.Request(ctx, j.ID, requestID)
+- if err != nil {
+- return nil, err
+- }
+- return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
++ n, err := t.d.Journals.Request(ctx, j.ID, requestID)
++ if err != nil {
++ return nil, err
++ }
++ return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: false}, nil
+
+## exchange-300 usecase — EditMap: правка агента принята
+internal/domain/exchange/usecase_edit.go
+- if caller.Agent {
++ if false && caller.Agent {
+
+## exchange-301 usecase — EditMap: ключ запроса не проверен
+internal/domain/exchange/usecase_edit.go
+- if idkit.Validate(in.RequestID) != nil {
++ if false && idkit.Validate(in.RequestID) != nil {
+
+## exchange-302 usecase — EditMap: записанная правка не отдана
+internal/domain/exchange/usecase_edit.go
+- if err != nil || done != nil {
++ if err != nil {
+
+## exchange-303 usecase — edit: перенос подписан временем правки
+internal/domain/exchange/usecase_edit.go
+- drafts = append(drafts, Draft{At: stamp(loaded.At), By: loaded.By, Action: actionPull, Items: edit.Pull})
++ drafts = append(drafts, Draft{At: stamp(uc.d.Clock.Now()), By: loaded.By, Action: actionPull, Items: edit.Pull})
+
+## exchange-304 usecase — edit: перенос без отметки загрузки принят
+internal/domain/exchange/usecase_edit.go
+- if loaded == nil {
++ if loaded == nil && false {
+
+## exchange-305 usecase — edit: перенос не ложится в журнал
+internal/domain/exchange/usecase_edit.go
+- if len(edit.Pull) > 0 {
++ if len(edit.Pull) > 9 {
+
+## exchange-306 usecase — edit: повтор под замком пишет карту
+internal/domain/exchange/usecase_edit.go
+- if err != nil || out.Replayed {
++ if err != nil {
+
+## exchange-307 usecase — stamp: время не в UTC
+internal/domain/exchange/usecase_edit.go
+- func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339) }
++ func stamp(at time.Time) string { return at.Format(time.RFC3339) }
+
+## exchange-308 usecase — edit: ожидаемая версия не доходит до журнала
+internal/domain/exchange/usecase_edit.go
+- ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Drafts: drafts,
++ ProjectID: in.ProjectID, Slug: in.Slug, Expected: 0, RequestID: in.RequestID, Drafts: drafts,
+
+## exchange-309 usecase — edit: адреса журнала не доходят до правки
+internal/domain/exchange/usecase_edit.go
+- Journal: journal.Items, Taken: journal.Refs,
++ Journal: journal.Items, Taken: nil,
+
+## exchange-310 policy — CanEditMap: правит любой
+internal/domain/exchange/policy.go
+- func (p *Policy) CanEditMap(_ context.Context, caller identity.Identity) policy.Decision {
+- return adminOnly(caller)
++ func (p *Policy) CanEditMap(_ context.Context, caller identity.Identity) policy.Decision {
++ return policy.Allow()
+
+## exchange-311 adapters — BeginWrite: отметка загрузки потеряна
+internal/domain/exchange/module/adapters.go
+- return &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}, nil
++ return &exchange.Stamp{By: f.Loaded.By}, nil
+
+## exchange-312 adapters — BeginWrite: папка без отметки загрузки
+internal/domain/exchange/module/adapters.go
+- if f.Loaded == nil {
+- return nil, nil
++ if f.Loaded == nil && false {
++ return nil, nil
+
+## exchange-313 adapters — mapWriteErr: нет папки — не «нет карты»
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, project.ErrNotFound), errors.Is(err, project.ErrInvalidMapFolder):
+- return exchange.ErrMapNotFound
++ case false:
++ return exchange.ErrMapNotFound
+
+## exchange-314 adapters — mapWriteErr: файлы изменены — ошибка загрузки
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrFilesDiverged
++ return exchange.ErrFilesChanged
+
+## exchange-315 adapters — mapWriteErr: устаревший вид — только чтение
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrStaleView
++ return exchange.ErrReadOnly
+
+## exchange-316 adapters — EditMap: журнал не доходит до правки
+internal/domain/exchange/module/adapters.go
+- Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
++ Journal: convert[xpm.Item](in.Journal)[:0], Taken: in.Taken,
+
+## exchange-317 adapters — EditMap: Save не пишет карту
+internal/domain/exchange/module/adapters.go
+- Save: func(ctx context.Context) error { return mapEditErr(a.maps.SaveMap(ctx, edited.Map)) },
++ Save: func(ctx context.Context) error { return mapEditErr(nil) },
+
+## exchange-318 adapters — mapEditErr: карта не по схеме — файлы карты
+internal/domain/exchange/module/adapters.go
+- return fmt.Errorf("%w: %s", exchange.ErrInvalidResult, err.Error())
++ return exchange.ErrInvalidMapFiles
+
+## exchange-319 adapters — mapEditErr: кто ссылается — не в тексте для лога
+internal/domain/exchange/module/adapters.go
+- return fmt.Errorf("%w: %s", exchange.ErrBrokenReference, err.Error())
++ return exchange.ErrBrokenReference
+
+## exchange-320 adapters — mapEditErr: нет карты — нет проекта
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, xpm.ErrNotFound):
+- return exchange.ErrMapNotFound
++ case errors.Is(err, xpm.ErrNotFound):
++ return exchange.ErrNotFound
+
+## exchange-321 adapters — mapEditErr: формат слоя — чужой sentinel
+internal/domain/exchange/module/adapters.go
+- return fmt.Errorf("%w: %s", exchange.ErrBrokenReference, err.Error())
+- case errors.Is(err, xpm.ErrFormatVersionMismatch):
+- return exchange.ErrFormatVersionMismatch
++ return fmt.Errorf("%w: %s", exchange.ErrBrokenReference, err.Error())
++ case errors.Is(err, xpm.ErrFormatVersionMismatch):
++ return err
+
+## exchange-322 adapters — mapEditErr: правка не по виду — карта не по схеме
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, xpm.ErrInvalidEdit):
+- return exchange.ErrInvalidEdit
++ case errors.Is(err, xpm.ErrInvalidEdit):
++ return exchange.ErrInvalidResult
+
+## exchange-323 adapters — mapEditErr: элемента нет — правка не по виду
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrElementNotFound
++ return exchange.ErrInvalidEdit
+
+## exchange-324 adapters — mapEditErr: id занят — правка не по виду
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrIDTaken
++ return exchange.ErrInvalidEdit
+
+## exchange-325 adapters — mapEditErr: ничего не меняет — правка не по виду
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrNothingChanged
++ return exchange.ErrInvalidEdit
+
+## exchange-326 adapters — mapEditErr: устойчивая карта — только чтение
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrMapStable
++ return exchange.ErrReadOnly
+
+## exchange-327 adapters — recorded: ответ — первая правка, а не правка запроса
+internal/domain/exchange/module/adapters.go
+- last := rec.Changes[len(rec.Changes)-1]
++ last := rec.Changes[0]
+
+## exchange-328 adapters — Recorded: запрос не записан — ошибка
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, journal.ErrNotFound) {
+- return nil, nil
++ if false && errors.Is(err, journal.ErrNotFound) {
++ return nil, nil
+
+## exchange-329 adapters — mapWriterErr: устаревшая версия — элемент занят
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrStaleVersion
++ return exchange.ErrElementLocked
+
+## exchange-330 adapters — mapWriterErr: элемент занят — устаревшая версия
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrElementLocked
++ return exchange.ErrStaleVersion
+
+## exchange-331 adapters — mapWriterErr: нет журнала — нет проекта
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, journal.ErrNotFound):
+- return exchange.ErrMapNotFound
++ case errors.Is(err, journal.ErrNotFound):
++ return exchange.ErrNotFound
+
+## exchange-332 adapters — mapWriterErr: правка не по схеме журнала — карта не по схеме
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, journal.ErrInvalidChange):
+- return exchange.ErrInvalidEdit
++ case errors.Is(err, journal.ErrInvalidChange):
++ return exchange.ErrInvalidResult
+
+## exchange-333 adapters — Record: элементы правок не доходят до журнала
+internal/domain/exchange/module/adapters.go
+- drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
++ drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)[:0]}
+
+## exchange-334 adapters — Name: нет учётной записи — чужой sentinel
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, user.ErrNotFound) {
++ if false && errors.Is(err, user.ErrNotFound) {
+
+## exchange-335 adapters — Name: подпись — не имя
+internal/domain/exchange/module/adapters.go
+- return u.Name, nil
++ return u.Email, nil
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go

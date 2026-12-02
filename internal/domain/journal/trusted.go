@@ -32,6 +32,7 @@ var TrustedErrors = map[string][]error{
 	"Heads":          {ErrNotFound},
 	"Record":         {ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch},
 	"Replay":         {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
+	"Recorded":       {ErrNotFound},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -111,6 +112,20 @@ func (t *Trusted) Record(ctx context.Context, in RecordInput) (*Recorded, error)
 		return nil, err
 	}
 	return out, nil
+}
+
+// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта, и версия журнала сейчас; нет
+// журнала или правки по ключу — ErrNotFound. Без замка: повтор, пришедший вместе с первым запросом, узнаёт Record.
+func (t *Trusted) Recorded(ctx context.Context, projectID, slug, requestID string) (*Recorded, error) {
+	j, err := t.d.Journals.Get(ctx, projectID, slug)
+	if err != nil {
+		return nil, err
+	}
+	n, err := t.d.Journals.Request(ctx, j.ID, requestID)
+	if err != nil {
+		return nil, err
+	}
+	return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
 }
 
 // record — правки in в журнал под замком строки: повтор ключа, сверка версии, правки по порядку, дозапись файла.

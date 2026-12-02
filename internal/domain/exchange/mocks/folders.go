@@ -6,6 +6,7 @@ package mocks
 
 import (
 	"context"
+	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	mock "github.com/stretchr/testify/mock"
@@ -36,6 +37,86 @@ type MockFolders_Expecter struct {
 
 func (_m *MockFolders) EXPECT() *MockFolders_Expecter {
 	return &MockFolders_Expecter{mock: &_m.Mock}
+}
+
+// BeginWrite provides a mock function for the type MockFolders
+func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug string, seen *time.Time) (*exchange.Stamp, error) {
+	ret := _mock.Called(ctx, projectID, slug, seen)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BeginWrite")
+	}
+
+	var r0 *exchange.Stamp
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time) (*exchange.Stamp, error)); ok {
+		return returnFunc(ctx, projectID, slug, seen)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time) *exchange.Stamp); ok {
+		r0 = returnFunc(ctx, projectID, slug, seen)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.Stamp)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *time.Time) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, seen)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFolders_BeginWrite_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BeginWrite'
+type MockFolders_BeginWrite_Call struct {
+	*mock.Call
+}
+
+// BeginWrite is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - seen *time.Time
+func (_e *MockFolders_Expecter) BeginWrite(ctx interface{}, projectID interface{}, slug interface{}, seen interface{}) *MockFolders_BeginWrite_Call {
+	return &MockFolders_BeginWrite_Call{Call: _e.mock.On("BeginWrite", ctx, projectID, slug, seen)}
+}
+
+func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, projectID string, slug string, seen *time.Time)) *MockFolders_BeginWrite_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 *time.Time
+		if args[3] != nil {
+			arg3 = args[3].(*time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_BeginWrite_Call) Return(stamp *exchange.Stamp, err error) *MockFolders_BeginWrite_Call {
+	_c.Call.Return(stamp, err)
+	return _c
+}
+
+func (_c *MockFolders_BeginWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, seen *time.Time) (*exchange.Stamp, error)) *MockFolders_BeginWrite_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // List provides a mock function for the type MockFolders

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
+	"git.stit.tech/stit-core-app/backend/internal/domain/xpm/infra/mapfile"
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm/mocks"
 )
 
@@ -83,6 +84,61 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
 			return err
 		}},
+		{"EditMap", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.EditMap(context.Background(), editInput(xpm.Edit{}))
+			return err
+		}},
+		{"EditMap", []error{xpm.ErrInvalidMap}, func(t *testing.T, outcome error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(xpm.Elements{}, outcome).Once()
+			_, err := tr.EditMap(context.Background(), editInput(xpm.Edit{}))
+			return err
+		}},
+		{"EditMap", []error{
+			xpm.ErrInvalidEdit, xpm.ErrElementNotFound, xpm.ErrIDTaken, xpm.ErrNothingChanged, xpm.ErrMapStable,
+		}, func(t *testing.T, outcome error) error {
+			edits := map[error]xpm.Edit{
+				xpm.ErrInvalidEdit:     {Action: "rename"},
+				xpm.ErrElementNotFound: {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/9", Field: "name", Value: raw(`"a"`)},
+				xpm.ErrIDTaken:         {Action: xpm.ActionAdd, Ref: "xpm:point:clinic/1", Value: raw(`{}`)},
+				xpm.ErrNothingChanged:  {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`"a"`)},
+				xpm.ErrMapStable:       {Action: xpm.ActionEdit, Ref: "xpm:map:clinic", Field: "name", Value: raw(`"b"`)},
+			}
+			status := "draft"
+			if errors.Is(outcome, xpm.ErrMapStable) {
+				status = "stable"
+			}
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(els(nil, "xpm:map:clinic", `{"name":"x","status":"`+status+`"}`,
+				"xpm:point:clinic/1", `{"id":"1","type":"point","name":"a"}`), nil).Once()
+			_, err := tr.EditMap(context.Background(), editInput(edits[outcome]))
+			return err
+		}},
+		{"EditMap", []error{xpm.ErrInvalidMap}, func(t *testing.T, outcome error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(onePoint(), nil).Once()
+			codec.EXPECT().Apply(mock.Anything, "clinic", mock.Anything).Return(nil, outcome).Once()
+			_, err := tr.EditMap(context.Background(), editInput(rename()))
+			return err
+		}},
+		{"EditMap", []error{xpm.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(onePoint(), nil).Once()
+			codec.EXPECT().Apply(mock.Anything, "clinic", mock.Anything).Return([]byte("xpm: 5\n"), nil).Once()
+			codec.EXPECT().Parse([]byte("xpm: 5\n")).Return(xpm.MapDocument{}, outcome).Once()
+			_, err := tr.EditMap(context.Background(), editInput(rename()))
+			return err
+		}},
+		{"EditMap", []error{nil}, func(t *testing.T, _ error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(onePoint(), nil).Once()
+			codec.EXPECT().Apply(mock.Anything, "clinic", mock.Anything).Return([]byte("xpm: 4\n"), nil).Once()
+			codec.EXPECT().Parse([]byte("xpm: 4\n")).Return(broken, nil).Once()
+			_, err := tr.EditMap(context.Background(), editInput(rename()))
+			return err
+		}},
 	}
 	var methods []string
 	for m := range reflect.TypeFor[*xpm.Trusted]().Methods() {
@@ -104,7 +160,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			produced[p.method] = append(produced[p.method], line[i])
 		}
 	}
-	for _, method := range []string{"PrepareMap", "SaveMap", "Heads"} {
+	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap"} {
 		for _, listed := range xpm.TrustedErrors[method] {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
@@ -158,4 +214,134 @@ func TestTrusted_Heads(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, heads, got)
+}
+
+// editInput — правка карты clinic проекта p1 с журналом в одну правку.
+func editInput(e xpm.Edit) xpm.EditMapInput {
+	return xpm.EditMapInput{ProjectID: "p1", Slug: "clinic", Edit: e, Journal: []xpm.Item{{Ref: "xpm:map:clinic", Op: xpm.OpAdd}}}
+}
+
+// editTrusted — Trusted на строгих моках, карта clinic в базе — «xpm: 4».
+func editTrusted(t *testing.T) (*xpm.Trusted, *mocks.MockMapCodec) {
+	t.Helper()
+	tr, repo, codec := newTrusted(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, nil).Once()
+	return tr, codec
+}
+
+func onePoint() xpm.Elements {
+	return els([]string{"patient"}, "xpm:map:clinic", `{"name":"x","status":"draft"}`, "xpm:point:clinic/1", `{"id":"1","type":"point","name":"a"}`)
+}
+
+func rename() xpm.Edit {
+	return xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`"b"`)}
+}
+
+// Правка на настоящем разборе: элементы правки — по карте, карта после правки — разобранная и проверенная, перенос —
+// вся карта, пока журнал её не объясняет, и пусто, когда объясняет.
+func TestTrusted_EditMap(t *testing.T) {
+	t.Parallel()
+	src, cur := clinic(t)
+	codec := mapfile.New()
+	repo := mocks.NewMockMapRepository(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ID: "m1", ProjectID: "p1", Slug: "clinic", Source: src}, nil).Twice()
+	tr := xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: codec})
+	add := xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:point:clinic", Value: raw(`{"lane":"patient","name":"Звонок в клинику"}`)}
+
+	got, err := tr.EditMap(context.Background(), xpm.EditMapInput{ProjectID: "p1", Slug: "clinic", Edit: add})
+
+	require.NoError(t, err)
+	require.Len(t, got.Pull, len(cur.Refs), "the journal explains nothing: the pull adds the whole map")
+	for i, it := range got.Pull {
+		require.Equal(t, xpm.Item{Ref: cur.Refs[i], Op: xpm.OpAdd, After: cur.Values[cur.Refs[i]]}, it)
+	}
+	require.Equal(t, []xpm.Item{{
+		Ref: "xpm:point:clinic/18", Op: xpm.OpAdd, After: raw(`{"id":"18","type":"point","lane":"patient","name":"Звонок в клинику"}`),
+	}}, got.Items)
+	require.Equal(t, "Запись к врачу", got.Map.Name)
+	require.Equal(t, "p1", got.Map.ProjectID)
+	require.Contains(t, string(got.Map.Source), "  - id: \"18\"\n    type: point\n    lane: patient\n    name: Звонок в клинику\n")
+	require.Equal(t, append(slices.Clone(cur.Refs[:len(cur.Refs)-3]), "xpm:point:clinic/18"), refsOf(t, got.Map.Source)[:len(cur.Refs)-2])
+
+	again, err := tr.EditMap(context.Background(), xpm.EditMapInput{ProjectID: "p1", Slug: "clinic", Edit: add, Journal: got.Pull})
+	require.NoError(t, err)
+	require.Empty(t, again.Pull, "the journal with the pull explains the map")
+	require.Equal(t, got.Items, again.Items)
+}
+
+// Удалить узел, на который ссылается зона, нельзя: разбор карты после правки называет, кто ссылается.
+func TestTrusted_EditMap_BrokenReference(t *testing.T) {
+	t.Parallel()
+	src, _ := clinic(t)
+	repo := mocks.NewMockMapRepository(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: src}, nil).Once()
+	tr := xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()})
+
+	_, err := tr.EditMap(context.Background(), xpm.EditMapInput{
+		ProjectID: "p1", Slug: "clinic", Edit: xpm.Edit{Action: xpm.ActionRemove, Ref: "xpm:point:clinic/17"},
+	})
+
+	require.ErrorIs(t, err, xpm.ErrBrokenReference)
+	require.ErrorContains(t, err, "zone z2: no node 17")
+}
+
+// Журнал, который не объясняет карту после правки, — ErrInvalidMap: такая правка разошлась бы с файлом правок; сбои
+// сборки и разбора карты после правки — как есть.
+func TestTrusted_EditMap_NotExplained(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("map tree: broken")
+	tests := []struct {
+		name    string
+		arrange func(codec *mocks.MockMapCodec)
+		want    error
+	}{
+		{"the journal does not rebuild", func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{}, failure).Once()
+		}, failure},
+		{"the edited map is not read", func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(xpm.Elements{}, failure).Once()
+		}, failure},
+		{"the journal with the edit does not rebuild", func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(onePoint(), nil).Once()
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{}, failure).Once()
+		}, failure},
+		{"the journal does not explain the edit", func(codec *mocks.MockMapCodec) {
+			renamed := els([]string{"patient"}, "xpm:map:clinic", `{"name":"x","status":"draft"}`, "xpm:point:clinic/1",
+				`{"id":"1","type":"point","name":"b"}`)
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(renamed, nil).Once()
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+		}, xpm.ErrInvalidMap},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(onePoint(), nil).Once()
+			codec.EXPECT().Apply([]byte("xpm: 4\n"), "clinic", []xpm.Item{{
+				Ref: "xpm:point:clinic/1", Field: "name", Op: xpm.OpChange, Before: raw(`"a"`), After: raw(`"b"`),
+			}}).Return([]byte("xpm: 4\n"), nil).Once()
+			codec.EXPECT().Parse([]byte("xpm: 4\n")).Return(oneLane(), nil).Once()
+			tc.arrange(codec)
+
+			got, err := tr.EditMap(context.Background(), editInput(rename()))
+
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, got)
+		})
+	}
+}
+
+func oneLane() xpm.MapDocument {
+	return xpm.MapDocument{Name: "x", Status: "draft", Lanes: []xpm.Lane{{ID: "patient"}}}
+}
+
+// refsOf — адреса элементов карты по порядку файла.
+func refsOf(t *testing.T, source []byte) []string {
+	t.Helper()
+	got, err := mapfile.New().Elements(source, "clinic")
+	require.NoError(t, err)
+	return got.Refs
 }

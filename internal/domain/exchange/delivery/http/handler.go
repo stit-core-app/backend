@@ -101,8 +101,26 @@ var (
 	invalidFilesRule  = httpkit.ErrorRule{Err: exchange.ErrInvalidMapFiles, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP_FILES", Detail: "Файлы карты не по схемам слоя или не читаются — карта в базу не попала. Проверьте карту скиллом слоя."}
 	filesChangedRule  = httpkit.ErrorRule{Err: exchange.ErrFilesChanged, Status: http.StatusConflict, Code: "EXCHANGE_FILES_CHANGED", Detail: "Файлы карты менялись во время загрузки или её загрузил другой запрос. Повторите загрузку."}
 
+	agentEditsRule      = httpkit.ErrorRule{Err: exchange.ErrAgentEditsDisabled, Status: http.StatusForbidden, Code: "EXCHANGE_AGENT_EDITS_DISABLED", Detail: "Правки карты от агента кабинет пока не принимает: разобрать их ещё негде. Передайте правку человеку — он внесёт её в кабинете."}
+	requestIDRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidRequestID, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_REQUEST_ID", Detail: "Ключ запроса — не UUID. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
+	noSignatureRule     = httpkit.ErrorRule{Err: exchange.ErrNoSignature, Status: http.StatusConflict, Code: "EXCHANGE_NO_SIGNATURE", Detail: "Правку нечем подписать: учётной записи нет. Войдите снова и повторите правку."}
+	staleVersionRule    = httpkit.ErrorRule{Err: exchange.ErrStaleVersion, Status: http.StatusConflict, Code: "EXCHANGE_STALE_VERSION", Detail: "Карту изменили после того, как вы её открыли. Обновите карту и повторите правку."}
+	elementLockedRule   = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_LOCKED", Detail: "Элемент — в неразобранной правке агента: его меняет только её разбор. Разберите правку агента и повторите."}
+	readOnlyRule        = httpkit.ErrorRule{Err: exchange.ErrReadOnly, Status: http.StatusConflict, Code: "EXCHANGE_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
+	filesDivergedRule   = httpkit.ErrorRule{Err: exchange.ErrFilesDiverged, Status: http.StatusConflict, Code: "EXCHANGE_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
+	staleViewRule       = httpkit.ErrorRule{Err: exchange.ErrStaleView, Status: http.StatusConflict, Code: "EXCHANGE_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
+	invalidEditRule     = httpkit.ErrorRule{Err: exchange.ErrInvalidEdit, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_CHANGE_INVALID", Detail: "Правка не по виду действия: адрес не этой карты, поле id, вида узла или статуса карты, значение не той формы. Проверьте действие, адрес, поле и значение."}
+	elementNotFoundRule = httpkit.ErrorRule{Err: exchange.ErrElementNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_ELEMENT_NOT_FOUND", Detail: "Элемента или поля правки в карте нет. Обновите карту и повторите правку."}
+	idTakenRule         = httpkit.ErrorRule{Err: exchange.ErrIDTaken, Status: http.StatusConflict, Code: "EXCHANGE_ID_TAKEN", Detail: "Этот id уже есть в карте или был у удалённого элемента: id не переиспользуется. Выберите другой id."}
+	nothingChangedRule  = httpkit.ErrorRule{Err: exchange.ErrNothingChanged, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_NOTHING_CHANGED", Detail: "Правка ничего не меняет: значение то же или поля и так нет. Измените значение или не отправляйте правку."}
+	mapStableRule       = httpkit.ErrorRule{Err: exchange.ErrMapStable, Status: http.StatusConflict, Code: "EXCHANGE_MAP_STABLE", Detail: "Карта устойчивая, её не правят. Верните карту в работу и повторите правку."}
+	invalidResultRule   = httpkit.ErrorRule{Err: exchange.ErrInvalidResult, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_RESULT", Detail: "После правки карта была бы не по схеме слоя: поле или значение не той формы. Проверьте значение по схеме карты и повторите правку."}
+	brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
+
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
-		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
+		invalidFilesRule, filesChangedRule, agentEditsRule, requestIDRule, noSignatureRule, staleVersionRule, elementLockedRule,
+		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
+		mapStableRule, invalidResultRule, brokenReferenceRule, authgate.ForbiddenRule)
 
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)

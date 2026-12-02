@@ -1,0 +1,95 @@
+package exchange
+
+import (
+	"context"
+	"time"
+
+	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
+	"git.stit.tech/stit-core-app/backend/pkg/policy"
+	"git.stit.tech/stit-core/golibinfra/idkit"
+)
+
+// actionPull — перенос из файлов: действие, общее для всех методов.
+const actionPull = "pull"
+
+// EditMap — действие человека над картой slug проекта: правка ложится в карту и в журнал с подписью — именем учётной
+// записи. Карте, которую журнал не объясняет, перед правкой достаётся отложенный перенос с подписью и временем
+// загрузки. Повтор ключа запроса отдаёт записанную правку, даже если файлы с тех пор изменились; правку агента кабинет
+// пока не принимает: подтвердить её ещё негде.
+func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput, error) {
+	caller, ok := identity.From(ctx)
+	if !ok {
+		return nil, &policy.ForbiddenError{Reason: "no identity"}
+	}
+	if d := uc.d.Policy.CanEditMap(ctx, caller); !d.IsAllowed {
+		return nil, &policy.ForbiddenError{Reason: d.Reason}
+	}
+	if caller.Agent {
+		return nil, ErrAgentEditsDisabled
+	}
+	if idkit.Validate(in.RequestID) != nil {
+		return nil, ErrInvalidRequestID
+	}
+	done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID)
+	if err != nil || done != nil {
+		return done, err
+	}
+	by, err := uc.d.Signatures.Name(ctx, caller.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var out *EditMapOutput
+	err = uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		var err error
+		out, err = uc.edit(txCtx, in, by)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	uc.d.Log.Info(ctx, "map edited", "project_id", in.ProjectID, "map", in.Slug, "action", in.Action, "n", out.N,
+		"version", out.Version, "replayed", out.Replayed)
+	return out, nil
+}
+
+// edit — правка в транзакции: замок папки и сверка с диском, журнал для сборки карты, расчёт правки, перенос и правка
+// в журнал, карта в базу. Повтор ключа, пришедший вместе с первым запросом, отдаёт его правку и карту не пишет.
+func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by string) (*EditMapOutput, error) {
+	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen)
+	if err != nil {
+		return nil, err
+	}
+	journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	edit, err := uc.d.Editor.EditMap(ctx, MapEditInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value,
+		Journal: journal.Items, Taken: journal.Refs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	drafts := []Draft{}
+	if len(edit.Pull) > 0 {
+		if loaded == nil {
+			return nil, ErrMapNotFound
+		}
+		drafts = append(drafts, Draft{At: stamp(loaded.At), By: loaded.By, Action: actionPull, Items: edit.Pull})
+	}
+	drafts = append(drafts, Draft{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: edit.Items})
+	out, err := uc.d.Changes.Record(ctx, RecordInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Drafts: drafts,
+	})
+	if err != nil || out.Replayed {
+		return out, err
+	}
+	if err := edit.Save(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// stamp — время правки в журнале: RFC 3339 в UTC, чтобы одна и та же загрузка давала тот же перенос на любом
+// устройстве, в каком бы поясе ни читалась база.
+func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339) }
