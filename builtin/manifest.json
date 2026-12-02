@@ -3,6 +3,12 @@
   "name": "Учебный проект",
   "maps": [
     {
+      "slug": "kak-rabotat",
+      "access": "read-only",
+      "default": true,
+      "source": "stit-core-app/strategy 085868096737370d5bd402dc8719d416389a89ba, docs/xpm/kak-rabotat: map.yaml, map.md и prep.yaml"
+    },
+    {
       "slug": "zapis-k-vrachu",
       "access": "editable",
       "source": "business-strategy-template v2.3.0, .claude/skills/xpm-deep-dive/examples/clinic: map.yaml и map.md"
