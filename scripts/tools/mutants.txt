@@ -3182,3 +3182,391 @@ internal/domain/xpm/infra/postgres/queries/map.sql
 internal/domain/xpm/infra/postgres/queries/map.sql
 - WHERE project_id = $1 AND map_ref = $2;
 + WHERE project_id = $1 AND map_ref <> $2;
+
+## journal-01 entity — NewJournal: адрес другой карты принят
+internal/domain/journal/entity.go
+- || !slugPattern.MatchString(slug) || doc.MapRef != j.Ref() {
++ || !slugPattern.MatchString(slug) || doc.MapRef == "" {
+
+## journal-02 entity — NewJournal: длинный slug принят
+internal/domain/journal/entity.go
+- if len(slug) > maxSlugLen ||
++ if len(slug) > maxSlugLen+1 ||
+
+## journal-03 entity — NewJournal: slug не по образцу принят
+internal/domain/journal/entity.go
+- || !slugPattern.MatchString(slug) ||
++ || !slugPattern.MatchString(slug) && false ||
+
+## journal-04 entity — NewJournal: файл — чужой срез
+internal/domain/journal/entity.go
+- Source: slices.Clone(source)
++ Source: slices.Clip(source)
+
+## journal-05 entity — NewJournal: ошибка правки не останавливает журнал
+internal/domain/journal/entity.go
+- return nil, fmt.Errorf("%w: change %d: %s", ErrInvalidJournal, i+1, bad)
++ _ = fmt.Errorf("%w: change %d: %s", ErrInvalidJournal, i+1, bad)
+
+## journal-06 entity — invalid: номер не по порядку принят
+internal/domain/journal/entity.go
+- case c.N != n:
++ case c.N != n && false:
+
+## journal-07 entity — invalid: время не по образцу принято
+internal/domain/journal/entity.go
+- case !validAt(c.At) ||
++ case false ||
+
+## journal-08 entity — invalid: пустой автор принят
+internal/domain/journal/entity.go
+- || strings.TrimSpace(c.By) == "" ||
++ || c.By == "" ||
+
+## journal-09 entity — invalid: действие не slug принято
+internal/domain/journal/entity.go
+- || !actionPattern.MatchString(c.Action):
++ || c.Action == "":
+
+## journal-10 entity — invalid: правка без элементов принята
+internal/domain/journal/entity.go
+- case len(c.Refs) == 0 ||
++ case len(c.Refs) < 0 ||
+
+## journal-11 entity — invalid: адрес элемента не по образцу принят
+internal/domain/journal/entity.go
+- slices.ContainsFunc(c.Refs, func(r string) bool { return !refPattern.MatchString(r) }):
++ slices.ContainsFunc(c.Refs, func(r string) bool { return r == "" }):
+
+## journal-12 entity — invalid: неизвестный статус принят
+internal/domain/journal/entity.go
+- case !slices.Contains([]string{"", StateAssumed, StateCollision, StateConfirmed, StateRejected}, c.State):
++ case !slices.Contains([]string{"", StateAssumed, StateCollision, StateConfirmed, StateRejected, "черновик"}, c.State):
+
+## journal-13 entity — invalid: разбор у неразобранной правки принят
+internal/domain/journal/entity.go
+- case (c.Decided != nil) != (c.State == StateConfirmed || c.State == StateRejected):
++ case c.Decided == nil && (c.State == StateConfirmed || c.State == StateRejected):
+
+## journal-14 entity — invalid: разобранная правка без разбора принята
+internal/domain/journal/entity.go
+- case (c.Decided != nil) != (c.State == StateConfirmed || c.State == StateRejected):
++ case c.Decided != nil && c.State != StateConfirmed && c.State != StateRejected:
+
+## journal-15 entity — invalid: отклонённая правка не годится как разобранная
+internal/domain/journal/entity.go
+- (c.State == StateConfirmed || c.State == StateRejected):
++ (c.State == StateConfirmed):
+
+## journal-16 entity — decidedBy: разбор более ранней правкой принят
+internal/domain/journal/entity.go
+- return d.N > n &&
++ return d.N >= 1 &&
+
+## journal-17 entity — decidedBy: разбор той же правкой принят
+internal/domain/journal/entity.go
+- return d.N > n &&
++ return d.N >= n &&
+
+## journal-18 entity — decidedBy: разбор за концом журнала (паника вместо отказа)
+internal/domain/journal/entity.go
+- && d.N <= len(changes) &&
++ && d.N <= len(changes)+1 &&
+
+## journal-19 entity — decidedBy: разбор не правкой confirm или reject принят
+internal/domain/journal/entity.go
+- slices.Contains([]string{"confirm", "reject"}, changes[d.N-1].Action) &&
++ changes[d.N-1].Action != "" &&
+
+## journal-20 entity — decidedBy: разбор правкой reject не годится
+internal/domain/journal/entity.go
+- []string{"confirm", "reject"}
++ []string{"confirm"}
+
+## journal-21 entity — decidedBy: время разбора не проверяется
+internal/domain/journal/entity.go
+- validAt(d.At) && strings.TrimSpace(d.By) != ""
++ strings.TrimSpace(d.By) != ""
+
+## journal-22 entity — decidedBy: пустой автор разбора принят
+internal/domain/journal/entity.go
+- validAt(d.At) && strings.TrimSpace(d.By) != ""
++ validAt(d.At)
+
+## journal-23 entity — validAt: календарь не сверяется
+internal/domain/journal/entity.go
+- return atPattern.MatchString(at) && err == nil
++ return atPattern.MatchString(at) || err == nil && false
+
+## journal-24 entity — validAt: образец схемы не сверяется
+internal/domain/journal/entity.go
+- return atPattern.MatchString(at) && err == nil
++ return err == nil
+
+## journal-25 entity — Version: версия — число правок плюс одна
+internal/domain/journal/entity.go
+- return j.Changes[len(j.Changes)-1].N
++ return j.Changes[len(j.Changes)-1].N + 1
+
+## journal-26 entity — Version: пустой журнал — паника
+internal/domain/journal/entity.go
+- if len(j.Changes) == 0 {
++ if len(j.Changes) < 0 {
+
+## journal-27 entity — Pending: столкновение не держит элементы
+internal/domain/journal/entity.go
+- if c.State == StateAssumed || c.State == StateCollision {
++ if c.State == StateAssumed {
+
+## journal-28 entity — Pending: допущение не держит элементы
+internal/domain/journal/entity.go
+- if c.State == StateAssumed || c.State == StateCollision {
++ if c.State == StateCollision {
+
+## journal-29 entity — Locked: элементы повторяются
+internal/domain/journal/entity.go
+- if !slices.Contains(out, r) {
++ if !slices.Contains(out, r) || true {
+
+## journal-30 entity — Locked: занятыми считаются все правки
+internal/domain/journal/entity.go
+- for _, c := range j.Pending() {
++ for _, c := range j.Changes {
+
+## journal-31 trusted — RestoreJournal: файл не разбирается
+internal/domain/journal/trusted.go
+- if source != nil {
++ if source != nil && false {
+
+## journal-32 trusted — RestoreJournal: ошибка разбора пропущена
+internal/domain/journal/trusted.go
+- if doc, err = t.d.Codec.Parse(source); err != nil {
+- 	return nil, err
+- }
++ doc, err = t.d.Codec.Parse(source)
++ _ = err
+
+## journal-33 trusted — RestoreJournal: журнал не по схеме сохраняется
+internal/domain/journal/trusted.go
+- j, err := NewJournal(projectID, slug, doc, source)
+- if err != nil {
+- 	return nil, err
+- }
++ j, err := NewJournal(projectID, slug, doc, source)
++ if err != nil {
++ 	j = &Journal{ProjectID: projectID, Slug: slug}
++ }
+
+## journal-34 trusted — RestoreJournal: запись мимо транзакции
+internal/domain/journal/trusted.go
+- if err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Journals.Save(txCtx, j) }); err != nil {
++ if err := t.d.Journals.Save(ctx, j); err != nil {
+
+## journal-35 trusted — RestoreJournal: сбой записи пропущен
+internal/domain/journal/trusted.go
+- return t.d.Journals.Save(txCtx, j) }); err != nil {
++ return t.d.Journals.Save(txCtx, j) }); err != nil && false {
+
+## journal-36 changesfile — strict: второй документ принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
++ if err := dec.Decode(new(yaml.Node)); err != nil && !errors.Is(err, io.EOF) {
+
+## journal-37 changesfile — strict: лишний ключ принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- dec.KnownFields(true)
++ dec.KnownFields(false)
+
+## journal-38 changesfile — Parse: нет номера формата — принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- case f.Context == nil || f.Map == nil || f.Changes == nil:
++ case f.Map == nil || f.Changes == nil:
+
+## journal-39 changesfile — Parse: нет адреса карты — принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- case f.Context == nil || f.Map == nil || f.Changes == nil:
++ case f.Context == nil || f.Changes == nil:
+
+## journal-40 changesfile — Parse: нет списка правок — принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- case f.Context == nil || f.Map == nil || f.Changes == nil:
++ case f.Context == nil || f.Map == nil:
+
+## journal-41 changesfile — Parse: другой формат принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- case *f.Context != journal.FormatVersion:
++ case *f.Context < journal.FormatVersion:
+
+## journal-42 changesfile — Parse: другой формат — ошибка разбора
+internal/domain/journal/infra/changesfile/changesfile.go
+- journal.ErrFormatVersionMismatch, *f.Context, journal.FormatVersion)
++ journal.ErrInvalidJournal, *f.Context, journal.FormatVersion)
+
+## journal-43 changesfile — Parse: элемент не по схеме принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- if bad := it.invalid(); bad != "" {
++ if bad := it.invalid(); bad == "x" {
+
+## journal-44 changesfile — Parse: разбор правки потерян
+internal/domain/journal/infra/changesfile/changesfile.go
+- if c.Decided != nil {
++ if c.Decided != nil && false {
+
+## journal-45 changesfile — Parse: статус правки потерян
+internal/domain/journal/infra/changesfile/changesfile.go
+- Refs: refs, State: c.State}
++ Refs: refs}
+
+## journal-46 changesfile — invalid: элемент без адреса принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- case it.Ref == "" ||
++ case false ||
+
+## journal-47 changesfile — invalid: поле не по образцу принято
+internal/domain/journal/infra/changesfile/changesfile.go
+- it.Field != "" && !fieldPattern.MatchString(it.Field):
++ it.Field == "x":
+
+## journal-48 changesfile — invalid: неизвестный вид правки принят
+internal/domain/journal/infra/changesfile/changesfile.go
+- case !slices.Contains([]string{"добавление", "изменение", "удаление", "перестановка"}, it.Op):
++ case !slices.Contains([]string{"добавление", "изменение", "удаление", "перестановка", "замена"}, it.Op):
+
+## journal-49 changesfile — invalid: добавление с before принято
+internal/domain/journal/infra/changesfile/changesfile.go
+- case it.Op == "добавление" && (before || !after),
++ case it.Op == "добавление" && !after,
+
+## journal-50 changesfile — invalid: добавление без after принято
+internal/domain/journal/infra/changesfile/changesfile.go
+- case it.Op == "добавление" && (before || !after),
++ case it.Op == "добавление" && before,
+
+## journal-51 changesfile — invalid: удаление с after принято
+internal/domain/journal/infra/changesfile/changesfile.go
+- it.Op == "удаление" && (!before || after),
++ it.Op == "удаление" && !before,
+
+## journal-52 changesfile — invalid: удаление без before принято
+internal/domain/journal/infra/changesfile/changesfile.go
+- it.Op == "удаление" && (!before || after),
++ it.Op == "удаление" && after,
+
+## journal-53 changesfile — invalid: изменение без before принято
+internal/domain/journal/infra/changesfile/changesfile.go
+- (it.Op == "изменение" || it.Op == "перестановка") && (!before || !after):
++ (it.Op == "изменение" || it.Op == "перестановка") && !after:
+
+## journal-54 changesfile — invalid: перестановка без after принята
+internal/domain/journal/infra/changesfile/changesfile.go
+- (it.Op == "изменение" || it.Op == "перестановка") && (!before || !after):
++ (it.Op == "изменение" || it.Op == "перестановка") && !before:
+
+## journal-55 changesfile — invalid: сосед перестановки не проверяется
+internal/domain/journal/infra/changesfile/changesfile.go
+- case it.Op == "перестановка" && (!neighbour(it.Before) || !neighbour(it.After)):
++ case it.Op == "перестановка" && !neighbour(it.After) && false:
+
+## journal-56 changesfile — invalid: сосед перестановки — только after
+internal/domain/journal/infra/changesfile/changesfile.go
+- (!neighbour(it.Before) || !neighbour(it.After)):
++ (!neighbour(it.After)):
+
+## journal-58 changesfile — neighbour: число — сосед
+internal/domain/journal/infra/changesfile/changesfile.go
+- n.ShortTag() == "!!str" && n.Value != ""
++ n.Value != ""
+
+## journal-59 changesfile — neighbour: пустой id — сосед
+internal/domain/journal/infra/changesfile/changesfile.go
+- n.ShortTag() == "!!str" && n.Value != ""
++ n.ShortTag() == "!!str"
+
+## journal-60 changesfile — neighbour: null — не первое место
+internal/domain/journal/infra/changesfile/changesfile.go
+- return n.ShortTag() == "!!null" ||
++ return false ||
+
+## journal-61 repository — Save: нет проекта — сбой (500), а не «нет такого»
+internal/domain/journal/infra/postgres/repository.go
+- if pgkit.IsForeignKeyViolation(err) {
++ if pgkit.IsForeignKeyViolation(err) && false {
+
+## journal-62 repository — Save: битый id проекта — сбой (500), а не «нет такого»
+internal/domain/journal/infra/postgres/repository.go
+- projectID, err := pgkit.ParseUUID(j.ProjectID)
+- if err != nil {
+- 	return journal.ErrNotFound
++ projectID, err := pgkit.ParseUUID(j.ProjectID)
++ if err != nil {
++ 	return err
+
+## journal-63 repository — Save: прежние правки остаются
+internal/domain/journal/infra/postgres/repository.go
+- err = r.q.DeleteJournalChanges(ctx, row.ID)
++ _ = r.q.DeleteJournalChanges
+
+## journal-64 repository — Save: правки не пишутся
+internal/domain/journal/infra/postgres/repository.go
+- for i := 0; err == nil && i < len(j.Changes); i++ {
++ for i := 0; err == nil && i < min(len(j.Changes), 0); i++ {
+
+## journal-65 repository — Save: сбой записи правки пропущен
+internal/domain/journal/infra/postgres/repository.go
+- return fmt.Errorf("journal repo: save changes: %w", err)
++ _ = fmt.Errorf("journal repo: save changes: %w", err)
+
+## journal-66 repository — changeParams: статус правки не пишется
+internal/domain/journal/infra/postgres/repository.go
+- p.State = &c.State
++ p.State = nil
+
+## journal-67 repository — changeParams: разбор не пишется
+internal/domain/journal/infra/postgres/repository.go
+- p.DecidedN, p.DecidedBy, p.DecidedAt = &n, &c.Decided.By, &c.Decided.At
++ p.DecidedN, p.DecidedBy, p.DecidedAt = nil, &c.Decided.By, &c.Decided.At
++ _ = n
+
+## journal-68 repository — Get: правки журнала не читаются
+internal/domain/journal/infra/postgres/repository.go
+- rows, err = r.q.ListJournalChanges(ctx, row.ID)
++ _, err = r.q.ListJournalChanges(ctx, row.ID)
+
+## journal-69 repository — Get: статус правки не читается
+internal/domain/journal/infra/postgres/repository.go
+- ch.State = *c.State
++ ch.State = ""
+
+## journal-70 repository — Get: разбор правки не читается
+internal/domain/journal/infra/postgres/repository.go
+- ch.Decided = &journal.Decision{N: int(*c.DecidedN), By: *c.DecidedBy, At: *c.DecidedAt}
++ ch.Decided = nil
+
+## journal-71 repository — Get: битый id проекта — сбой (500), а не «нет такого»
+internal/domain/journal/infra/postgres/repository.go
+- id, err := pgkit.ParseUUID(projectID)
+- if err != nil {
+- 	return nil, journal.ErrNotFound
++ id, err := pgkit.ParseUUID(projectID)
++ if err != nil {
++ 	return nil, err
+
+## journal-72 sql — SaveJournal: повтор не заменяет файл
+internal/domain/journal/infra/postgres/queries/journal.sql
+- DO UPDATE SET source = EXCLUDED.source,
++ DO UPDATE SET source = journals.source,
+
+## journal-73 sql — ListJournalChanges: правки не по порядку номеров
+internal/domain/journal/infra/postgres/queries/journal.sql
+- ORDER BY n;
++ ORDER BY n DESC;
+
+## journal-74 sql — GetJournal: журнал чужой карты
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE project_id = $1 AND map_ref = $2;
++ WHERE project_id = $1 AND map_ref <> $2;
+
+## journal-75 sql — DeleteJournalChanges: правки чужого журнала
+internal/domain/journal/infra/postgres/queries/journal.sql
+- DELETE FROM journal_changes WHERE journal_id = $1;
++ DELETE FROM journal_changes WHERE journal_id <> $1;

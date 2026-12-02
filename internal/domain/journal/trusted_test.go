@@ -1,0 +1,134 @@
+package journal_test
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal/mocks"
+	"git.stit.tech/stit-core/golibinfra/pgkit"
+	"git.stit.tech/stit-core/golibinfra/testkit/pgtest"
+)
+
+// newTrusted — Trusted на строгих моках хранилища и разбора: вызов, которого тест не ждёт, — провал.
+func newTrusted(t *testing.T) (*journal.Trusted, *mocks.MockJournalRepository, *mocks.MockJournalCodec) {
+	t.Helper()
+	repo, codec := mocks.NewMockJournalRepository(t), mocks.NewMockJournalCodec(t)
+	return journal.NewTrusted(journal.TrustedDeps{Journals: repo, Codec: codec, Tx: pgtest.Identity{}}), repo, codec
+}
+
+// Журнал из файла сохраняется в транзакции с файлом и правками как есть.
+func TestTrusted_RestoreJournal(t *testing.T) {
+	t.Parallel()
+	tr, repo, codec := newTrusted(t)
+	source := []byte("context: 1\n")
+	want, err := journal.NewJournal("p1", "clinic", sample(), source)
+	require.NoError(t, err)
+	codec.EXPECT().Parse(source).Return(sample(), nil).Once()
+	repo.EXPECT().Save(mock.MatchedBy(pgkit.InTx), want).RunAndReturn(func(_ context.Context, j *journal.Journal) error {
+		j.ID = "j1"
+		return nil
+	}).Once()
+
+	got, err := tr.RestoreJournal(context.Background(), "p1", "clinic", source)
+
+	require.NoError(t, err)
+	want.ID = "j1"
+	require.Equal(t, want, got)
+}
+
+// Файла правок нет — сохраняется пустой журнал, разбирать нечего.
+func TestTrusted_RestoreJournal_NoFile(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	want := &journal.Journal{ProjectID: "p1", Slug: "clinic", Changes: []journal.Change{}}
+	repo.EXPECT().Save(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
+
+	got, err := tr.RestoreJournal(context.Background(), "p1", "clinic", nil)
+
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+}
+
+// Журнал карты — из хранилища как есть.
+func TestTrusted_Journal(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	want := &journal.Journal{ID: "j1", ProjectID: "p1", Slug: "clinic"}
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(want, nil).Once()
+
+	got, err := tr.Journal(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Same(t, want, got)
+}
+
+// На каждом исходе своих портов метод Trusted отдаёт ровно ошибки своей строки TrustedErrors и сбои инфраструктуры;
+// каждая ошибка строки достижима.
+func TestTrusted_ErrorsAreDeclared(t *testing.T) {
+	t.Parallel()
+	infra := errors.New("db down")
+	other := sample()
+	other.MapRef = "xpm:map:other"
+	paths := []struct {
+		method   string
+		outcomes []error
+		call     func(t *testing.T, outcome error) error
+	}{
+		{"RestoreJournal", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
+			tr, _, codec := newTrusted(t)
+			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{}, outcome).Once()
+			_, err := tr.RestoreJournal(context.Background(), "p1", "clinic", []byte{})
+			return err
+		}},
+		{"RestoreJournal", []error{nil}, func(t *testing.T, _ error) error {
+			tr, _, codec := newTrusted(t)
+			codec.EXPECT().Parse(mock.Anything).Return(other, nil).Once()
+			_, err := tr.RestoreJournal(context.Background(), "p1", "clinic", []byte{})
+			return err
+		}},
+		{"RestoreJournal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
+			_, err := tr.RestoreJournal(context.Background(), "p1", "clinic", nil)
+			return err
+		}},
+		{"Journal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.Journal(context.Background(), "p1", "clinic")
+			return err
+		}},
+	}
+	var methods []string
+	for m := range reflect.TypeFor[*journal.Trusted]().Methods() {
+		methods = append(methods, m.Name)
+	}
+	require.Equal(t, methods, slices.Sorted(maps.Keys(journal.TrustedErrors)), "every method of Trusted has its line in TrustedErrors")
+	produced := map[string][]error{}
+	for _, p := range paths {
+		for _, outcome := range p.outcomes {
+			err := p.call(t, outcome)
+			require.Error(t, err)
+			if errors.Is(err, infra) {
+				continue
+			}
+			line := journal.TrustedErrors[p.method]
+			i := slices.IndexFunc(line, func(e error) bool { return errors.Is(err, e) })
+			require.NotEqual(t, -1, i, "%v is not in TrustedErrors[%s]", err, p.method)
+			produced[p.method] = append(produced[p.method], line[i])
+		}
+	}
+	for method, line := range journal.TrustedErrors {
+		for _, listed := range line {
+			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
+		}
+	}
+}

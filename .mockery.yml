@@ -35,3 +35,7 @@ packages:
     interfaces:
       MapRepository:
       MapCodec:
+  git.stit.tech/stit-core-app/backend/internal/domain/journal:
+    interfaces:
+      JournalRepository:
+      JournalCodec:

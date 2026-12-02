@@ -28,6 +28,7 @@ import (
 	"git.stit.tech/stit-core/golibinfra/timerkit"
 
 	authmod "git.stit.tech/stit-core-app/backend/internal/domain/auth/module"
+	journalmod "git.stit.tech/stit-core-app/backend/internal/domain/journal/module"
 	projectmod "git.stit.tech/stit-core-app/backend/internal/domain/project/module"
 	usermod "git.stit.tech/stit-core-app/backend/internal/domain/user/module"
 	xpmmod "git.stit.tech/stit-core-app/backend/internal/domain/xpm/module"
@@ -91,6 +92,7 @@ var (
 		authmod.Module,
 		projectmod.Module,
 		xpmmod.Module,
+		journalmod.Module,
 	)
 )
 
