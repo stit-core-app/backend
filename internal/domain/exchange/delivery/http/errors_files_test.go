@@ -14,7 +14,7 @@ import (
 func TestFileErrorMaps(t *testing.T) {
 	t.Parallel()
 	require.Empty(t, listMapFilesErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
-		exchange.ErrUnreadableFile, &policy.ForbiddenError{Reason: "test"}))
+		&policy.ForbiddenError{Reason: "test"}))
 	require.Empty(t, getMapFileErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
 		exchange.ErrFileNotFound, exchange.ErrUnreadableFile, &policy.ForbiddenError{Reason: "test"}))
 }

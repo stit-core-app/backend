@@ -421,7 +421,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
 				return err
 			}},
-			{forkErrs, func(t *testing.T, outcome error) error {
+			{[]error{infra, project.ErrStrategyUnavailable, project.ErrOutsideProjects, project.ErrStrategyNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				_, f := onDisk(t, "xpm: 4\n")
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()

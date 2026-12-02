@@ -3348,17 +3348,13 @@ internal/platform/layertool/files.go
 
 ## LT47 platform/layertool — Files: файл, который нельзя читать, пропускается
 internal/platform/layertool/files.go
-- files = append(files, Stamped{File: File{Name: name, Absent: true}})
-- case err != nil:
-- 	return nil, err
-+ files = append(files, Stamped{File: File{Name: name, Absent: true}})
-+ case err != nil:
-+ 	continue
+- files = append(files, Stamped{File: File{Name: name}, Err: err})
++ files = append(files, Stamped{File: File{Name: name, Absent: err != nil}})
 
 ## LT48 platform/layertool — Files: предел файла — предел снимка
 internal/platform/layertool/files.go
-- files, err := readFiles(r, names, t.cfg.MaxFile)
-+ files, err := readFiles(r, names, t.cfg.MaxSnapshot)
+- files := readFiles(r, names, t.cfg.MaxFile)
++ files := readFiles(r, names, t.cfg.MaxSnapshot)
 
 ## LT49 platform/layertool — Maps: нет слоя — сбой
 internal/platform/layertool/files.go
@@ -7776,8 +7772,8 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-902 strategyfork — ReadFolder: время изменения теряется
 internal/domain/project/infra/strategyfork/fork.go
-- out[i] = project.FolderFile{MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime}
-+ out[i] = project.FolderFile{MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime.Truncate(24 * time.Hour)}
+- MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime,
++ MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime.Truncate(24 * time.Hour),
 
 ## project-903 map_folder — FolderFiles: map.md не после файла слоя
 internal/domain/project/map_folder.go
@@ -7854,10 +7850,10 @@ internal/domain/exchange/usecase_browse.go
 - if i < 0 || ff.Files[i].Absent {
 + if i < 0 || ff.Files[i].Absent && false {
 
-## exchange-907 usecase — GetMapFile: не UTF-8 — текстом
+## exchange-907 usecase — GetMapFile: файл не прочесть — текстом
 internal/domain/exchange/usecase_browse.go
-- if !utf8.Valid(ff.Files[i].Data) {
-+ if !utf8.Valid(ff.Files[i].Data) && false {
+- if info.State == FileUnreadable {
++ if info.State == FileUnreadable && false {
 
 ## exchange-908 usecase — browse: карты нет — чтение файлов
 internal/domain/exchange/usecase_browse.go
@@ -7889,11 +7885,6 @@ internal/domain/exchange/usecase_browse.go
 - case behind:
 + case behind && false:
 
-## exchange-914 adapters — Browse: файл не читается — файлы карты не по схеме
-internal/domain/exchange/module/adapters.go
-- if errors.Is(err, project.ErrUnreadableMapFile) {
-+ if errors.Is(err, project.ErrUnreadableMapFile) && false {
-
 ## exchange-915 adapters — Browse: база впереди не видна
 internal/domain/exchange/module/adapters.go
 - Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root,
@@ -7904,11 +7895,6 @@ internal/domain/exchange/module/adapters.go
 - Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root,
 + Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root[:0],
 
-## exchange-917 http — FromInfo: у файла, которого нет, размер и время — нули, а не null
-internal/domain/exchange/delivery/http/dto.go
-- if f.Exists {
-+ if f.Exists || true {
-
 ## exchange-918 http — FromView: корень форка теряется
 internal/domain/exchange/delivery/http/dto.go
 - *v = ExchangeMapFilesView{Map: m.Slug, Name: m.Name, Root: m.Root, Sync: m.Folder.Sync, WrittenAt: m.Folder.WrittenAt}
@@ -7918,6 +7904,51 @@ internal/domain/exchange/delivery/http/dto.go
 internal/domain/exchange/delivery/http/dto.go
 - if m.Folder.Loaded != nil {
 + if m.Folder.Loaded != nil && false {
+
+## LT903 platform/layertool — Files: непрочитанный файл не останавливает чтение
+internal/platform/layertool/files.go
+- if s.Err != nil {
++ if s.Err != nil && false {
+
+## project-912 strategyfork — ReadFolder: непрочитанный файл не отмечен
+internal/domain/project/infra/strategyfork/fork.go
+- Unreadable: file.Err != nil,
++ Unreadable: file.Err != nil && false,
+
+## project-913 map_folder — Browse: непрочитанный файл — с хэшем пустого
+internal/domain/project/map_folder.go
+- if out[i].Unreadable {
++ if out[i].Unreadable && false {
+
+## project-914 map_folder — Browse: непрочитанный файл совпал с пропавшим
+internal/domain/project/map_folder.go
+- out[i].SHA256, fp.SHA256 = "", unreadable
++ out[i].SHA256, fp.SHA256 = "", unreadable[:0]
+
+## exchange-920 usecase — writeState: не UTF-8 — не «не прочесть»
+internal/domain/exchange/usecase_browse.go
+- case f.Unreadable || !utf8.Valid(f.Data):
++ case f.Unreadable || !utf8.Valid(f.Data) && false:
+
+## exchange-921 usecase — writeState: непрочитанный — не «не прочесть»
+internal/domain/exchange/usecase_browse.go
+- case f.Unreadable || !utf8.Valid(f.Data):
++ case !utf8.Valid(f.Data):
+
+## exchange-922 usecase — fileInfo: у непрочитанного файла — размер пустого
+internal/domain/exchange/usecase_browse.go
+- if !f.Absent && !f.Unreadable {
++ if !f.Absent {
+
+## exchange-923 http — FromInfo: время изменения теряется
+internal/domain/exchange/delivery/http/dto.go
+- Name: f.Name, Path: f.Path, Role: f.Role, Writer: f.Writer, Exists: f.Exists, Size: f.Size, ModifiedAt: f.Modified,
++ Name: f.Name, Path: f.Path, Role: f.Role, Writer: f.Writer, Exists: f.Exists, Size: f.Size, ModifiedAt: nil,
+
+## exchange-924 adapters — Browse: отметка непрочитанного теряется
+internal/domain/exchange/module/adapters.go
+- ModTime:  f.ModTime, Unreadable: f.Unreadable, Tracked: f.Tracked, Changed: f.Changed,
++ ModTime:  f.ModTime, Unreadable: f.Unreadable && false, Tracked: f.Tracked, Changed: f.Changed,
 
 ## exchange-597 usecase — EditMap: кто ссылается — мимо лога
 internal/domain/exchange/usecase_edit.go

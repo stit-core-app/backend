@@ -46,7 +46,7 @@ func TestListMapFiles_Database(t *testing.T) {
 	}
 	require.Equal(t, want, states(t, view))
 	layer := view.Groups[0].Files[0]
-	require.Equal(t, []any{int64(len(fork.files["docs/xpm/clinic/map.yaml"])), memoryModTime}, []any{layer.Size, layer.Modified})
+	require.Equal(t, []any{int64(len(fork.files["docs/xpm/clinic/map.yaml"])), memoryModTime}, []any{*layer.Size, *layer.Modified})
 
 	_, err = uc.EditMap(ctx, exchange.EditMapInput{
 		ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name",

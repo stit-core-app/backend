@@ -74,7 +74,7 @@ func (f *Fork) ReadMap(_ context.Context, strategy, slug string) ([]project.MapF
 }
 
 // ReadFolder — файлы папки карты slug форка для показа по порядку FolderFiles: содержимое и время изменения того же
-// чтения или файла нет.
+// чтения, файла нет или он не прочитан — без отказа всего чтения.
 func (f *Fork) ReadFolder(_ context.Context, strategy, slug string) ([]project.FolderFile, error) {
 	if f.tool == nil {
 		return nil, errNoProjects
@@ -85,7 +85,10 @@ func (f *Fork) ReadFolder(_ context.Context, strategy, slug string) ([]project.F
 	}
 	out := make([]project.FolderFile, len(files))
 	for i, file := range files {
-		out[i] = project.FolderFile{MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime}
+		out[i] = project.FolderFile{
+			MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime,
+			Unreadable: file.Err != nil,
+		}
 	}
 	return out, nil
 }

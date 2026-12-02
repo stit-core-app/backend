@@ -105,21 +105,24 @@ const (
 
 // Состояние записи файла папки карты.
 const (
-	FileWritten   = "written"   // такой, каким кабинет его записал или загрузил, и база не впереди
-	FileBehind    = "behind"    // база впереди: файл ещё не записан
-	FileChanged   = "changed"   // изменён в обход кабинета
-	FileMissing   = "missing"   // файла нет
-	FileOutside   = "outside"   // файл пишет не кабинет
-	FileUnchecked = "unchecked" // отпечатка у папки нет: сверить не с чем
+	FileWritten    = "written"    // такой, каким кабинет его записал или загрузил, и база не впереди
+	FileBehind     = "behind"     // база впереди: файл ещё не записан
+	FileChanged    = "changed"    // изменён в обход кабинета
+	FileMissing    = "missing"    // файла нет
+	FileOutside    = "outside"    // файл пишет не кабинет
+	FileUnchecked  = "unchecked"  // отпечатка у папки нет: сверить не с чем
+	FileUnreadable = "unreadable" // не прочесть текстом: ссылка, не обычный файл, сверх предела, нет прав или не UTF-8
 )
 
 // BrowseFile — файл папки карты на диске для показа: файл с отпечатком, время изменения и сверка с отпечатком папки:
-// Tracked — отпечаток у папки есть, Changed — на диске не то, что приложение записало или загрузило.
+// Unreadable — файл есть, но не прочитан, Tracked — отпечаток у папки есть, Changed — на диске не то, что приложение
+// записало или загрузило.
 type BrowseFile struct {
 	DiskFile
-	ModTime time.Time
-	Tracked bool
-	Changed bool
+	ModTime    time.Time
+	Unreadable bool
+	Tracked    bool
+	Changed    bool
 }
 
 // FolderFiles — папка карты и файлы её папки для показа по порядку; Behind — в базе есть записи, которых нет в файлах,
@@ -132,15 +135,15 @@ type FolderFiles struct {
 }
 
 // MapFileInfo — файл карты на экране «Файлы»: имя, путь от корня форка, роль, кто пишет, есть ли, размер и время
-// изменения (файла нет — нули), sha256 и состояние записи.
+// изменения (содержимое не прочитано — nil), sha256 и состояние записи.
 type MapFileInfo struct {
 	Name     string
 	Path     string
 	Role     string
 	Writer   string
 	Exists   bool
-	Size     int64
-	Modified time.Time
+	Size     *int64
+	Modified *time.Time
 	SHA256   string
 	State    string
 }

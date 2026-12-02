@@ -72,8 +72,9 @@ func TestFolderFiles(t *testing.T) {
 	require.Len(t, project.MapFiles("clinic"), 7)
 }
 
-// Файлы для показа сверены с отпечатками папки: у map.md отпечатка нет, файл, изменённый мимо приложения, — Changed, у
-// пропавшего — ни хэша, ни изменения; состояние папки — по сверке, вход не меняется.
+// Файлы для показа сверены с отпечатками папки: у map.md отпечатка нет, файл, изменённый мимо приложения, и файл,
+// который не прочитан (комментарии), — Changed, у пропавшего — ни хэша, ни изменения; состояние папки — по сверке, вход
+// не меняется.
 func TestMapFolder_Browse(t *testing.T) {
 	t.Parallel()
 	content := map[string]string{"map.yaml": "xpm: 4\n", "map.md": "# Карта\n", "prep.yaml": "prep: 1\n"}
@@ -91,6 +92,7 @@ func TestMapFolder_Browse(t *testing.T) {
 		data, ok := content[path.Base(name)]
 		files = append(files, project.FolderFile{MapFile: project.MapFile{Name: name, Data: []byte(data), Absent: !ok}})
 	}
+	files[2] = project.FolderFile{MapFile: project.MapFile{Name: files[2].Name}, Unreadable: true}
 	sum := func(s string) string {
 		h := sha256.Sum256([]byte(s))
 		return hex.EncodeToString(h[:])
@@ -105,7 +107,7 @@ func TestMapFolder_Browse(t *testing.T) {
 	want := []check{
 		{sum("xpm: 4\n"), true, false},
 		{sum("# Карта\n"), false, false},
-		{"", true, false},
+		{"", true, true},
 		{"", true, false},
 		{"", true, false},
 		{"", true, false},

@@ -15,8 +15,8 @@ import (
 	"git.stit.tech/stit-core/golibinfra/pgkit"
 )
 
-// Файлы папки для показа — в типах exchange: папка со сверкой с диском, «база впереди» и у файлов — отпечаток, время
-// изменения и сверка; ctx вызывающего доходит до Trusted.
+// Файлы папки для показа — в типах exchange: папка со сверкой с диском (непрочитанный файл — изменение), «база
+// впереди» и у файлов — отпечаток, время изменения, отметка непрочитанного и сверка; ctx вызывающего доходит до Trusted.
 func TestProjectAdapter_Browse(t *testing.T) {
 	t.Parallel()
 	a, m := newProjectPorts(t)
@@ -26,7 +26,11 @@ func TestProjectAdapter_Browse(t *testing.T) {
 		ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints([]project.MapFile{layer}),
 		Revision: 2, WrittenRevision: 1, Sync: project.SyncBehind, WrittenAt: &at,
 	}
-	files := []project.FolderFile{{MapFile: layer, ModTime: at}, {MapFile: project.MapFile{Name: "docs/xpm/clinic/map.md", Absent: true}}}
+	files := []project.FolderFile{
+		{MapFile: layer, ModTime: at},
+		{MapFile: project.MapFile{Name: "docs/xpm/clinic/map.md", Absent: true}},
+		{MapFile: project.MapFile{Name: "docs/xpm/clinic/map.comments.yaml"}, Unreadable: true},
+	}
 	ctx := pgkit.WithTestTx(context.Background())
 	caller := mock.MatchedBy(pgkit.InTx)
 	m.projects.EXPECT().GetByID(caller, "p1").Return(acme, nil).Once()
@@ -37,7 +41,7 @@ func TestProjectAdapter_Browse(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, &exchange.FolderFiles{
-		Folder: exchange.Folder{Slug: "clinic", Access: "editable", Sync: "behind", WrittenAt: &at},
+		Folder: exchange.Folder{Slug: "clinic", Access: "editable", Sync: "changed", WrittenAt: &at},
 		Behind: true, Root: "/projects/acme",
 		Files: []exchange.BrowseFile{
 			{
@@ -45,12 +49,15 @@ func TestProjectAdapter_Browse(t *testing.T) {
 				ModTime:  at, Tracked: true,
 			},
 			{DiskFile: exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.md", Absent: true}}},
+			{
+				DiskFile:   exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.comments.yaml"}},
+				Unreadable: true, Tracked: true, Changed: true,
+			},
 		},
 	}, got)
 }
 
-// Каждая ошибка BrowseMapFolder — свой sentinel exchange: файл не читается — ErrUnreadableFile, нет проекта или папки —
-// нет карты; сбой — как есть.
+// Каждая ошибка BrowseMapFolder — свой sentinel exchange: нет проекта или папки — нет карты; сбой — как есть.
 func TestProjectAdapter_BrowseErrors(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
@@ -69,15 +76,14 @@ func TestProjectAdapter_BrowseErrors(t *testing.T) {
 	}
 	a, m := newProjectPorts(t)
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Times(2)
-	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{{Slug: "clinic"}}, nil).Times(2)
-	m.fork.EXPECT().ReadFolder(mock.Anything, "/projects/acme", "clinic").Return(nil, project.ErrUnreadableMapFile).Once()
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{{Slug: "clinic"}}, nil).Once()
 	m.fork.EXPECT().ReadFolder(mock.Anything, "/projects/acme", "clinic").Return(nil, failure).Once()
 	_, err := a.Browse(context.Background(), "p1", "clinic")
-	require.ErrorIs(t, err, exchange.ErrUnreadableFile)
-	_, err = a.Browse(context.Background(), "p1", "clinic")
 	require.ErrorIs(t, err, failure)
-	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{}, nil).Once()
 	_, err = a.Browse(context.Background(), "p1", "clinic")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrStrategyUnavailable).Once()
+	_, err = a.Browse(context.Background(), "p1", "clinic")
+	require.ErrorIs(t, err, exchange.ErrStrategyUnavailable)
 }

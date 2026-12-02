@@ -115,15 +115,21 @@ type BrowsedFolder struct {
 	Files  []FolderFile
 }
 
-// FolderFile — файл папки карты для показа: файл диска, время его изменения и sha256 содержимого. Tracked — у папки
-// есть отпечаток этого файла (у map.md его нет), Changed — на диске не то, что приложение записало или загрузило.
+// FolderFile — файл папки карты для показа: файл диска, время его изменения и sha256 содержимого. Unreadable — файл
+// есть, но не прочитан (ссылка, не обычный файл, сверх предела, нет прав), Tracked — у папки есть отпечаток этого файла
+// (у map.md его нет), Changed — на диске не то, что приложение записало или загрузило.
 type FolderFile struct {
 	MapFile
-	ModTime time.Time
-	SHA256  string
-	Tracked bool
-	Changed bool
+	ModTime    time.Time
+	SHA256     string
+	Unreadable bool
+	Tracked    bool
+	Changed    bool
 }
+
+// unreadable — отпечаток непрочитанного файла для сверки: он не совпадёт ни с одним записанным, и папка видит
+// изменение.
+const unreadable = "unreadable"
 
 // NewMapFolder — папка карты при первой загрузке: файлов ещё нет, счётчики — 0, состояние — в порядке. Причина есть ровно
 // у «только чтение».
@@ -174,6 +180,9 @@ func (f *MapFolder) Browse(files []FolderFile) []FolderFile {
 	for i := range out {
 		fp := Fingerprints([]MapFile{out[i].MapFile})[0]
 		out[i].SHA256, out[i].Tracked = fp.SHA256, slices.Contains(tracked, fp.Name)
+		if out[i].Unreadable {
+			out[i].SHA256, fp.SHA256 = "", unreadable
+		}
 		if out[i].Tracked {
 			prints = append(prints, fp)
 		}

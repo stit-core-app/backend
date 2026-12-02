@@ -38,16 +38,19 @@ func TestStamped(t *testing.T) {
 	at := time.Date(2026, 11, 29, 14, 5, 0, 0, time.UTC)
 	layer := filepath.Join(s.fork, "docs", "xpm", "clinic", "map.yaml")
 	require.NoError(t, os.Chtimes(layer, at, at))
-	names := []string{"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.marks.yaml"}
+	symlink(t, layer, filepath.Join(s.fork, "docs", "xpm", "clinic", "link.yaml"))
+	names := []string{"docs/xpm/clinic/link.yaml", "docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.marks.yaml"}
 
 	files, err := s.tool(t).Stamped(s.fork, names)
 
-	require.NoError(t, err)
+	require.NoError(t, err, "a file that is not read does not stop the others")
+	require.ErrorIs(t, files[0].Err, layertool.ErrForkFile)
 	require.Equal(t, []layertool.Stamped{
-		{File: layertool.File{Name: names[0], Data: []byte("xpm: 4\n")}, ModTime: files[0].ModTime},
-		{File: layertool.File{Name: names[1], Absent: true}},
+		{File: layertool.File{Name: names[0]}, Err: files[0].Err},
+		{File: layertool.File{Name: names[1], Data: []byte("xpm: 4\n")}, ModTime: files[1].ModTime},
+		{File: layertool.File{Name: names[2], Absent: true}},
 	}, files)
-	require.True(t, files[0].ModTime.Equal(at), "the time of the file, not of the read: %v", files[0].ModTime)
+	require.True(t, files[1].ModTime.Equal(at), "the time of the file, not of the read: %v", files[1].ModTime)
 	_, err = s.tool(t).Stamped(t.TempDir(), names)
 	require.ErrorIs(t, err, layertool.ErrOutsideProjects)
 }

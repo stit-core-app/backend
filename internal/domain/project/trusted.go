@@ -42,7 +42,7 @@ var TrustedErrors = map[string][]error{
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
 	},
 	"ListMapFolders":  {ErrNotFound},
-	"BrowseMapFolder": {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
+	"BrowseMapFolder": {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound},
 	"BeginMapWrite": {
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrReadOnly, ErrFilesChanged, ErrStaleView,

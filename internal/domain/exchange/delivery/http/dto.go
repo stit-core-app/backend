@@ -277,18 +277,17 @@ type ExchangeFileView struct {
 	Name       string     `json:"name"`
 	Path       string     `json:"path"        doc:"Путь от корня форка"`
 	Role       string     `json:"role"        enum:"map,map-text,comments,changes,marks,findings,prep,transcripts"`
-	Writer     string     `json:"writer"      doc:"Кто пишет файл"                                                                 enum:"app,app-build,agent"`
+	Writer     string     `json:"writer"      doc:"Кто пишет файл"                                                                                                   enum:"app,app-build,agent"`
 	Exists     bool       `json:"exists"`
-	Size       *int64     `json:"size"        doc:"Размер в байтах; файла нет — null"                                              nullable:"true"`
-	ModifiedAt *time.Time `json:"modified_at" doc:"Когда файл изменён на диске; файла нет — null"                                  nullable:"true"`
-	State      string     `json:"state"       doc:"Состояние записи"                                                               enum:"written,behind,changed,missing,outside,unchecked"`
+	Size       *int64     `json:"size"        doc:"Размер в байтах; файла нет или он не прочитан — null"                                                             nullable:"true"`
+	ModifiedAt *time.Time `json:"modified_at" doc:"Когда файл изменён на диске; файла нет или он не прочитан — null"                                                 nullable:"true"`
+	State      string     `json:"state"       doc:"Состояние записи"                                                                                                 enum:"written,behind,changed,missing,outside,unchecked,unreadable"`
 }
 
 func (v *ExchangeFileView) FromInfo(f exchange.MapFileInfo) {
-	*v = ExchangeFileView{Name: f.Name, Path: f.Path, Role: f.Role, Writer: f.Writer, Exists: f.Exists, State: f.State}
-	if f.Exists {
-		size, at := f.Size, f.Modified
-		v.Size, v.ModifiedAt = &size, &at
+	*v = ExchangeFileView{
+		Name: f.Name, Path: f.Path, Role: f.Role, Writer: f.Writer, Exists: f.Exists, Size: f.Size, ModifiedAt: f.Modified,
+		State: f.State,
 	}
 }
 

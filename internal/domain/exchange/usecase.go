@@ -54,8 +54,8 @@ type Folders interface {
 	// Files — файлы папки карты slug на диске с отпечатками по порядку файлов карты.
 	Files(ctx context.Context, projectID, slug string) ([]DiskFile, error)
 	// Browse — папка карты slug проекта и файлы её папки для показа: файлы карты и map.md, время изменения и сверка с
-	// отпечатками папки; состояние папки — по этой сверке. Нет папки — ErrMapNotFound, файл не читается —
-	// ErrUnreadableFile.
+	// отпечатками папки; состояние папки — по этой сверке, файл, который не прочитан, отмечен. Нет папки —
+	// ErrMapNotFound.
 	Browse(ctx context.Context, projectID, slug string) (*FolderFiles, error)
 	// OverwriteFiles заменяет файлы карты файлом source и файлом правок changes (nil — его нет) в транзакции
 	// вызывающего — и изменённые мимо приложения, — когда диск тот, что видели в показе (seen), иначе ErrPreviewStale.

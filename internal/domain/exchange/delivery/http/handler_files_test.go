@@ -17,9 +17,11 @@ import (
 
 var fileAt = time.Date(2026, 11, 29, 14, 5, 0, 0, time.UTC)
 
+var layerSize int64 = 7
+
 var layerFile = exchange.MapFileInfo{
-	Name: "map.yaml", Path: "docs/xpm/clinic/map.yaml", Role: "map", Writer: "app", Exists: true, Size: 7, Modified: fileAt,
-	SHA256: "aa", State: "written",
+	Name: "map.yaml", Path: "docs/xpm/clinic/map.yaml", Role: "map", Writer: "app", Exists: true, Size: &layerSize,
+	Modified: &fileAt, SHA256: "aa", State: "written",
 }
 
 // Дерево файлов карты: корень форка, состояние папки, папки дерева; у файла, которого нет, размер и время — null. У
@@ -34,6 +36,9 @@ func TestListMapFiles_OK(t *testing.T) {
 		Groups: []exchange.FileGroup{
 			{ID: "map", Files: []exchange.MapFileInfo{layerFile, {
 				Name: "map.marks.yaml", Path: "docs/xpm/clinic/map.marks.yaml", Role: "marks", Writer: "agent", State: "missing",
+			}, {
+				Name: "map.findings.yaml", Path: "docs/xpm/clinic/map.findings.yaml", Role: "findings", Writer: "agent", Exists: true,
+				State: "unreadable",
 			}}},
 			{ID: "prep", Files: []exchange.MapFileInfo{}},
 		},
@@ -53,7 +58,9 @@ func TestListMapFiles_OK(t *testing.T) {
 		`{"id":"map","files":[{"name":"map.yaml","path":"docs/xpm/clinic/map.yaml","role":"map","writer":"app",`+
 		`"exists":true,"size":7,"modified_at":"2026-11-29T14:05:00Z","state":"written"},`+
 		`{"name":"map.marks.yaml","path":"docs/xpm/clinic/map.marks.yaml","role":"marks","writer":"agent",`+
-		`"exists":false,"size":null,"modified_at":null,"state":"missing"}]},{"id":"prep","files":[]}]}}`, resp.Body.String())
+		`"exists":false,"size":null,"modified_at":null,"state":"missing"},`+
+		`{"name":"map.findings.yaml","path":"docs/xpm/clinic/map.findings.yaml","role":"findings","writer":"agent",`+
+		`"exists":true,"size":null,"modified_at":null,"state":"unreadable"}]},{"id":"prep","files":[]}]}}`, resp.Body.String())
 	handlertest.AssertStatus(t, builtin, http.StatusOK)
 	require.JSONEq(t, `{"data":{"map":"kak-rabotat","name":"Как работать","sync":"behind","groups":[]}}`, builtin.Body.String())
 }
@@ -73,7 +80,8 @@ func TestGetMapFile_OK(t *testing.T) {
 		resp.Body.String())
 }
 
-// Ошибки файлов карты — коды и статусы таблицы exchange; имя файла не по образцу — отказ схемы до usecase.
+// Ошибки файлов карты — коды и статусы таблицы exchange, файл не прочесть текстом — только у файла; имя файла не по
+// образцу — отказ схемы до usecase.
 func TestMapFiles_Errors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -85,7 +93,6 @@ func TestMapFiles_Errors(t *testing.T) {
 		{"no project", exchange.ErrNotFound, http.StatusNotFound, "EXCHANGE_PROJECT_NOT_FOUND"},
 		{"no map", exchange.ErrMapNotFound, http.StatusNotFound, "EXCHANGE_MAP_NOT_FOUND"},
 		{"no fork", exchange.ErrStrategyUnavailable, http.StatusServiceUnavailable, "EXCHANGE_STRATEGY_UNAVAILABLE"},
-		{"unreadable", exchange.ErrUnreadableFile, http.StatusUnprocessableEntity, "EXCHANGE_UNREADABLE_FILE"},
 		{"forbidden", &policy.ForbiddenError{Reason: "admin only"}, http.StatusForbidden, "FORBIDDEN"},
 	}
 	for _, tc := range tests {
@@ -103,9 +110,12 @@ func TestMapFiles_Errors(t *testing.T) {
 	}
 	uc := mocks.NewMockUsecase(t)
 	uc.EXPECT().GetMapFile(mock.Anything, "p1", "clinic", "map.marks.yaml").Return(nil, exchange.ErrFileNotFound).Once()
+	uc.EXPECT().GetMapFile(mock.Anything, "p1", "clinic", "map.findings.yaml").Return(nil, exchange.ErrUnreadableFile).Once()
 	api := setup(t, uc)
 	handlertest.AssertAPIError(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/files/map.marks.yaml"),
 		http.StatusNotFound, "EXCHANGE_FILE_NOT_FOUND")
+	handlertest.AssertAPIError(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/files/map.findings.yaml"),
+		http.StatusUnprocessableEntity, "EXCHANGE_UNREADABLE_FILE")
 	handlertest.AssertStatus(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/files/Map.YAML"),
 		http.StatusUnprocessableEntity)
 }

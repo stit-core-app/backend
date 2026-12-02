@@ -2,6 +2,7 @@ package strategyfork_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -216,9 +217,15 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 			t.Parallel()
 			_, err := f.ReadMap(t.Context(), tc.path, "clinic")
 			require.ErrorIs(t, err, tc.want)
-			_, err = f.ReadFolder(t.Context(), tc.path, "clinic")
-			require.ErrorIs(t, err, tc.want)
 			_, err = f.Maps(t.Context(), tc.path)
+			require.ErrorIs(t, err, tc.want)
+			folder, err := f.ReadFolder(t.Context(), tc.path, "clinic")
+			if errors.Is(tc.want, project.ErrUnreadableMapFile) {
+				require.NoError(t, err, "a file that is not read stays in the folder")
+				require.True(t, folder[2].Unreadable, folder[2].Name)
+				require.False(t, folder[0].Unreadable)
+				return
+			}
 			require.ErrorIs(t, err, tc.want)
 		})
 	}

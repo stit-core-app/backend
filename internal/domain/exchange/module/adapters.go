@@ -179,12 +179,9 @@ func (a *projectAdapter) Files(ctx context.Context, projectID, slug string) ([]e
 	return out, nil
 }
 
-// Browse — папка карты и файлы её папки для показа со сверкой; файл не читается — ErrUnreadableFile.
+// Browse — папка карты и файлы её папки для показа со сверкой.
 func (a *projectAdapter) Browse(ctx context.Context, projectID, slug string) (*exchange.FolderFiles, error) {
 	browsed, err := a.projects.BrowseMapFolder(ctx, projectID, slug)
-	if errors.Is(err, project.ErrUnreadableMapFile) {
-		return nil, exchange.ErrUnreadableFile
-	}
 	if err != nil {
 		return nil, mapWriteErr(err)
 	}
@@ -195,7 +192,7 @@ func (a *projectAdapter) Browse(ctx context.Context, projectID, slug string) (*e
 	for i, f := range browsed.Files {
 		out.Files[i] = exchange.BrowseFile{
 			DiskFile: exchange.DiskFile{File: exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}, SHA256: f.SHA256},
-			ModTime:  f.ModTime, Tracked: f.Tracked, Changed: f.Changed,
+			ModTime:  f.ModTime, Unreadable: f.Unreadable, Tracked: f.Tracked, Changed: f.Changed,
 		}
 	}
 	return out, nil

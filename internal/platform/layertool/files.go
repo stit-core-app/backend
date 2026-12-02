@@ -16,10 +16,12 @@ type File struct {
 	Absent bool
 }
 
-// Stamped — файл форка и время его изменения из того же чтения; у файла, которого нет, времени нет.
+// Stamped — файл форка и время его изменения из того же чтения; у файла, которого нет, времени нет. Err — файл есть, но
+// не прочитан: ссылка, не обычный файл, сверх предела (ErrForkFile) или нет прав.
 type Stamped struct {
 	File
 	ModTime time.Time
+	Err     error
 }
 
 // Files — файлы форка по путям от его корня, в том же порядке: обычный файл не больше предела файла снимка или его
@@ -31,22 +33,26 @@ func (t *Tool) Files(fork string, names []string) ([]File, error) {
 	}
 	files := make([]File, len(stamped))
 	for i, s := range stamped {
+		if s.Err != nil {
+			return nil, s.Err
+		}
 		files[i] = s.File
 	}
 	return files, nil
 }
 
-// Stamped — Files со временем изменения каждого файла: те же пределы и отказы.
+// Stamped — файлы форка, как у Files, со временем изменения каждого; файл, который не прочитан, — с отказом в Err, а не
+// отказом всего чтения.
 func (t *Tool) Stamped(fork string, names []string) ([]Stamped, error) {
 	r, err := t.openFork(fork)
 	if err != nil {
 		return nil, err
 	}
-	files, err := readFiles(r, names, t.cfg.MaxFile)
-	return files, errors.Join(err, r.Close())
+	files := readFiles(r, names, t.cfg.MaxFile)
+	return files, r.Close()
 }
 
-func readFiles(r *os.Root, names []string, limit int64) ([]Stamped, error) {
+func readFiles(r *os.Root, names []string, limit int64) []Stamped {
 	files := make([]Stamped, 0, len(names))
 	for _, name := range names {
 		data, info, err := readStat(r, name, limit)
@@ -54,12 +60,12 @@ func readFiles(r *os.Root, names []string, limit int64) ([]Stamped, error) {
 		case errors.Is(err, fs.ErrNotExist):
 			files = append(files, Stamped{File: File{Name: name, Absent: true}})
 		case err != nil:
-			return nil, err
+			files = append(files, Stamped{File: File{Name: name}, Err: err})
 		default:
 			files = append(files, Stamped{File: File{Name: name, Data: data}, ModTime: info.ModTime()})
 		}
 	}
-	return files, nil
+	return files
 }
 
 // Maps — slug карт форка по алфавиту: папки docs/xpm/<slug>/ с map.yaml. Папка не по образцу slug утилиты и ссылка

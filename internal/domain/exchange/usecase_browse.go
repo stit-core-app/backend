@@ -68,10 +68,11 @@ func (uc *Usecase) GetMapFile(ctx context.Context, projectID, slug, name string)
 	if i < 0 || ff.Files[i].Absent {
 		return nil, ErrFileNotFound
 	}
-	if !utf8.Valid(ff.Files[i].Data) {
+	info := fileInfo(ff, ff.Files[i])
+	if info.State == FileUnreadable {
 		return nil, ErrUnreadableFile
 	}
-	return &MapFileContent{MapFileInfo: fileInfo(ff, ff.Files[i]), Text: string(ff.Files[i].Data)}, nil
+	return &MapFileContent{MapFileInfo: info, Text: string(ff.Files[i].Data)}, nil
 }
 
 // browse — папка карты и файлы её папки: нет проекта или карты — как у GetMap.
@@ -86,21 +87,28 @@ func (uc *Usecase) browse(ctx context.Context, projectID, slug string) (*FolderF
 	return uc.d.Folders.Browse(ctx, projectID, slug)
 }
 
-// fileInfo — сведения о файле f папки ff: у файла, которого нет, размер и время изменения — нули.
+// fileInfo — сведения о файле f папки ff: размер и время изменения — только у прочитанного файла.
 func fileInfo(ff *FolderFiles, f BrowseFile) MapFileInfo {
 	kind := fileKinds[path.Base(f.Name)]
-	return MapFileInfo{
-		Name: path.Base(f.Name), Path: f.Name, Role: kind.role, Writer: kind.writer, Exists: !f.Absent,
-		Size: int64(len(f.Data)), Modified: f.ModTime, SHA256: f.SHA256, State: writeState(ff.Behind, f, kind.writer),
+	info := MapFileInfo{
+		Name: path.Base(f.Name), Path: f.Name, Role: kind.role, Writer: kind.writer, Exists: !f.Absent, SHA256: f.SHA256,
+		State: writeState(ff.Behind, f, kind.writer),
 	}
+	if !f.Absent && !f.Unreadable {
+		size, at := int64(len(f.Data)), f.ModTime
+		info.Size, info.Modified = &size, &at
+	}
+	return info
 }
 
-// writeState — состояние записи файла f: нет файла, нет отпечатка, изменён в обход; файл, который пишет кабинет, —
-// записан или ждёт записи, когда база впереди (behind); остальные пишет не кабинет.
+// writeState — состояние записи файла f: нет файла, не прочесть текстом, нет отпечатка, изменён в обход; файл, который
+// пишет кабинет, — записан или ждёт записи, когда база впереди (behind); остальные пишет не кабинет.
 func writeState(behind bool, f BrowseFile, writer string) string {
 	switch {
 	case f.Absent:
 		return FileMissing
+	case f.Unreadable || !utf8.Valid(f.Data):
+		return FileUnreadable
 	case !f.Tracked:
 		return FileUnchecked
 	case f.Changed:

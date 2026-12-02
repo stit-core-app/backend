@@ -368,7 +368,7 @@
             "type": "boolean"
           },
           "modified_at": {
-            "description": "Когда файл изменён на диске; файла нет — null",
+            "description": "Когда файл изменён на диске; файла нет или он не прочитан — null",
             "format": "date-time",
             "type": [
               "string",
@@ -400,7 +400,7 @@
             "type": "string"
           },
           "size": {
-            "description": "Размер в байтах; файла нет — null",
+            "description": "Размер в байтах; файла нет или он не прочитан — null",
             "format": "int64",
             "type": [
               "integer",
@@ -415,7 +415,8 @@
               "changed",
               "missing",
               "outside",
-              "unchecked"
+              "unchecked",
+              "unreadable"
             ],
             "type": "string"
           },
@@ -481,7 +482,7 @@
             "type": "boolean"
           },
           "modified_at": {
-            "description": "Когда файл изменён на диске; файла нет — null",
+            "description": "Когда файл изменён на диске; файла нет или он не прочитан — null",
             "format": "date-time",
             "type": [
               "string",
@@ -509,7 +510,7 @@
             "type": "string"
           },
           "size": {
-            "description": "Размер в байтах; файла нет — null",
+            "description": "Размер в байтах; файла нет или он не прочитан — null",
             "format": "int64",
             "type": [
               "integer",
@@ -524,7 +525,8 @@
               "changed",
               "missing",
               "outside",
-              "unchecked"
+              "unchecked",
+              "unreadable"
             ],
             "type": "string"
           },
@@ -3023,7 +3025,7 @@
     },
     "/api/projects/{id}/maps/{map}/files": {
       "get": {
-        "description": "Дерево папки карты для экрана «Файлы»: группа map — файлы слоя и общего контекста в docs/xpm/\u003cкарта\u003e/, prep — подготовка встреч в ветке state. У файла — путь от корня форка, роль, кто пишет (app — кабинет после каждой правки, app-build — map.md собирает утилита вместе с картой, agent — агент), размер и время изменения на диске и состояние записи: written — такой, каким кабинет его записал или загрузил, и база не впереди; behind — база впереди, файл ещё не записан; changed — изменён в обход кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем. sync папки — по той же сверке с диском. Только чтение.",
+        "description": "Дерево папки карты для экрана «Файлы»: группа map — файлы слоя и общего контекста в docs/xpm/\u003cкарта\u003e/, prep — подготовка встреч в ветке state. У файла — путь от корня форка, роль, кто пишет (app — кабинет после каждой правки, app-build — map.md собирает утилита вместе с картой, agent — агент), размер и время изменения на диске и состояние записи: written — такой, каким кабинет его записал или загрузил, и база не впереди; behind — база впереди, файл ещё не записан; changed — изменён в обход кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем; unreadable — файл есть, но не прочесть текстом: ссылка, не обычный файл, сверх предела, нет прав или не UTF-8 (размера и времени у такого файла нет, если он не прочитан). sync папки — по той же сверке с диском. Только чтение.",
         "operationId": "listMapFiles",
         "parameters": [
           {
@@ -3108,7 +3110,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity: EXCHANGE_UNREADABLE_FILE"
+            "description": "Unprocessable Entity"
           },
           "429": {
             "content": {

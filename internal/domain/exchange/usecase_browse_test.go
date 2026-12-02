@@ -17,7 +17,7 @@ import (
 var modified = time.Date(2026, 11, 29, 14, 5, 0, 0, time.UTC)
 
 // browsed — файлы папки карты clinic для показа: файл слоя и файл правок записаны кабинетом, map.md — без отпечатка,
-// комментариев нет, подготовку изменили мимо кабинета, учёт встреч пишет агент.
+// комментариев нет, метки — ссылка, находки — не UTF-8, подготовку изменили мимо кабинета, учёт встреч пишет агент.
 func browsed(behind bool) *exchange.FolderFiles {
 	file := func(name, data string, tracked, changed bool) exchange.BrowseFile {
 		return exchange.BrowseFile{
@@ -34,8 +34,8 @@ func browsed(behind bool) *exchange.FolderFiles {
 		file("docs/xpm/clinic/map.md", "# Карта\n", false, false),
 		absent("docs/xpm/clinic/map.comments.yaml"),
 		file("docs/xpm/clinic/map.changes.yaml", "context: 1\n", true, false),
-		absent("docs/xpm/clinic/map.marks.yaml"),
-		absent("docs/xpm/clinic/map.findings.yaml"),
+		{DiskFile: exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.marks.yaml"}}, Unreadable: true, Tracked: true, Changed: true},
+		file("docs/xpm/clinic/map.findings.yaml", "\xff", true, true),
 		file(state+"prep.yaml", "prep: 1\n", true, true),
 		file(state+"transcripts.yaml", "meetings: []\n", true, false),
 	}}
@@ -44,7 +44,8 @@ func browsed(behind bool) *exchange.FolderFiles {
 func info(name, path, role, writer, state string, size int) exchange.MapFileInfo {
 	out := exchange.MapFileInfo{Name: name, Path: path, Role: role, Writer: writer, State: state}
 	if size >= 0 {
-		out.Exists, out.Size, out.Modified, out.SHA256 = true, int64(size), modified, "sha-"
+		n, at := int64(size), modified
+		out.Exists, out.Size, out.Modified, out.SHA256 = true, &n, &at, "sha-"
 	}
 	return out
 }
@@ -68,8 +69,11 @@ func TestListMapFiles(t *testing.T) {
 		info("map.md", layer+"map.md", "map-text", exchange.WriterAppBuild, exchange.FileUnchecked, len("# Карта\n")),
 		info("map.comments.yaml", layer+"map.comments.yaml", "comments", exchange.WriterAgent, exchange.FileMissing, -1),
 		info("map.changes.yaml", layer+"map.changes.yaml", "changes", exchange.WriterApp, exchange.FileWritten, 11),
-		info("map.marks.yaml", layer+"map.marks.yaml", "marks", exchange.WriterAgent, exchange.FileMissing, -1),
-		info("map.findings.yaml", layer+"map.findings.yaml", "findings", exchange.WriterAgent, exchange.FileMissing, -1),
+		{
+			Name: "map.marks.yaml", Path: layer + "map.marks.yaml", Role: "marks", Writer: exchange.WriterAgent, Exists: true,
+			State: exchange.FileUnreadable,
+		},
+		info("map.findings.yaml", layer+"map.findings.yaml", "findings", exchange.WriterAgent, exchange.FileUnreadable, 1),
 		info("prep.yaml", state+"prep.yaml", "prep", exchange.WriterAgent, exchange.FileChanged, 8),
 		info("transcripts.yaml", state+"transcripts.yaml", "transcripts", exchange.WriterAgent, exchange.FileOutside, 13),
 	}
@@ -102,8 +106,8 @@ func TestListMapFiles_Behind(t *testing.T) {
 		}
 	}
 	require.Equal(t, []string{
-		exchange.FileBehind, exchange.FileUnchecked, exchange.FileMissing, exchange.FileBehind, exchange.FileMissing,
-		exchange.FileMissing, exchange.FileChanged, exchange.FileOutside,
+		exchange.FileBehind, exchange.FileUnchecked, exchange.FileMissing, exchange.FileBehind, exchange.FileUnreadable,
+		exchange.FileUnreadable, exchange.FileChanged, exchange.FileOutside,
 	}, states)
 }
 
@@ -135,7 +139,8 @@ func TestGetMapFile_Refused(t *testing.T) {
 		files *exchange.FolderFiles
 		want  error
 	}{
-		{"absent", "map.marks.yaml", browsed(false), exchange.ErrFileNotFound},
+		{"absent", "map.comments.yaml", browsed(false), exchange.ErrFileNotFound},
+		{"a link", "map.marks.yaml", browsed(false), exchange.ErrUnreadableFile},
 		{"not in the folder read", "map.md", short, exchange.ErrFileNotFound},
 		{"not UTF-8", "map.yaml", notText, exchange.ErrUnreadableFile},
 	}
@@ -156,7 +161,7 @@ func TestGetMapFile_Refused(t *testing.T) {
 	}
 }
 
-// Не админ — отказ до портов; нет проекта или карты, отказ чтения файлов и сбой — ошибка, как у карты.
+// Не админ — отказ до портов; нет проекта, карты или форка и сбой — ошибка, как у карты.
 func TestBrowseMapFiles_Refused(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
@@ -174,10 +179,10 @@ func TestBrowseMapFiles_Refused(t *testing.T) {
 		{"no map", identitytest.Admin("a1"), func(m ucMocks) {
 			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}}, nil).Once()
 		}, exchange.ErrMapNotFound},
-		{"unreadable", identitytest.Admin("a1"), func(m ucMocks) {
+		{"no fork", identitytest.Admin("a1"), func(m ucMocks) {
 			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
-			m.folders.EXPECT().Browse(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrUnreadableFile).Once()
-		}, exchange.ErrUnreadableFile},
+			m.folders.EXPECT().Browse(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrStrategyUnavailable).Once()
+		}, exchange.ErrStrategyUnavailable},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

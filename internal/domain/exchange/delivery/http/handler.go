@@ -132,8 +132,9 @@ func Register(api huma.API, h *Handler) {
 			"пишет (app — кабинет после каждой правки, app-build — map.md собирает утилита вместе с картой, agent — " +
 			"агент), размер и время изменения на диске и состояние записи: written — такой, каким кабинет его записал " +
 			"или загрузил, и база не впереди; behind — база впереди, файл ещё не записан; changed — изменён в обход " +
-			"кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем. sync папки — по " +
-			"той же сверке с диском. Только чтение.",
+			"кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем; unreadable — файл " +
+			"есть, но не прочесть текстом: ссылка, не обычный файл, сверх предела, нет прав или не UTF-8 (размера и " +
+			"времени у такого файла нет, если он не прочитан). sync папки — по той же сверке с диском. Только чтение.",
 	})), h.listMapFiles)
 
 	huma.Register(api, getMapFileErrors.Declare(authgate.Secured(huma.Operation{
@@ -300,9 +301,8 @@ var (
 		invalidFilesRule, readOnlyRule, overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
-	listMapFilesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, unreadableFileRule,
-		authgate.ForbiddenRule)
-	getMapFileErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, fileNotFoundRule, unreadableFileRule,
+	listMapFilesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, authgate.ForbiddenRule)
+	getMapFileErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, fileNotFoundRule, unreadableFileRule,
 		authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
