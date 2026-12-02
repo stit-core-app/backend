@@ -19,6 +19,12 @@ const (
 	StateRejected  = "отклонено"
 )
 
+// Действия разбора правки агента: confirm подтверждает её, reject возвращает её элементы к before.
+const (
+	ActionConfirm = "confirm"
+	ActionReject  = "reject"
+)
+
 // Виды элемента правки.
 const (
 	OpAdd    = "добавление"

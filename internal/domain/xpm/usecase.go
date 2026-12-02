@@ -20,4 +20,13 @@ type MapCodec interface {
 	Parse(data []byte) (MapDocument, error)
 	// Tree — map.yaml деревом для JSON по схеме слоя: псевдонимы и слияние раскрыты, ключи объектов — строки.
 	Tree(data []byte) (map[string]any, error)
+	// Elements — карта slug по элементам с адресом: значения — JSON по схеме слоя; файл читается деревом YAML, без
+	// проверок схемы. Не дерево YAML — ErrInvalidMap.
+	Elements(data []byte, slug string) (Elements, error)
+	// Rebuild — карта slug из элементов правок журнала по порядку, начиная с пустой: элемент, который не встаёт,
+	// пропускается и считается.
+	Rebuild(slug string, items []Item) (Rebuilt, error)
+	// Apply — map.yaml карты slug после элементов правки по порядку, в виде писателя файлов слоя: комментарии и вид
+	// неизменённых значений — на месте. Элемент, который не встаёт, — ErrInvalidMap.
+	Apply(data []byte, slug string, items []Item) ([]byte, error)
 }

@@ -31,6 +31,7 @@ var TrustedErrors = map[string][]error{
 	"Journal":        {ErrNotFound},
 	"Heads":          {ErrNotFound},
 	"Record":         {ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch},
+	"Replay":         {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -63,6 +64,19 @@ func (t *Trusted) Journal(ctx context.Context, projectID, slug string) (*Journal
 // у Journal.Pending; журналов, которых нет в базе, в ответе нет.
 func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) (map[string]Head, error) {
 	return t.d.Journals.Heads(ctx, projectID, slugs, []string{StateAssumed, StateCollision})
+}
+
+// Replay — журнал карты slug проекта для её сборки: элементы действующих правок по порядку и адреса всех элементов
+// журнала. Правки из базы без элементов берут их из файла правок журнала.
+func (t *Trusted) Replay(ctx context.Context, projectID, slug string) (*Replay, error) {
+	j, err := t.d.Journals.Get(ctx, projectID, slug)
+	if err != nil {
+		return nil, err
+	}
+	if err := withItems(j, t.d.Codec); err != nil {
+		return nil, err
+	}
+	return &Replay{Items: j.Effective(), Refs: j.Refs()}, nil
 }
 
 // RecordInput — правки в журнал карты slug проекта по порядку: отложенный перенос, за ним правка. Expected — версия

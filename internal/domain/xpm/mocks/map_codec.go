@@ -36,6 +36,146 @@ func (_m *MockMapCodec) EXPECT() *MockMapCodec_Expecter {
 	return &MockMapCodec_Expecter{mock: &_m.Mock}
 }
 
+// Apply provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) Apply(data []byte, slug string, items []xpm.Item) ([]byte, error) {
+	ret := _mock.Called(data, slug, items)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Apply")
+	}
+
+	var r0 []byte
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func([]byte, string, []xpm.Item) ([]byte, error)); ok {
+		return returnFunc(data, slug, items)
+	}
+	if returnFunc, ok := ret.Get(0).(func([]byte, string, []xpm.Item) []byte); ok {
+		r0 = returnFunc(data, slug, items)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func([]byte, string, []xpm.Item) error); ok {
+		r1 = returnFunc(data, slug, items)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapCodec_Apply_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Apply'
+type MockMapCodec_Apply_Call struct {
+	*mock.Call
+}
+
+// Apply is a helper method to define mock.On call
+//   - data []byte
+//   - slug string
+//   - items []xpm.Item
+func (_e *MockMapCodec_Expecter) Apply(data interface{}, slug interface{}, items interface{}) *MockMapCodec_Apply_Call {
+	return &MockMapCodec_Apply_Call{Call: _e.mock.On("Apply", data, slug, items)}
+}
+
+func (_c *MockMapCodec_Apply_Call) Run(run func(data []byte, slug string, items []xpm.Item)) *MockMapCodec_Apply_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 []byte
+		if args[0] != nil {
+			arg0 = args[0].([]byte)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []xpm.Item
+		if args[2] != nil {
+			arg2 = args[2].([]xpm.Item)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_Apply_Call) Return(bytes []byte, err error) *MockMapCodec_Apply_Call {
+	_c.Call.Return(bytes, err)
+	return _c
+}
+
+func (_c *MockMapCodec_Apply_Call) RunAndReturn(run func(data []byte, slug string, items []xpm.Item) ([]byte, error)) *MockMapCodec_Apply_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Elements provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) Elements(data []byte, slug string) (xpm.Elements, error) {
+	ret := _mock.Called(data, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Elements")
+	}
+
+	var r0 xpm.Elements
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func([]byte, string) (xpm.Elements, error)); ok {
+		return returnFunc(data, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func([]byte, string) xpm.Elements); ok {
+		r0 = returnFunc(data, slug)
+	} else {
+		r0 = ret.Get(0).(xpm.Elements)
+	}
+	if returnFunc, ok := ret.Get(1).(func([]byte, string) error); ok {
+		r1 = returnFunc(data, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapCodec_Elements_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Elements'
+type MockMapCodec_Elements_Call struct {
+	*mock.Call
+}
+
+// Elements is a helper method to define mock.On call
+//   - data []byte
+//   - slug string
+func (_e *MockMapCodec_Expecter) Elements(data interface{}, slug interface{}) *MockMapCodec_Elements_Call {
+	return &MockMapCodec_Elements_Call{Call: _e.mock.On("Elements", data, slug)}
+}
+
+func (_c *MockMapCodec_Elements_Call) Run(run func(data []byte, slug string)) *MockMapCodec_Elements_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 []byte
+		if args[0] != nil {
+			arg0 = args[0].([]byte)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_Elements_Call) Return(elements xpm.Elements, err error) *MockMapCodec_Elements_Call {
+	_c.Call.Return(elements, err)
+	return _c
+}
+
+func (_c *MockMapCodec_Elements_Call) RunAndReturn(run func(data []byte, slug string) (xpm.Elements, error)) *MockMapCodec_Elements_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Format provides a mock function for the type MockMapCodec
 func (_mock *MockMapCodec) Format(data []byte) ([]byte, error) {
 	ret := _mock.Called(data)
@@ -154,6 +294,72 @@ func (_c *MockMapCodec_Parse_Call) Return(mapDocument xpm.MapDocument, err error
 }
 
 func (_c *MockMapCodec_Parse_Call) RunAndReturn(run func(data []byte) (xpm.MapDocument, error)) *MockMapCodec_Parse_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Rebuild provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) Rebuild(slug string, items []xpm.Item) (xpm.Rebuilt, error) {
+	ret := _mock.Called(slug, items)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Rebuild")
+	}
+
+	var r0 xpm.Rebuilt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(string, []xpm.Item) (xpm.Rebuilt, error)); ok {
+		return returnFunc(slug, items)
+	}
+	if returnFunc, ok := ret.Get(0).(func(string, []xpm.Item) xpm.Rebuilt); ok {
+		r0 = returnFunc(slug, items)
+	} else {
+		r0 = ret.Get(0).(xpm.Rebuilt)
+	}
+	if returnFunc, ok := ret.Get(1).(func(string, []xpm.Item) error); ok {
+		r1 = returnFunc(slug, items)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapCodec_Rebuild_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Rebuild'
+type MockMapCodec_Rebuild_Call struct {
+	*mock.Call
+}
+
+// Rebuild is a helper method to define mock.On call
+//   - slug string
+//   - items []xpm.Item
+func (_e *MockMapCodec_Expecter) Rebuild(slug interface{}, items interface{}) *MockMapCodec_Rebuild_Call {
+	return &MockMapCodec_Rebuild_Call{Call: _e.mock.On("Rebuild", slug, items)}
+}
+
+func (_c *MockMapCodec_Rebuild_Call) Run(run func(slug string, items []xpm.Item)) *MockMapCodec_Rebuild_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 []xpm.Item
+		if args[1] != nil {
+			arg1 = args[1].([]xpm.Item)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_Rebuild_Call) Return(rebuilt xpm.Rebuilt, err error) *MockMapCodec_Rebuild_Call {
+	_c.Call.Return(rebuilt, err)
+	return _c
+}
+
+func (_c *MockMapCodec_Rebuild_Call) RunAndReturn(run func(slug string, items []xpm.Item) (xpm.Rebuilt, error)) *MockMapCodec_Rebuild_Call {
 	_c.Call.Return(run)
 	return _c
 }

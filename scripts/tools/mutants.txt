@@ -3262,13 +3262,13 @@ internal/domain/journal/entity.go
 
 ## journal-19 entity — decidedBy: разбор не правкой confirm или reject принят
 internal/domain/journal/entity.go
-- slices.Contains([]string{"confirm", "reject"}, changes[d.N-1].Action) &&
+- slices.Contains([]string{ActionConfirm, ActionReject}, changes[d.N-1].Action) &&
 + changes[d.N-1].Action != "" &&
 
 ## journal-20 entity — decidedBy: разбор правкой reject не годится
 internal/domain/journal/entity.go
-- []string{"confirm", "reject"}
-+ []string{"confirm"}
+- []string{ActionConfirm, ActionReject}
++ []string{ActionConfirm}
 
 ## journal-21 entity — decidedBy: время разбора не проверяется
 internal/domain/journal/entity.go
@@ -4378,6 +4378,305 @@ internal/domain/project/trusted.go
 internal/domain/project/trusted.go
 - files, err := t.ReadMap(txCtx, projectID, slug)
 + files, err := t.ReadMap(ctx, projectID, slug)
+
+## xpm-200 elements — Explains: порядок дорожек не сверяется
+internal/domain/xpm/elements.go
+- if len(from.Values) != len(to.Values) || !slices.Equal(from.Lanes, to.Lanes) {
++ if len(from.Values) != len(to.Values) {
+
+## xpm-201 elements — Explains: лишний элемент файла не виден
+internal/domain/xpm/elements.go
+- if len(from.Values) != len(to.Values) || !slices.Equal(from.Lanes, to.Lanes) {
++ if !slices.Equal(from.Lanes, to.Lanes) {
+
+## xpm-202 elements — Explains: значения элементов не сверяются
+internal/domain/xpm/elements.go
+- if w, ok := to.Values[ref]; !ok || !sameJSON(v, w) {
++ if w, ok := to.Values[ref]; !ok || !sameJSON(v, v) && w != nil {
+
+## xpm-203 elements — Transfer: удаления не переносятся
+internal/domain/xpm/elements.go
+- items = append(items, Item{Ref: ref, Op: OpRemove, Before: from.Values[ref]})
++ _ = ref
+
+## xpm-204 elements — Transfer: добавления не переносятся
+internal/domain/xpm/elements.go
+- items = append(items, Item{Ref: ref, Op: OpAdd, After: to.Values[ref]})
++ _ = ref
+
+## xpm-205 elements — Transfer: изменения полей не переносятся
+internal/domain/xpm/elements.go
+- items = append(items, fieldChanges(ref, before, to.Values[ref])...)
++ _ = before
+
+## xpm-206 elements — Transfer: порядок дорожек не переносится
+internal/domain/xpm/elements.go
+- return append(items, laneMoves(slug, from.Lanes, to.Lanes)...)
++ return items
+
+## xpm-207 elements — fieldChanges: равное значение не объектом — изменение
+internal/domain/xpm/elements.go
+- if sameJSON(before, after) {
++ if sameJSON(before, after) && false {
+
+## xpm-208 elements — fieldChanges: значение не объектом — по полям
+internal/domain/xpm/elements.go
+- if !okOld || !okCur {
++ if !okOld && !okCur && false {
+
+## xpm-209 elements — fieldChanges: новое поле — изменением
+internal/domain/xpm/elements.go
+- case !had:
++ case !had && false:
+
+## xpm-210 elements — fieldChanges: изменённое поле не переносится
+internal/domain/xpm/elements.go
+- case !sameJSON(v, cur.values[k]):
++ case !sameJSON(v, v):
+
+## xpm-211 elements — fieldChanges: убранное поле не переносится
+internal/domain/xpm/elements.go
+- out = append(out, Item{Ref: ref, Field: k, Op: OpRemove, Before: old.values[k]})
++ _ = k
+
+## xpm-212 elements — laneMoves: убранная дорожка — сосед перестановки
+internal/domain/xpm/elements.go
+- cur := slices.DeleteFunc(slices.Clone(journal), func(id string) bool { return !slices.Contains(file, id) })
++ cur := slices.DeleteFunc(slices.Clone(journal), func(id string) bool { return !slices.Contains(file, id) && false })
+
+## xpm-213 elements — laneMoves: новые дорожки не встают в конец
+internal/domain/xpm/elements.go
+- cur = append(cur, id)
++ cur = append(cur[:0:0], cur...)
+
+## xpm-214 elements — laneMoves: новые дорожки — наравне со старыми
+internal/domain/xpm/elements.go
+- stay := common(cur, file, func(id string) bool { return !slices.Contains(journal, id) })
++ stay := common(cur, file, func(id string) bool { return !slices.Contains(journal, id) && false })
+
+## xpm-215 elements — laneMoves: сосед до перестановки — всегда первое место
+internal/domain/xpm/elements.go
+- before := neighbour(cur, at)
++ before := neighbour(cur, min(at, 0))
+
+## xpm-216 elements — laneMoves: дорожка встаёт перед соседом слева в файле
+internal/domain/xpm/elements.go
+- pos = slices.Index(cur, file[i-1]) + 1
++ pos = slices.Index(cur, file[i-1])
+
+## xpm-217 elements — common: из равных — где позже стоят дорожки файла
+internal/domain/xpm/elements.go
+- case dp[i+1][j] == dp[i][j]:
+- i++
+- default:
+- j++
++ case dp[i][j+1] == dp[i][j]:
++ j++
++ default:
++ i++
+
+## xpm-218 elements — common: число новых дорожек не важно
+internal/domain/xpm/elements.go
+- better := func(x, y score) bool { return x.n > y.n || x.n == y.n && x.fresh < y.fresh }
++ better := func(x, y score) bool { return x.n > y.n }
+
+## xpm-219 elements — fields: список читается как объект
+internal/domain/xpm/elements.go
+- if t, err := dec.Token(); err != nil || t != json.Delim('{') {
++ if t, err := dec.Token(); err != nil || t == json.Delim('}') {
+
+## xpm-220 elements — sameJSON: всё равно всему
+internal/domain/xpm/elements.go
+- return json.Unmarshal(a, &va) == nil && json.Unmarshal(b, &vb) == nil && reflect.DeepEqual(va, vb)
++ return json.Unmarshal(a, &va) == nil && json.Unmarshal(b, &vb) == nil || reflect.DeepEqual(va, vb)
+
+## xpm-230 mapfile — elements: линии и легенда не в элементе «карта»
+internal/domain/xpm/infra/mapfile/elements.go
+- whole.Content = append(whole.Content, keyNode(k), v)
++ _ = v
+
+## xpm-231 mapfile — elements: порядок дорожек не собирается
+internal/domain/xpm/infra/mapfile/elements.go
+- out.Lanes = append(out.Lanes, textOf(el, "id"))
+
+## xpm-232 mapfile — elements: вид узла — не его type
+internal/domain/xpm/infra/mapfile/elements.go
+- kind = textOf(el, "type")
++ kind = "point"
+
+## xpm-233 mapfile — elements: значение не в JSON — пропуск без ошибки
+internal/domain/xpm/infra/mapfile/elements.go
+- return fmt.Errorf("%w: %s: %w", xpm.ErrInvalidMap, ref, err)
++ return nil
+
+## xpm-234 mapfile — Rebuild: пропуски не считаются
+internal/domain/xpm/infra/mapfile/elements.go
+- skipped++
+
+## xpm-235 mapfile — Rebuild: элементы подготовки — пропуски
+internal/domain/xpm/infra/mapfile/elements.go
+- if it.Ref != "xpm:prep:"+slug && apply(root, slug, it) != nil {
++ if apply(root, slug, it) != nil {
+
+## xpm-236 mapfile — Apply: ключи не по схеме
+internal/domain/xpm/infra/mapfile/elements.go
+- layeryaml.Order(&doc, reflect.TypeFor[file]())
+
+## xpm-237 mapfile — apply: поле адреса меняется
+internal/domain/xpm/infra/mapfile/elements.go
+- case it.Field == "id" || key == "nodes" && it.Field == "type":
++ case false:
+
+## xpm-238 mapfile — apply: вид узла не входит в адрес
+internal/domain/xpm/infra/mapfile/elements.go
+- return textOf(n, "id") == id && (key != "nodes" || textOf(n, "type") == kind)
++ return textOf(n, "id") == id
+
+## xpm-239 mapfile — apply: добавление поверх элемента
+internal/domain/xpm/infra/mapfile/elements.go
+- return refused("the element is there")
++ i = -1
+
+## xpm-240 mapfile — element: id значения не сверяется с адресом
+internal/domain/xpm/infra/mapfile/elements.go
+- if v.Kind != yaml.MappingNode || textOf(v, "id") != id || key == "nodes" && textOf(v, "type") != kind {
++ if v.Kind != yaml.MappingNode || key == "nodes" && textOf(v, "type") != kind {
+
+## xpm-241 mapfile — element: type узла не сверяется с адресом
+internal/domain/xpm/infra/mapfile/elements.go
+- if v.Kind != yaml.MappingNode || textOf(v, "id") != id || key == "nodes" && textOf(v, "type") != kind {
++ if v.Kind != yaml.MappingNode || textOf(v, "id") != id {
+
+## xpm-242 mapfile — element: новый элемент — строкой {…}
+internal/domain/xpm/infra/mapfile/elements.go
+- v.Style &^= yaml.FlowStyle
+- for i := 1; i < len(v.Content); i += 2 {
++ for i := 1; i < len(v.Content); i += 2 {
+
+## xpm-243 mapfile — apply: изменённый элемент теряет комментарии и вид полей
+internal/domain/xpm/infra/mapfile/elements.go
+- list.Content[i] = keep(resolve(list.Content[i]), v)
++ list.Content[i] = v
+
+## xpm-244 mapfile — apply: удаление не убирает элемент
+internal/domain/xpm/infra/mapfile/elements.go
+- list.Content = slices.Delete(list.Content, i, i+1)
+
+## xpm-245 mapfile — move: соседа нет — элемент встаёт первым
+internal/domain/xpm/infra/mapfile/elements.go
+- if j < 0 {
+- return nil
+- }
++ if j < 0 && false {
++ return nil
++ }
+
+## xpm-246 mapfile — move: первое место — в конце
+internal/domain/xpm/infra/mapfile/elements.go
+- at := 0
++ at := len(rest)
+
+## xpm-247 mapfile — move: элемент встаёт перед соседом
+internal/domain/xpm/infra/mapfile/elements.go
+- at = j + 1
++ at = j
+
+## xpm-248 mapfile — applyMap: линии и легенда — в паспорт
+internal/domain/xpm/infra/mapfile/elements.go
+- if slices.Contains(mapFields, it.Field) {
++ if slices.Contains(mapFields, it.Field) && false {
+
+## xpm-249 mapfile — applyMap: прежние линии и легенда остаются
+internal/domain/xpm/infra/mapfile/elements.go
+- for _, k := range mapFields {
+- drop(root, k)
+- }
++ for _, k := range mapFields[:0] {
++ drop(root, k)
++ }
+
+## xpm-250 mapfile — applyMap: удаление карты оставляет паспорт
+internal/domain/xpm/infra/mapfile/elements.go
+- for _, k := range append([]string{"map"}, mapFields...) {
++ for _, k := range mapFields {
+
+## xpm-251 mapfile — setField: убирают поле, которого нет
+internal/domain/xpm/infra/mapfile/elements.go
+- if !drop(m, it.Field) {
++ if !drop(m, it.Field) && false {
+
+## xpm-252 mapfile — keep: прежние элементы списка теряют свой вид
+internal/domain/xpm/infra/mapfile/elements.go
+- used[j], n.Content[i] = true, o
++ used[j], n.Content[i] = true, n.Content[i]
+
+## xpm-253 mapfile — keep: комментарии изменённого узла теряются
+internal/domain/xpm/infra/mapfile/elements.go
+- n.HeadComment, n.LineComment, n.FootComment = old.HeadComment, old.LineComment, old.FootComment
+
+## xpm-254 mapfile — elements: повтор адреса принят
+internal/domain/xpm/infra/mapfile/elements.go
+- return fmt.Errorf("%w: %s repeats", xpm.ErrInvalidMap, ref)
++ _ = ref
+
+## journal-251 effective — Refs: адреса повторяются
+internal/domain/journal/effective.go
+- if !slices.Contains(out, r) {
++ if !slices.Contains(out, r) || true {
+
+## journal-240 effective — Effective: столкновение действует
+internal/domain/journal/effective.go
+- if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
++ if c.State == StateRejected || c.Action == ActionReject {
+
+## journal-241 effective — Effective: отклонённая правка действует
+internal/domain/journal/effective.go
+- if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
++ if c.State == StateCollision || c.Action == ActionReject {
+
+## journal-242 effective — Effective: reject действует
+internal/domain/journal/effective.go
+- if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
++ if c.State == StateCollision || c.State == StateRejected {
+
+## journal-243 effective — Effective: удаление в неразобранной правке агента действует
+internal/domain/journal/effective.go
+- if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
++ if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" || true {
+
+## journal-244 effective — Effective: удаление поля в неразобранной правке агента не действует
+internal/domain/journal/effective.go
+- if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
++ if c.State != StateAssumed || it.Op != OpRemove {
+
+## journal-245 effective — Effective: подтверждённое удаление агента не действует
+internal/domain/journal/effective.go
+- if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
++ if c.State == "" || it.Op != OpRemove || it.Field != "" {
+
+## journal-246 effective — withItems: элементы из файла не берутся
+internal/domain/journal/effective.go
+- j.Changes[i].Items = doc.Changes[i].Items
+
+## journal-247 effective — withItems: элементы из базы заменяет файл
+internal/domain/journal/effective.go
+- if len(j.Changes[i].Items) == 0 {
++ if len(j.Changes[i].Items) >= 0 {
+
+## journal-248 effective — withItems: файл с другими правками принят
+internal/domain/journal/effective.go
+- if len(doc.Changes) != len(j.Changes) {
++ if len(doc.Changes) != len(j.Changes) && false {
+
+## journal-249 effective — withItems: файл читается, когда все элементы в базе
+internal/domain/journal/effective.go
+- if !slices.ContainsFunc(j.Changes, func(c Change) bool { return len(c.Items) == 0 }) {
++ if !slices.ContainsFunc(j.Changes, func(c Change) bool { return len(c.Items) == 0 }) && false {
+
+## journal-250 trusted — Effective: сбой файла правок глотается
+internal/domain/journal/trusted.go
+- if err := withItems(j, t.d.Codec); err != nil {
++ if err := withItems(j, t.d.Codec); err != nil && false {
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go

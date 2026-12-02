@@ -101,7 +101,7 @@ func invalid(c Change, n int, changes []Change) string {
 }
 
 func decidedBy(d Decision, n int, changes []Change) bool {
-	return d.N > n && d.N <= len(changes) && slices.Contains([]string{"confirm", "reject"}, changes[d.N-1].Action) &&
+	return d.N > n && d.N <= len(changes) && slices.Contains([]string{ActionConfirm, ActionReject}, changes[d.N-1].Action) &&
 		validAt(d.At) && strings.TrimSpace(d.By) != ""
 }
 
