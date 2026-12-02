@@ -335,3 +335,44 @@ func TestOverwriteMapFiles_OK(t *testing.T) {
 	handlertest.AssertStatus(t, stale, http.StatusConflict)
 	require.Contains(t, stale.Body.String(), "EXCHANGE_OVERWRITE_PREVIEW_STALE")
 }
+
+// Показ и подтверждение загрузки: вход usecase — режим и отпечатки показа, ответ — план целиком; устаревший показ —
+// 409 со своим кодом.
+func TestLoadMapFolder_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	renamed := exchange.ChangeItem{Ref: "xpm:point:clinic/5", Field: "name", Op: "изменение", Before: json.RawMessage(`"a"`), After: json.RawMessage(`"b"`)}
+	files := []exchange.Fingerprint{{Name: "docs/xpm/clinic/map.yaml", SHA256: "aa"}}
+	uc.EXPECT().LoadMapFolder(mock.Anything, exchange.LoadMapFolderInput{ProjectID: "p1", Slug: "clinic", Seen: []exchange.Fingerprint{}}).
+		Return(&exchange.LoadPlanReport{
+			Case: exchange.PlanLoad, Files: files, Losses: []exchange.ChangeItem{{Ref: "xpm:point:clinic/7", Op: "удаление", Before: json.RawMessage(`{"id":"7"}`)}},
+			New: []int{2}, ChangedInside: []int{1}, Transfer: []exchange.ChangeItem{renamed},
+			Stop:       &exchange.LoadStop{Kind: exchange.StopElement, Ref: renamed.Ref, Field: "name", Journal: renamed.Before, File: renamed.After},
+			Divergence: &exchange.Divergence{FirstOwn: 2, Theirs: []int{2}},
+			Findings:   []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}},
+		}, nil).Once()
+	uc.EXPECT().LoadMapFolder(mock.Anything, exchange.LoadMapFolderInput{ProjectID: "p1", Slug: "clinic", Confirm: true, Seen: files}).
+		Return(&exchange.LoadPlanReport{
+			Case: exchange.PlanEither, Files: files, Losses: []exchange.ChangeItem{}, New: []int{}, ChangedInside: []int{}, Transfer: []exchange.ChangeItem{},
+			Findings: []exchange.Finding{}, Loaded: &exchange.Stamp{By: "Аналитик", At: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)},
+		}, nil).Once()
+	uc.EXPECT().LoadMapFolder(mock.Anything, mock.Anything).Return(nil, exchange.ErrLoadPreviewStale).Once()
+	api := setup(t, uc)
+
+	preview := api.PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/load", strings.NewReader(`{"mode":"preview"}`))
+	confirm := api.PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/load",
+		strings.NewReader(`{"mode":"confirm","seen_files":[{"name":"docs/xpm/clinic/map.yaml","sha256":"aa"}]}`))
+	stale := api.PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/load", strings.NewReader(`{"mode":"confirm"}`))
+
+	handlertest.AssertStatus(t, preview, http.StatusOK)
+	require.JSONEq(t, `{"data":{"case":"load","files":[{"name":"docs/xpm/clinic/map.yaml","sha256":"aa"}],`+
+		`"losses":[{"ref":"xpm:point:clinic/7","op":"удаление","before":{"id":"7"}}],"new":[2],"changed_inside":[1],`+
+		`"transfer":[{"ref":"xpm:point:clinic/5","field":"name","op":"изменение","before":"a","after":"b"}],`+
+		`"stop":{"kind":"element","ref":"xpm:point:clinic/5","field":"name","journal":"a","file":"b"},"divergence":{"first_own":2,"theirs":[2]},`+
+		`"findings":[{"code":"XPM-W01","severity":"warning","message":"нет этапов","file":"docs/xpm/clinic/map.yaml"}]}}`, preview.Body.String())
+	handlertest.AssertStatus(t, confirm, http.StatusOK)
+	require.JSONEq(t, `{"data":{"case":"load-or-overwrite","files":[{"name":"docs/xpm/clinic/map.yaml","sha256":"aa"}],"losses":[],"new":[],`+
+		`"changed_inside":[],"transfer":[],"findings":[],"loaded":{"by":"Аналитик","at":"2026-12-02T10:00:00Z"}}}`, confirm.Body.String())
+	handlertest.AssertStatus(t, stale, http.StatusConflict)
+	require.Contains(t, stale.Body.String(), "EXCHANGE_LOAD_PREVIEW_STALE")
+}

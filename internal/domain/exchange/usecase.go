@@ -56,6 +56,9 @@ type Folders interface {
 	// OverwriteFiles заменяет файлы карты файлом source и файлом правок changes (nil — его нет) в транзакции
 	// вызывающего — и изменённые мимо приложения, — когда диск тот, что видели в показе (seen), иначе ErrPreviewStale.
 	OverwriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, seen []Fingerprint, at time.Time) error
+	// Reload запоминает загруженные файлы карты slug проекта в транзакции вызывающего: у папки — их отпечатки и новая
+	// отметка загрузки stamp, файлы совпадают с базой.
+	Reload(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
 }
 
 // Save — запись, подготовленная заранее: её зовут в транзакции загрузки.
@@ -84,14 +87,22 @@ type JournalReader interface {
 	Journal(ctx context.Context, projectID, slug string) (*Journal, error)
 	// Changes — правки журнала карты в базе по порядку.
 	Changes(ctx context.Context, projectID, slug string) ([]Change, error)
-	// FileChanges — правки файла правок source карты по порядку; файл не разобрать — ErrInvalidMapFiles.
-	FileChanges(ctx context.Context, projectID, slug string, source []byte) ([]Change, error)
+	// FileJournal — журнал из файла правок source карты (nil — файла нет): правки по порядку, элементы действующих и
+	// неразобранных правок; файл не разобрать — ErrInvalidMapFiles.
+	FileJournal(ctx context.Context, projectID, slug string, source []byte) (*FileJournal, error)
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]JournalHead, error)
 }
 
 // MapEditor — правка карты в базе: расчёт и проверки — сразу, запись карты — возвращённой Save.
 type MapEditor interface {
 	EditMap(ctx context.Context, in MapEditInput) (*MapEdit, error)
+}
+
+// MapPlanner — что загрузка файла карты сделает с картой в базе.
+type MapPlanner interface {
+	// LoadDiff — перенос: чем файл карты source отличается от карты, собранной из элементов journal действующих правок
+	// журнала файлов, — и потери: удаления элементов и полей карты базы base, которых в source нет.
+	LoadDiff(ctx context.Context, slug string, base, source []byte, journal []ChangeItem) (*LoadDiff, error)
 }
 
 // JournalWriter — журнал правок карты на запись.
@@ -143,6 +154,7 @@ type UsecaseDeps struct {
 	MapRead    MapReader
 	Journal    JournalReader
 	Editor     MapEditor
+	Planner    MapPlanner
 	Changes    JournalWriter
 	Signatures Signatures
 	Builtin    Builtin

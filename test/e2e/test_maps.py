@@ -152,3 +152,25 @@ def test_overwrite_map(admin: Api) -> None:
     assert view["folder"]["sync"] == "ok"
     assert view["folder"]["written_at"]
 
+
+@pytest.mark.e2e
+def test_load_map_folder(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    view = f"/api/projects/{pid}/maps/clinic"
+    path = f"{view}/load"
+    before = admin.expect("GET", view, expected=200).json()["data"]["folder"]
+
+    shown = admin.expect("POST", path, json={"mode": "preview"}, expected=200).json()["data"]
+    assert shown["case"] == "unchanged", "the files are the ones of the base"
+    assert shown["losses"] == [] and shown["new"] == []
+    seen = [{"name": f["name"], "sha256": f["sha256"]} for f in shown["files"]]
+
+    refused = admin.expect("POST", path, json={"mode": "confirm"}, expected=409).json()
+    assert refused["code"] == "EXCHANGE_LOAD_PREVIEW_STALE"
+    confirm = {"mode": "confirm", "seen_files": seen}
+    done = admin.expect("POST", path, json=confirm, expected=200).json()["data"]
+    assert done["case"] == "unchanged"
+    assert "loaded" not in done, "the same files load nothing"
+    after = admin.expect("GET", view, expected=200).json()["data"]["folder"]
+    assert after.get("loaded") == before.get("loaded")

@@ -30,4 +30,9 @@ func TestErrorMaps(t *testing.T) {
 	require.Empty(t, overwriteMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
 		exchange.ErrFormatVersionMismatch, exchange.ErrLayerUtilityFailed, exchange.ErrInvalidMapFiles, exchange.ErrReadOnly,
 		exchange.ErrOverwriteNotAllowed, exchange.ErrPreviewStale, &policy.ForbiddenError{Reason: "test"}))
+	require.Empty(t, loadMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
+		exchange.ErrFormatVersionMismatch, exchange.ErrLayerCheckFailed, exchange.ErrLayerUtilityFailed, exchange.ErrInvalidMapFiles,
+		exchange.ErrFilesChanged, exchange.ErrNoSignature, exchange.ErrLoadNotAllowed, exchange.ErrJournalDiverged,
+		exchange.ErrPendingElementChanged, exchange.ErrPendingOrderChanged, exchange.ErrLoadPreviewStale,
+		&policy.ForbiddenError{Reason: "test"}))
 }

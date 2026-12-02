@@ -637,6 +637,81 @@ func (_c *MockFolders_Record_Call) RunAndReturn(run func(ctx context.Context, pr
 	return _c
 }
 
+// Reload provides a mock function for the type MockFolders
+func (_mock *MockFolders) Reload(ctx context.Context, projectID string, slug string, files []exchange.File, stamp exchange.Stamp) error {
+	ret := _mock.Called(ctx, projectID, slug, files, stamp)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Reload")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []exchange.File, exchange.Stamp) error); ok {
+		r0 = returnFunc(ctx, projectID, slug, files, stamp)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockFolders_Reload_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Reload'
+type MockFolders_Reload_Call struct {
+	*mock.Call
+}
+
+// Reload is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - files []exchange.File
+//   - stamp exchange.Stamp
+func (_e *MockFolders_Expecter) Reload(ctx interface{}, projectID interface{}, slug interface{}, files interface{}, stamp interface{}) *MockFolders_Reload_Call {
+	return &MockFolders_Reload_Call{Call: _e.mock.On("Reload", ctx, projectID, slug, files, stamp)}
+}
+
+func (_c *MockFolders_Reload_Call) Run(run func(ctx context.Context, projectID string, slug string, files []exchange.File, stamp exchange.Stamp)) *MockFolders_Reload_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []exchange.File
+		if args[3] != nil {
+			arg3 = args[3].([]exchange.File)
+		}
+		var arg4 exchange.Stamp
+		if args[4] != nil {
+			arg4 = args[4].(exchange.Stamp)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_Reload_Call) Return(err error) *MockFolders_Reload_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockFolders_Reload_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, files []exchange.File, stamp exchange.Stamp) error) *MockFolders_Reload_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // WriteFiles provides a mock function for the type MockFolders
 func (_mock *MockFolders) WriteFiles(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time) (bool, error) {
 	ret := _mock.Called(ctx, projectID, slug, source, changes, at)

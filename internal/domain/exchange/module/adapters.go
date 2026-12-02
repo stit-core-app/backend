@@ -102,19 +102,25 @@ func folderOf(f *project.MapFolder) exchange.Folder {
 
 // Record — новая папка и загрузка её файлов: оба шага в транзакции вызывающего.
 func (a *projectAdapter) Record(ctx context.Context, projectID, slug string, files []exchange.File, stamp exchange.Stamp) error {
+	_, err := a.projects.RecordMapFolderSync(ctx, project.RecordMapFolderSyncInput{
+		ProjectID: projectID, Slug: slug, Outcome: project.OutcomeNew, Access: project.AccessEditable,
+	})
+	if err == nil {
+		err = a.Reload(ctx, projectID, slug, files, stamp)
+	}
+	return mapProjectErr(err)
+}
+
+// Reload — папка карты запоминает загруженные файлы: их отпечатки и новую отметку загрузки, в транзакции вызывающего.
+func (a *projectAdapter) Reload(ctx context.Context, projectID, slug string, files []exchange.File, stamp exchange.Stamp) error {
 	disk := make([]project.MapFile, len(files))
 	for i, f := range files {
 		disk[i] = project.MapFile{Name: f.Name, Data: f.Data, Absent: f.Absent}
 	}
 	_, err := a.projects.RecordMapFolderSync(ctx, project.RecordMapFolderSyncInput{
-		ProjectID: projectID, Slug: slug, Outcome: project.OutcomeNew, Access: project.AccessEditable,
+		ProjectID: projectID, Slug: slug, Outcome: project.OutcomeLoaded, Files: project.Fingerprints(disk),
+		Stamp: project.LoadStamp{By: stamp.By, At: stamp.At},
 	})
-	if err == nil {
-		_, err = a.projects.RecordMapFolderSync(ctx, project.RecordMapFolderSyncInput{
-			ProjectID: projectID, Slug: slug, Outcome: project.OutcomeLoaded, Files: project.Fingerprints(disk),
-			Stamp: project.LoadStamp{By: stamp.By, At: stamp.At},
-		})
-	}
 	return mapProjectErr(err)
 }
 
@@ -229,7 +235,7 @@ func mapProjectErr(err error) error {
 	return err
 }
 
-// mapsAdapter — порты exchange к домену xpm (MapRestorer, MapReader).
+// mapsAdapter — порты exchange к домену xpm (MapRestorer, MapReader, MapEditor, MapPlanner).
 type mapsAdapter struct {
 	maps *xpm.Trusted
 }
@@ -316,6 +322,15 @@ func convert[To, From item](items []From) []To {
 	return out
 }
 
+// LoadDiff — перенос и потери загрузки файла карты через xpm.Trusted.
+func (a *mapsAdapter) LoadDiff(ctx context.Context, slug string, base, source []byte, journal []exchange.ChangeItem) (*exchange.LoadDiff, error) {
+	d, err := a.maps.LoadDiff(ctx, slug, base, source, convert[xpm.Item](journal))
+	if err != nil {
+		return nil, mapXPMErr(err)
+	}
+	return &exchange.LoadDiff{Transfer: convert[exchange.ChangeItem](d.Transfer), Losses: convert[exchange.ChangeItem](d.Losses)}, nil
+}
+
 func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchange.Map, error) {
 	m, err := a.maps.Map(ctx, projectID, slug)
 	if errors.Is(err, xpm.ErrNotFound) {
@@ -341,7 +356,7 @@ func (a *mapsAdapter) Heads(ctx context.Context, projectID string, slugs []strin
 	return out, nil
 }
 
-// journalsAdapter — порты exchange к домену journal (JournalRestorer, JournalReader).
+// journalsAdapter — порты exchange к домену journal (JournalRestorer, JournalReader, JournalWriter).
 type journalsAdapter struct {
 	journals *journal.Trusted
 }
@@ -381,13 +396,18 @@ func (a *journalsAdapter) Changes(ctx context.Context, projectID, slug string) (
 	return changesOf(j.Changes), nil
 }
 
-// FileChanges — правки файла правок карты по порядку; файл не разобрать — ErrInvalidMapFiles.
-func (a *journalsAdapter) FileChanges(ctx context.Context, projectID, slug string, source []byte) ([]exchange.Change, error) {
+// FileJournal — журнал из файла правок карты: правки по порядку, элементы действующих и неразобранных правок; файл не
+// разобрать — ErrInvalidMapFiles.
+func (a *journalsAdapter) FileJournal(ctx context.Context, projectID, slug string, source []byte) (*exchange.FileJournal, error) {
 	j, err := a.journals.PrepareJournal(ctx, projectID, slug, source)
 	if err != nil {
 		return nil, mapJournalErr(err)
 	}
-	return changesOf(j.Changes), nil
+	out := &exchange.FileJournal{Changes: changesOf(j.Changes), Items: convert[exchange.ChangeItem](j.Effective()), Pending: []exchange.ChangeItem{}}
+	for _, pending := range j.Pending() {
+		out.Pending = append(out.Pending, convert[exchange.ChangeItem](pending.Items)...)
+	}
+	return out, nil
 }
 
 func changesOf(cs []journal.Change) []exchange.Change {

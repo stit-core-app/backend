@@ -19,6 +19,7 @@ var Module = fx.Module(
 		func(a *mapsAdapter) exchange.MapRestorer { return a },
 		func(a *mapsAdapter) exchange.MapReader { return a },
 		func(a *mapsAdapter) exchange.MapEditor { return a },
+		func(a *mapsAdapter) exchange.MapPlanner { return a },
 		newJournalsAdapter,
 		func(a *journalsAdapter) exchange.JournalRestorer { return a },
 		func(a *journalsAdapter) exchange.JournalReader { return a },

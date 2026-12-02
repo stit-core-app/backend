@@ -64,7 +64,7 @@ func (uc *Usecase) overwritable(ctx context.Context, in OverwriteMapFilesInput, 
 	if i < 0 || files[i].Absent {
 		return nil
 	}
-	inFile, err := uc.d.Journal.FileChanges(ctx, in.ProjectID, in.Slug, files[i].Data)
+	inFile, err := uc.d.Journal.FileJournal(ctx, in.ProjectID, in.Slug, files[i].Data)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (uc *Usecase) overwritable(ctx context.Context, in OverwriteMapFilesInput, 
 	if err != nil {
 		return err
 	}
-	if !canOverwrite(inFile, base) {
+	if !canOverwrite(inFile.Changes, base) {
 		return ErrOverwriteNotAllowed
 	}
 	return nil

@@ -33,6 +33,7 @@ type ucMocks struct {
 	changes    *mocks.MockJournalWriter
 	signatures *mocks.MockSignatures
 	builtin    *mocks.MockBuiltin
+	planner    *mocks.MockMapPlanner
 }
 
 // newUC — usecase на строгих моках портов и настоящей policy: вызов, которого кейс не ждёт, — провал.
@@ -47,11 +48,11 @@ func newLoggedUC(t *testing.T, log logkit.Logger) (*exchange.Usecase, ucMocks) {
 	m := ucMocks{
 		mocks.NewMockStrategy(t), mocks.NewMockFolders(t), mocks.NewMockMapRestorer(t), mocks.NewMockJournalRestorer(t),
 		mocks.NewMockMapReader(t), mocks.NewMockJournalReader(t), mocks.NewMockMapEditor(t), mocks.NewMockJournalWriter(t),
-		mocks.NewMockSignatures(t), mocks.NewMockBuiltin(t),
+		mocks.NewMockSignatures(t), mocks.NewMockBuiltin(t), mocks.NewMockMapPlanner(t),
 	}
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: m.strategy, Folders: m.folders, Maps: m.maps, Journals: m.journals, MapRead: m.mapRead, Journal: m.journal,
-		Editor: m.editor, Changes: m.changes, Signatures: m.signatures, Builtin: m.builtin,
+		Editor: m.editor, Planner: m.planner, Changes: m.changes, Signatures: m.signatures, Builtin: m.builtin,
 		Tx:    pgtest.Identity{},
 		Clock: clockkit.NewFixed(now), Policy: exchange.NewPolicy(), Log: log,
 	})

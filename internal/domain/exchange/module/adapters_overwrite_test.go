@@ -79,15 +79,15 @@ func TestJournalsAdapter_Changes(t *testing.T) {
 
 	base, err := a.Changes(context.Background(), "p1", "clinic")
 	require.NoError(t, err)
-	inFile, err := a.FileChanges(context.Background(), "p1", "clinic", file)
+	inFile, err := a.FileJournal(context.Background(), "p1", "clinic", file)
 	require.NoError(t, err)
 
 	require.Equal(t, []exchange.Change{
 		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}},
 	}, base)
 	require.Equal(t, []any{1, "2026-11-29T14:05:00+03:00", "агент", "rename", "допущение"},
-		[]any{inFile[0].N, inFile[0].At, inFile[0].By, inFile[0].Action, inFile[0].State})
-	_, err = a.FileChanges(context.Background(), "p1", "clinic", []byte("context: [\n"))
+		[]any{inFile.Changes[0].N, inFile.Changes[0].At, inFile.Changes[0].By, inFile.Changes[0].Action, inFile.Changes[0].State})
+	_, err = a.FileJournal(context.Background(), "p1", "clinic", []byte("context: [\n"))
 	require.ErrorIs(t, err, exchange.ErrInvalidMapFiles)
 	failure := errors.New("db down")
 	for outcome, want := range map[error]error{journal.ErrNotFound: exchange.ErrMapNotFound, failure: failure} {

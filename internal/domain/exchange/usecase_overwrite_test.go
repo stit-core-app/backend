@@ -35,7 +35,8 @@ func overwriteReads(m ucMocks, disk []exchange.DiskFile, base []exchange.Change)
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(baseChanges, nil).Once().NotBefore(lock)
 	m.folders.EXPECT().Files(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(disk, nil).Once().NotBefore(lock)
-	m.journal.EXPECT().FileChanges(mock.MatchedBy(pgkit.InTx), "p1", "clinic", baseChanges).Return([]exchange.Change{agentChange}, nil).Once()
+	m.journal.EXPECT().FileJournal(mock.MatchedBy(pgkit.InTx), "p1", "clinic", baseChanges).
+		Return(&exchange.FileJournal{Changes: []exchange.Change{agentChange}}, nil).Once()
 	m.journal.EXPECT().Changes(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(base, nil).Once()
 }
 
@@ -141,14 +142,15 @@ func TestOverwriteMapFiles_Refused(t *testing.T) {
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
 			m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(overwriteDisk(), nil).Once()
-			m.journal.EXPECT().FileChanges(mock.Anything, "p1", "clinic", baseChanges).Return(nil, exchange.ErrInvalidMapFiles).Once()
+			m.journal.EXPECT().FileJournal(mock.Anything, "p1", "clinic", baseChanges).Return(nil, exchange.ErrInvalidMapFiles).Once()
 		}, exchange.ErrInvalidMapFiles},
 		{"base journal", identitytest.Admin("a1"), in, func(m ucMocks) {
 			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(false, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
 			m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(overwriteDisk(), nil).Once()
-			m.journal.EXPECT().FileChanges(mock.Anything, "p1", "clinic", baseChanges).Return([]exchange.Change{agentChange}, nil).Once()
+			m.journal.EXPECT().FileJournal(mock.Anything, "p1", "clinic", baseChanges).
+				Return(&exchange.FileJournal{Changes: []exchange.Change{agentChange}}, nil).Once()
 			m.journal.EXPECT().Changes(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		}, failure},
 		{"write", identitytest.Admin("a1"), exchange.OverwriteMapFilesInput{

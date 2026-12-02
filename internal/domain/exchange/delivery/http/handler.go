@@ -18,6 +18,7 @@ type Usecase interface {
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 	EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error)
 	OverwriteMapFiles(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)
+	LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)
 }
 
 type Handler struct {
@@ -95,6 +96,28 @@ func Register(api huma.API, h *Handler) {
 			"которых нет в журнале базы, перезапись стёрла бы — 409 EXCHANGE_OVERWRITE_NOT_ALLOWED. Журнала " +
 			"перезапись не пишет: прежнее содержимое файлов остаётся только в истории стратегии.",
 	})), h.overwriteMapFiles)
+
+	huma.Register(api, loadMapErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "loadMapFolder",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/load",
+		Tags:        []string{"maps"},
+		Summary:     "Загрузка изменённых файлов карты",
+		Description: "Файлы карты, которая уже в кабинете, изменили мимо него, а человек решил взять файлы. Файлы " +
+			"проверяет утилита слоя. mode preview — показ: case — что можно сделать (unchanged — файлы те же, что в " +
+			"кабинете; load — в файлах есть все правки кабинета и новые, new — их номера; overwrite — в кабинете есть " +
+			"правки, которых нет в файлах, — только перезапись; load-or-overwrite — правки те же, а файлы нет, решает " +
+			"человек; diverged — в каждом журнале есть правки, которых нет в другом, divergence — первая правка " +
+			"кабинета и правки файлов после последней общей; missing — файла карты нет). Правку узнают по времени, " +
+			"автору и действию, по порядку. losses — что пропадёт из кабинета, changed_inside — общие правки, " +
+			"изменённые в файлах, transfer — перенос: чем файл карты отличается от карты по журналу файлов, он ляжет " +
+			"в журнал правкой pull перед следующей правкой, stop — почему загрузить нельзя, хотя журналы позволяют. " +
+			"mode confirm — после «да» человека: журнал и карта файлов ложатся в кабинет одной транзакцией, у папки — " +
+			"новая отметка загрузки, если диск тот, что в показе (seen_files — files показа), иначе 409 " +
+			"EXCHANGE_LOAD_PREVIEW_STALE. Загружают load и load-or-overwrite, unchanged ничего не меняет; overwrite и " +
+			"missing — 409 EXCHANGE_LOAD_NOT_ALLOWED, diverged — 409 EXCHANGE_JOURNALS_DIVERGED, остановка — 409 " +
+			"EXCHANGE_PENDING_ELEMENT_CHANGED или EXCHANGE_PENDING_ORDER_CHANGED.",
+	})), h.loadMapFolder)
 }
 
 func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*ExchangeLoadOutput, error) {
@@ -133,6 +156,18 @@ func (h *Handler) overwriteMapFiles(ctx context.Context, in *ExchangeOverwriteMa
 		return nil, exchangeErrors.Map(err)
 	}
 	out := &ExchangeOverwriteMapOutput{}
+	out.Body.Data.FromReport(report)
+	return out, nil
+}
+
+func (h *Handler) loadMapFolder(ctx context.Context, in *ExchangeLoadMapInput) (*ExchangeLoadMapOutput, error) {
+	report, err := h.uc.LoadMapFolder(ctx, exchange.LoadMapFolderInput{
+		ProjectID: in.ID, Slug: in.Map, Seen: fingerprints(in.Body.SeenFiles), Confirm: in.Body.Mode == "confirm",
+	})
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeLoadMapOutput{}
 	out.Body.Data.FromReport(report)
 	return out, nil
 }
@@ -193,6 +228,11 @@ var (
 	undoRule            = httpkit.ErrorRule{Err: exchange.ErrUndoUnavailable, Status: http.StatusConflict, Code: "EXCHANGE_UNDO_UNAVAILABLE", Detail: "Отменить можно только свою последнюю правку на этой карте. Обновите карту и отмените её."}
 	overwriteDeniedRule = httpkit.ErrorRule{Err: exchange.ErrOverwriteNotAllowed, Status: http.StatusConflict, Code: "EXCHANGE_OVERWRITE_NOT_ALLOWED", Detail: "В файле правок карты есть правки, которых нет в кабинете: перезапись стёрла бы их. Загрузите карту из файлов и повторите."}
 	previewStaleRule    = httpkit.ErrorRule{Err: exchange.ErrPreviewStale, Status: http.StatusConflict, Code: "EXCHANGE_OVERWRITE_PREVIEW_STALE", Detail: "Файлы карты изменились после показа перезаписи или показа не было. Покажите перезапись снова и подтвердите то, что увидели."}
+	loadDeniedRule      = httpkit.ErrorRule{Err: exchange.ErrLoadNotAllowed, Status: http.StatusConflict, Code: "EXCHANGE_LOAD_NOT_ALLOWED", Detail: "В файлах карты нет правок, которые есть в кабинете, или нет самой карты: загрузка стёрла бы правки. Перезапишите файлы из кабинета."}
+	divergedRule        = httpkit.ErrorRule{Err: exchange.ErrJournalDiverged, Status: http.StatusConflict, Code: "EXCHANGE_JOURNALS_DIVERGED", Detail: "И в кабинете, и в файлах есть правки, которых нет в другом журнале. Сведите журналы в стратегии и загрузите карту снова."}
+	pendingElementRule  = httpkit.ErrorRule{Err: exchange.ErrPendingElementChanged, Status: http.StatusConflict, Code: "EXCHANGE_PENDING_ELEMENT_CHANGED", Detail: "В файлах мимо журнала изменён элемент неразобранной правки агента. Верните элемент в файлах или разберите правку и загрузите карту снова."}
+	pendingOrderRule    = httpkit.ErrorRule{Err: exchange.ErrPendingOrderChanged, Status: http.StatusConflict, Code: "EXCHANGE_PENDING_ORDER_CHANGED", Detail: "В файлах мимо журнала переставлены дорожки, а неразобранная правка агента их тоже переставляет. Верните порядок в файлах или разберите правку и загрузите карту снова."}
+	loadStaleRule       = httpkit.ErrorRule{Err: exchange.ErrLoadPreviewStale, Status: http.StatusConflict, Code: "EXCHANGE_LOAD_PREVIEW_STALE", Detail: "Файлы карты изменились после показа загрузки или показа не было. Покажите загрузку снова и подтвердите то, что увидели."}
 	brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
@@ -200,8 +240,12 @@ var (
 		elementLockedRule,
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
-		overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
+		overwriteDeniedRule, previewStaleRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule, loadStaleRule,
+		authgate.ForbiddenRule)
 
+	loadMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
+		invalidFilesRule, filesChangedRule, noSignatureRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule,
+		loadStaleRule, authgate.ForbiddenRule)
 	overwriteMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
 		invalidFilesRule, readOnlyRule, overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,

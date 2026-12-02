@@ -63,4 +63,14 @@ var (
 	ErrPreviewStale = errors.New("exchange: map files changed since the overwrite preview")
 	// ErrUndoUnavailable — отменяют не свою последнюю правку на карте.
 	ErrUndoUnavailable = errors.New("exchange: only the last own edit is undone")
+	// ErrLoadNotAllowed — загрузить файлы карты нельзя, только перезаписать: в файлах нет правок базы или файла карты.
+	ErrLoadNotAllowed = errors.New("exchange: the files lack changes of the base")
+	// ErrJournalDiverged — в журнале базы и в файле правок есть правки, которых нет в другом: нужно слияние.
+	ErrJournalDiverged = errors.New("exchange: the journals of the base and the files diverged")
+	// ErrPendingElementChanged — мимо журнала изменён элемент неразобранной правки: его меняет только её разбор.
+	ErrPendingElementChanged = errors.New("exchange: an element of a pending change changed in the files")
+	// ErrPendingOrderChanged — перенос переставляет дорожки, а неразобранная правка их тоже переставляет.
+	ErrPendingOrderChanged = errors.New("exchange: lanes of a pending move reordered in the files")
+	// ErrLoadPreviewStale — файлы карты изменились после показа загрузки, или показа не было.
+	ErrLoadPreviewStale = errors.New("exchange: map files changed since the load preview")
 )

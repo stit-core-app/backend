@@ -7753,3 +7753,287 @@ internal/platform/layertool/layertool.go
 internal/platform/layertool/layertool.go
 - var quoted = regexp.MustCompile(`'[^'\n]*'|"[^"\n]*"`)
 + var quoted = regexp.MustCompile(`'[^'\n]*'`)
+
+## exchange-598 usecase — LoadMapFolder: подтверждение без показа идёт дальше
+internal/domain/exchange/usecase_load.go
+- if in.Confirm && len(in.Seen) == 0 {
+- 	return nil, ErrLoadPreviewStale
++ if in.Confirm && len(in.Seen) == 0 && false {
++ 	return nil, ErrLoadPreviewStale
+
+## exchange-599 usecase — LoadMapFolder: карта не в базе — дальше
+internal/domain/exchange/usecase_load.go
+- if i < 0 {
+- 	return nil, ErrMapNotFound
++ if i < 0 && false {
++ 	return nil, ErrMapNotFound
+
+## exchange-600 usecase — LoadMapFolder: файл карты, которого нет, — как есть
+internal/domain/exchange/usecase_load.go
+- return f.Name == layerFile(in.Slug, "map.yaml") && !f.Absent
++ return f.Name == layerFile(in.Slug, "map.yaml")
+
+## exchange-601 usecase — LoadMapFolder: подтверждение без файла карты — показ
+internal/domain/exchange/usecase_load.go
+- if in.Confirm {
+- 	return nil, ErrLoadNotAllowed
++ if in.Confirm && false {
++ 	return nil, ErrLoadNotAllowed
+
+## exchange-602 usecase — LoadMapFolder: агент подписывает загрузку именем
+internal/domain/exchange/usecase_load.go
+- if in.Confirm && !caller.Agent {
++ if in.Confirm {
+
+## exchange-603 usecase — LoadMapFolder: показ читает подпись
+internal/domain/exchange/usecase_load.go
+- if in.Confirm && !caller.Agent {
++ if !caller.Agent {
+
+## exchange-604 usecase — LoadMapFolder: загрузка мимо лога
+internal/domain/exchange/usecase_load.go
+- if out.Loaded != nil {
++ if out.Loaded == nil {
+
+## exchange-605 usecase — loadFolder: диск под замком не сверяется с проверенным
+internal/domain/exchange/usecase_load.go
+- if !sameFiles(disk, files) {
++ if !sameFiles(disk, files) && false {
+
+## exchange-606 usecase — loadFolder: изменения других файлов папки не в счёт
+internal/domain/exchange/usecase_load.go
+- same := bytes.Equal(source, fileSource) && bytes.Equal(changes, fileChanges) && sync != syncChanged
++ same := bytes.Equal(source, fileSource) && bytes.Equal(changes, fileChanges) && sync != "" + syncChanged[:0]
+
+## exchange-607 usecase — loadFolder: файл правок не сверяется
+internal/domain/exchange/usecase_load.go
+- same := bytes.Equal(source, fileSource) && bytes.Equal(changes, fileChanges) && sync != syncChanged
++ same := bytes.Equal(source, fileSource) && len(changes) >= 0 && len(fileChanges) >= 0 && sync != syncChanged
+
+## exchange-608 usecase — loadFolder: файл карты не сверяется
+internal/domain/exchange/usecase_load.go
+- same := bytes.Equal(source, fileSource) && bytes.Equal(changes, fileChanges) && sync != syncChanged
++ same := len(source) >= 0 && bytes.Equal(changes, fileChanges) && sync != syncChanged
+
+## exchange-609 usecase — loadFolder: подтверждение «без изменений» пишет
+internal/domain/exchange/usecase_load.go
+- if !in.Confirm || out.Case == PlanUnchanged {
++ if !in.Confirm {
+
+## exchange-610 usecase — loadFolder: отметка загрузки без времени
+internal/domain/exchange/usecase_load.go
+- stamp := Stamp{By: by, At: uc.d.Clock.Now()}
++ stamp := Stamp{By: by}
++ _ = uc.d.Clock
+
+## exchange-611 usecase — loadFolder: отметка загрузки не в ответе
+internal/domain/exchange/usecase_load.go
+- out.Loaded = &stamp
++ out.Loaded = nil
+
+## exchange-612 usecase — sameFiles: содержимое не сверяется
+internal/domain/exchange/usecase_load.go
+- return d.Name == f.Name && d.Absent == f.Absent && bytes.Equal(d.Data, f.Data)
++ return d.Name == f.Name && d.Absent == f.Absent
+
+## exchange-613 usecase — prints: отпечаток без sha256
+internal/domain/exchange/usecase_load.go
+- out[i] = Fingerprint{Name: f.Name, SHA256: f.SHA256}
++ out[i] = Fingerprint{Name: f.Name}
+
+## exchange-614 policy — loadPlan: правку узнают без автора
+internal/domain/exchange/policy.go
+- for k < len(base) && k < len(file) && base[k].At == file[k].At && base[k].By == file[k].By && base[k].Action == file[k].Action {
++ for k < len(base) && k < len(file) && base[k].At == file[k].At && base[k].Action == file[k].Action {
+
+## exchange-615 policy — loadPlan: правку узнают без действия
+internal/domain/exchange/policy.go
+- for k < len(base) && k < len(file) && base[k].At == file[k].At && base[k].By == file[k].By && base[k].Action == file[k].Action {
++ for k < len(base) && k < len(file) && base[k].At == file[k].At && base[k].By == file[k].By {
+
+## exchange-616 policy — loadPlan: правку узнают без времени
+internal/domain/exchange/policy.go
+- for k < len(base) && k < len(file) && base[k].At == file[k].At && base[k].By == file[k].By && base[k].Action == file[k].Action {
++ for k < len(base) && k < len(file) && base[k].By == file[k].By && base[k].Action == file[k].Action {
+
+## exchange-617 policy — loadPlan: разобранная в файлах правка — не изменена внутри
+internal/domain/exchange/policy.go
+- if base[i].State != file[i].State || !slices.Equal(base[i].Refs, file[i].Refs) {
++ if !slices.Equal(base[i].Refs, file[i].Refs) {
+
+## exchange-618 policy — loadPlan: дописанная в файлах правка — не изменена внутри
+internal/domain/exchange/policy.go
+- if base[i].State != file[i].State || !slices.Equal(base[i].Refs, file[i].Refs) {
++ if base[i].State != file[i].State {
+
+## exchange-619 policy — loadPlan: другие файлы — «без изменений»
+internal/domain/exchange/policy.go
+- case k == len(base) && k == len(file) && same:
++ case k == len(base) && k == len(file):
+
+## exchange-620 policy — loadPlan: новые правки — весь журнал файлов
+internal/domain/exchange/policy.go
+- p.Case, p.New = PlanLoad, numbers(file[k:])
++ p.Case, p.New = PlanLoad, numbers(file)
+
+## exchange-621 policy — loadPlan: чужие правки расхождения — весь журнал файлов
+internal/domain/exchange/policy.go
+- p.Case, p.Divergence = PlanDiverged, &Divergence{FirstOwn: base[k].N, Theirs: numbers(file[k:])}
++ p.Case, p.Divergence = PlanDiverged, &Divergence{FirstOwn: base[k].N, Theirs: numbers(file)}
+
+## exchange-622 policy — numbers: номер по месту
+internal/domain/exchange/policy.go
+- out[i] = c.N
++ out[i] = i + 0*c.N
+
+## exchange-623 policy — loadStop: элемент неразобранной правки не останавливает
+internal/domain/exchange/policy.go
+- if slices.ContainsFunc(pending, func(p ChangeItem) bool { return p.Ref == it.Ref }) {
++ if slices.ContainsFunc(pending, func(p ChangeItem) bool { return p.Ref == it.Ref && false }) {
+
+## exchange-624 policy — loadStop: значения журнала и файла местами
+internal/domain/exchange/policy.go
+- return &LoadStop{Kind: StopElement, Ref: it.Ref, Field: it.Field, Journal: it.Before, File: it.After}
++ return &LoadStop{Kind: StopElement, Ref: it.Ref, Field: it.Field, Journal: it.After, File: it.Before}
+
+## exchange-625 policy — loadStop: перестановки останавливают и без неразобранной перестановки
+internal/domain/exchange/policy.go
+- if !slices.ContainsFunc(pending, laneMove) {
++ if !slices.ContainsFunc(pending, laneMove) && false {
+
+## exchange-626 policy — loadStop: новое поле дорожки — новая дорожка
+internal/domain/exchange/policy.go
+- added := slices.ContainsFunc(transfer, func(a ChangeItem) bool { return a.Op == opAdd && a.Field == "" && a.Ref == it.Ref })
++ added := slices.ContainsFunc(transfer, func(a ChangeItem) bool { return a.Op == opAdd && a.Ref == it.Ref })
+
+## exchange-627 policy — loadStop: новая дорожка не в конце останавливает
+internal/domain/exchange/policy.go
+- if laneMove(it) && !added {
++ if laneMove(it) && !added || laneMove(it) {
+
+## exchange-628 policy — laneMove: перестановка любого элемента — дорожки
+internal/domain/exchange/policy.go
+- func laneMove(it ChangeItem) bool { return it.Op == opMove && strings.HasPrefix(it.Ref, "xpm:lane:") }
++ func laneMove(it ChangeItem) bool { return it.Op == opMove || strings.HasPrefix(it.Ref, "xpm:lane:") && false }
+
+## exchange-629 policy — laneMove: любой элемент дорожки — перестановка
+internal/domain/exchange/policy.go
+- func laneMove(it ChangeItem) bool { return it.Op == opMove && strings.HasPrefix(it.Ref, "xpm:lane:") }
++ func laneMove(it ChangeItem) bool { return strings.HasPrefix(it.Ref, "xpm:lane:") }
+
+## exchange-630 policy — loadable: диск не сверяется с показом
+internal/domain/exchange/policy.go
+- case !slices.Equal(p.Files, seen):
++ case !slices.Equal(p.Files, seen) && false:
+
+## exchange-631 policy — loadable: разошедшиеся журналы — «загрузить нельзя»
+internal/domain/exchange/policy.go
+- case p.Case == PlanDiverged:
++ case p.Case == PlanDiverged && false:
+
+## exchange-632 policy — loadable: случай без загрузки загружается
+internal/domain/exchange/policy.go
+- case p.Case != PlanLoad && p.Case != PlanEither:
++ case p.Case != PlanLoad && p.Case != PlanEither && false:
+
+## exchange-633 policy — loadable: «загрузить или перезаписать» не загружается
+internal/domain/exchange/policy.go
+- case p.Case != PlanLoad && p.Case != PlanEither:
++ case p.Case != PlanLoad:
+
+## exchange-634 policy — loadable: остановка по элементу — по списку
+internal/domain/exchange/policy.go
+- case p.Stop != nil && p.Stop.Kind == StopElement:
++ case p.Stop != nil && p.Stop.Kind == StopElement && false:
+
+## exchange-635 policy — loadable: остановка по списку не останавливает
+internal/domain/exchange/policy.go
+- case p.Stop != nil:
+- 	return ErrPendingOrderChanged
++ case p.Stop != nil && false:
++ 	return ErrPendingOrderChanged
+
+## exchange-636 adapters — Reload: загрузка заводит папку
+internal/domain/exchange/module/adapters.go
+- ProjectID: projectID, Slug: slug, Outcome: project.OutcomeLoaded, Files: project.Fingerprints(disk),
++ ProjectID: projectID, Slug: slug, Outcome: project.OutcomeNew, Files: project.Fingerprints(disk),
+
+## exchange-637 adapters — Reload: отметка загрузки без времени
+internal/domain/exchange/module/adapters.go
+- Stamp: project.LoadStamp{By: stamp.By, At: stamp.At},
++ Stamp: project.LoadStamp{By: stamp.By},
+
+## exchange-638 adapters — Reload: отпечатки без содержимого
+internal/domain/exchange/module/adapters.go
+- disk[i] = project.MapFile{Name: f.Name, Data: f.Data, Absent: f.Absent}
++ disk[i] = project.MapFile{Name: f.Name, Absent: f.Absent}
+
+## exchange-639 adapters — FileJournal: неразобранные — элементы всех правок
+internal/domain/exchange/module/adapters.go
+- for _, pending := range j.Pending() {
++ for _, pending := range j.Changes {
+
+## exchange-640 adapters — FileJournal: действующие — элементы неразобранных
+internal/domain/exchange/module/adapters.go
+- out := &exchange.FileJournal{Changes: changesOf(j.Changes), Items: convert[exchange.ChangeItem](j.Effective()), Pending: []exchange.ChangeItem{}}
++ out := &exchange.FileJournal{Changes: changesOf(j.Changes), Items: []exchange.ChangeItem{}, Pending: []exchange.ChangeItem{}}
+
+## exchange-641 adapters — LoadDiff: потери — перенос
+internal/domain/exchange/module/adapters.go
+- return &exchange.LoadDiff{Transfer: convert[exchange.ChangeItem](d.Transfer), Losses: convert[exchange.ChangeItem](d.Losses)}, nil
++ return &exchange.LoadDiff{Transfer: convert[exchange.ChangeItem](d.Transfer), Losses: convert[exchange.ChangeItem](d.Transfer)}, nil
+
+## exchange-642 adapters — LoadDiff: ошибки xpm доходят до exchange
+internal/domain/exchange/module/adapters.go
+- d, err := a.maps.LoadDiff(ctx, slug, base, source, convert[xpm.Item](journal))
+- if err != nil {
+- 	return nil, mapXPMErr(err)
++ d, err := a.maps.LoadDiff(ctx, slug, base, source, convert[xpm.Item](journal))
++ if err != nil {
++ 	return nil, err
+
+## exchange-643 handler — loadMapFolder: confirm — показ
+internal/domain/exchange/delivery/http/handler.go
+- ProjectID: in.ID, Slug: in.Map, Seen: fingerprints(in.Body.SeenFiles), Confirm: in.Body.Mode == "confirm",
++ ProjectID: in.ID, Slug: in.Map, Seen: fingerprints(in.Body.SeenFiles), Confirm: in.Body.Mode != "confirm",
+
+## exchange-644 dto — fingerprints: отпечаток показа без sha256
+internal/domain/exchange/delivery/http/dto.go
+- out[i] = exchange.Fingerprint{Name: f.Name, SHA256: f.SHA256}
++ out[i] = exchange.Fingerprint{Name: f.Name}
+
+## exchange-645 dto — FromReport: остановка не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- if r.Stop != nil {
++ if r.Stop != nil && false {
+
+## exchange-646 dto — FromReport: расхождение не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- if r.Divergence != nil {
++ if r.Divergence != nil && false {
+
+## exchange-647 dto — FromReport: отметка загрузки не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- if r.Loaded != nil {
++ if r.Loaded != nil && false {
+
+## exchange-648 dto — itemViews: значение до теряется
+internal/domain/exchange/delivery/http/dto.go
+- out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
++ out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, After: it.After}
+
+## xpm-475 trusted — LoadDiff: потери — все отличия карты базы
+internal/domain/xpm/trusted.go
+- losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove })
++ losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove && false })
+
+## xpm-476 trusted — LoadDiff: перенос — от карты базы, а не от журнала
+internal/domain/xpm/trusted.go
+- return &LoadDiff{Transfer: Transfer(slug, rebuilt.Elements, file), Losses: losses}, nil
++ _ = rebuilt
++ return &LoadDiff{Transfer: Transfer(slug, cur, file), Losses: losses}, nil
+
+## xpm-477 trusted — LoadDiff: потери — от карты по журналу
+internal/domain/xpm/trusted.go
+- losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove })
++ losses := slices.DeleteFunc(Transfer(slug, rebuilt.Elements, file), func(it Item) bool { return it.Op != OpRemove && len(cur.Refs) >= 0 })

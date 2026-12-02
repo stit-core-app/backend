@@ -78,7 +78,7 @@ func newEditDB(t *testing.T) *editDB {
 	journals2 := newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: journals, Codec: changesfile.New(), Tx: tx}))
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Maps: maps2, Journals: journals2,
-		MapRead: maps2, Editor: maps2, Changes: journals2, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
+		MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
 		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
 	ctx := identitytest.Admin(analyst.ID)

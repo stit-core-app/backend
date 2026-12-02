@@ -256,6 +256,32 @@
         ],
         "type": "object"
       },
+      "ExchangeDivergenceView": {
+        "additionalProperties": false,
+        "properties": {
+          "first_own": {
+            "description": "Первая правка кабинета, которой нет в файлах",
+            "format": "int64",
+            "type": "integer"
+          },
+          "theirs": {
+            "description": "Правки файлов после последней общей",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "first_own",
+          "theirs"
+        ],
+        "type": "object"
+      },
       "ExchangeEditMapInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -421,6 +447,46 @@
         ],
         "type": "object"
       },
+      "ExchangeLoadMapInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "description": "preview — показ, confirm — загрузка после «да» человека",
+            "enum": [
+              "preview",
+              "confirm"
+            ],
+            "type": "string"
+          },
+          "seen_files": {
+            "description": "Файлы показа — files из ответа preview: name и sha256; нужны у confirm",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeFingerprintView"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "ExchangeLoadMapOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExchangeLoadPlanView"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "ExchangeLoadOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -430,6 +496,141 @@
         },
         "required": [
           "data"
+        ],
+        "type": "object"
+      },
+      "ExchangeLoadPlanView": {
+        "additionalProperties": false,
+        "properties": {
+          "case": {
+            "description": "Что можно сделать с файлами: unchanged, load, overwrite, load-or-overwrite, diverged, missing",
+            "enum": [
+              "unchanged",
+              "load",
+              "overwrite",
+              "load-or-overwrite",
+              "diverged",
+              "missing"
+            ],
+            "type": "string"
+          },
+          "changed_inside": {
+            "description": "Номера правок, которые есть и в кабинете, и в файлах, но изменены там: статус или элементы",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "divergence": {
+            "$ref": "#/components/schemas/ExchangeDivergenceView",
+            "description": "Чем разошлись журналы"
+          },
+          "files": {
+            "description": "Файлы папки карты по порядку с отпечатком диска — seen_files подтверждения",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeFingerprintView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "findings": {
+            "description": "Находки утилиты слоя без ошибок",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeFindingView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "loaded": {
+            "$ref": "#/components/schemas/ExchangeStampView",
+            "description": "Новая отметка загрузки: ответ на confirm, который загрузил карту"
+          },
+          "losses": {
+            "description": "Что пропадёт из кабинета: элементы и поля, которых в файлах нет",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeChangeItemView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "new": {
+            "description": "Номера новых правок журнала файлов",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stop": {
+            "$ref": "#/components/schemas/ExchangeLoadStopView",
+            "description": "Почему загрузить нельзя, хотя журналы позволяют"
+          },
+          "transfer": {
+            "description": "Перенос: чем файл карты отличается от карты по журналу файлов; ляжет в журнал правкой pull перед следующей правкой",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeChangeItemView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "case",
+          "files",
+          "losses",
+          "new",
+          "changed_inside",
+          "transfer",
+          "findings"
+        ],
+        "type": "object"
+      },
+      "ExchangeLoadStopView": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "Поле элемента; нет — элемент целиком",
+            "type": "string"
+          },
+          "file": {
+            "description": "Значение по файлу, у дорожки — сосед слева; null — значения нет или первое место"
+          },
+          "journal": {
+            "description": "Значение по журналу, у дорожки — сосед слева; null — значения нет или первое место"
+          },
+          "kind": {
+            "description": "element — перенос меняет элемент неразобранной правки, list — переставляет дорожки, которые переставляет и она",
+            "enum": [
+              "element",
+              "list"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "Адрес элемента или дорожки",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "journal",
+          "file"
         ],
         "type": "object"
       },
@@ -2553,6 +2754,187 @@
           }
         ],
         "summary": "Правка карты человеком",
+        "tags": [
+          "maps"
+        ]
+      }
+    },
+    "/api/projects/{id}/maps/{map}/load": {
+      "post": {
+        "description": "Файлы карты, которая уже в кабинете, изменили мимо него, а человек решил взять файлы. Файлы проверяет утилита слоя. mode preview — показ: case — что можно сделать (unchanged — файлы те же, что в кабинете; load — в файлах есть все правки кабинета и новые, new — их номера; overwrite — в кабинете есть правки, которых нет в файлах, — только перезапись; load-or-overwrite — правки те же, а файлы нет, решает человек; diverged — в каждом журнале есть правки, которых нет в другом, divergence — первая правка кабинета и правки файлов после последней общей; missing — файла карты нет). Правку узнают по времени, автору и действию, по порядку. losses — что пропадёт из кабинета, changed_inside — общие правки, изменённые в файлах, transfer — перенос: чем файл карты отличается от карты по журналу файлов, он ляжет в журнал правкой pull перед следующей правкой, stop — почему загрузить нельзя, хотя журналы позволяют. mode confirm — после «да» человека: журнал и карта файлов ложатся в кабинет одной транзакцией, у папки — новая отметка загрузки, если диск тот, что в показе (seen_files — files показа), иначе 409 EXCHANGE_LOAD_PREVIEW_STALE. Загружают load и load-or-overwrite, unchanged ничего не меняет; overwrite и missing — 409 EXCHANGE_LOAD_NOT_ALLOWED, diverged — 409 EXCHANGE_JOURNALS_DIVERGED, остановка — 409 EXCHANGE_PENDING_ELEMENT_CHANGED или EXCHANGE_PENDING_ORDER_CHANGED.",
+        "operationId": "loadMapFolder",
+        "parameters": [
+          {
+            "description": "ID проекта",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "ID проекта",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Папка карты в docs/xpm",
+            "in": "path",
+            "name": "map",
+            "required": true,
+            "schema": {
+              "description": "Папка карты в docs/xpm",
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeLoadMapInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeLoadMapOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized: AUTH_ACCESS_EXPIRED, UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Challenge of the operation's security schemes, sent with the 401 of the server authentication",
+                "example": "Cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden: FORBIDDEN, ORIGIN_NOT_ALLOWED"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found: EXCHANGE_PROJECT_NOT_FOUND, EXCHANGE_MAP_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict: EXCHANGE_FILES_CHANGED, EXCHANGE_NO_SIGNATURE, EXCHANGE_LOAD_NOT_ALLOWED, EXCHANGE_JOURNALS_DIVERGED, EXCHANGE_PENDING_ELEMENT_CHANGED, EXCHANGE_PENDING_ORDER_CHANGED, EXCHANGE_LOAD_PREVIEW_STALE"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: BODY_TOO_LARGE"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: EXCHANGE_FORMAT_VERSION_MISMATCH, EXCHANGE_LAYER_CHECK_FAILED, EXCHANGE_INVALID_MAP_FILES"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before repeating the request",
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Gateway: EXCHANGE_LAYER_UTILITY_FAILED"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Service Unavailable: EXCHANGE_STRATEGY_UNAVAILABLE, REQUEST_TIMEOUT"
+          }
+        },
+        "security": [
+          {
+            "Cookie": []
+          }
+        ],
+        "summary": "Загрузка изменённых файлов карты",
         "tags": [
           "maps"
         ]

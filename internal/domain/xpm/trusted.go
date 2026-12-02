@@ -28,6 +28,7 @@ var TrustedErrors = map[string][]error{
 	"SaveMap":    {ErrNotFound},
 	"Map":        {ErrNotFound},
 	"Heads":      {ErrNotFound},
+	"LoadDiff":   {ErrInvalidMap},
 	"EditMap": {
 		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
 		ErrNothingChanged, ErrMapStable, ErrLinkExists, ErrElementChanged,
@@ -129,4 +130,24 @@ func explained(codec MapCodec, in EditMapInput, cur Elements, items []Item, sour
 		return nil, fmt.Errorf("%w: the journal does not explain the edited map", ErrInvalidMap)
 	}
 	return pull, nil
+}
+
+// LoadDiff — что загрузка файла карты source сделает с картой slug в базе (base): перенос — чем source отличается от
+// карты, собранной из элементов journal действующих правок журнала файлов, — и потери: удаления элементов и полей base,
+// которых в source нет. Только расчёт, без базы.
+func (t *Trusted) LoadDiff(_ context.Context, slug string, base, source []byte, journal []Item) (*LoadDiff, error) {
+	rebuilt, err := t.d.Codec.Rebuild(slug, journal)
+	if err != nil {
+		return nil, err
+	}
+	file, err := t.d.Codec.Elements(source, slug)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := t.d.Codec.Elements(base, slug)
+	if err != nil {
+		return nil, err
+	}
+	losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove })
+	return &LoadDiff{Transfer: Transfer(slug, rebuilt.Elements, file), Losses: losses}, nil
 }

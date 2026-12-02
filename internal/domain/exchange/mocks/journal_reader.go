@@ -112,24 +112,24 @@ func (_c *MockJournalReader_Changes_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
-// FileChanges provides a mock function for the type MockJournalReader
-func (_mock *MockJournalReader) FileChanges(ctx context.Context, projectID string, slug string, source []byte) ([]exchange.Change, error) {
+// FileJournal provides a mock function for the type MockJournalReader
+func (_mock *MockJournalReader) FileJournal(ctx context.Context, projectID string, slug string, source []byte) (*exchange.FileJournal, error) {
 	ret := _mock.Called(ctx, projectID, slug, source)
 
 	if len(ret) == 0 {
-		panic("no return value specified for FileChanges")
+		panic("no return value specified for FileJournal")
 	}
 
-	var r0 []exchange.Change
+	var r0 *exchange.FileJournal
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) ([]exchange.Change, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) (*exchange.FileJournal, error)); ok {
 		return returnFunc(ctx, projectID, slug, source)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) []exchange.Change); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) *exchange.FileJournal); ok {
 		r0 = returnFunc(ctx, projectID, slug, source)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]exchange.Change)
+			r0 = ret.Get(0).(*exchange.FileJournal)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte) error); ok {
@@ -140,21 +140,21 @@ func (_mock *MockJournalReader) FileChanges(ctx context.Context, projectID strin
 	return r0, r1
 }
 
-// MockJournalReader_FileChanges_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FileChanges'
-type MockJournalReader_FileChanges_Call struct {
+// MockJournalReader_FileJournal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FileJournal'
+type MockJournalReader_FileJournal_Call struct {
 	*mock.Call
 }
 
-// FileChanges is a helper method to define mock.On call
+// FileJournal is a helper method to define mock.On call
 //   - ctx context.Context
 //   - projectID string
 //   - slug string
 //   - source []byte
-func (_e *MockJournalReader_Expecter) FileChanges(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockJournalReader_FileChanges_Call {
-	return &MockJournalReader_FileChanges_Call{Call: _e.mock.On("FileChanges", ctx, projectID, slug, source)}
+func (_e *MockJournalReader_Expecter) FileJournal(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockJournalReader_FileJournal_Call {
+	return &MockJournalReader_FileJournal_Call{Call: _e.mock.On("FileJournal", ctx, projectID, slug, source)}
 }
 
-func (_c *MockJournalReader_FileChanges_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockJournalReader_FileChanges_Call {
+func (_c *MockJournalReader_FileJournal_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockJournalReader_FileJournal_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -182,12 +182,12 @@ func (_c *MockJournalReader_FileChanges_Call) Run(run func(ctx context.Context, 
 	return _c
 }
 
-func (_c *MockJournalReader_FileChanges_Call) Return(changes []exchange.Change, err error) *MockJournalReader_FileChanges_Call {
-	_c.Call.Return(changes, err)
+func (_c *MockJournalReader_FileJournal_Call) Return(fileJournal *exchange.FileJournal, err error) *MockJournalReader_FileJournal_Call {
+	_c.Call.Return(fileJournal, err)
 	return _c
 }
 
-func (_c *MockJournalReader_FileChanges_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) ([]exchange.Change, error)) *MockJournalReader_FileChanges_Call {
+func (_c *MockJournalReader_FileJournal_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) (*exchange.FileJournal, error)) *MockJournalReader_FileJournal_Call {
 	_c.Call.Return(run)
 	return _c
 }

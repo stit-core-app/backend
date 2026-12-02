@@ -144,6 +144,13 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.EditMap(context.Background(), editInput(rename()))
 			return err
 		}},
+		{"LoadDiff", []error{xpm.ErrInvalidMap, infra}, func(t *testing.T, outcome error) error {
+			tr, _, codec := newTrusted(t)
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{}, nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(xpm.Elements{}, outcome).Once()
+			_, err := tr.LoadDiff(context.Background(), "clinic", nil, []byte("xpm: 4\n"), nil)
+			return err
+		}},
 		{"EditMap", []error{nil}, func(t *testing.T, _ error) error {
 			tr, codec := editTrusted(t)
 			codec.EXPECT().Elements(mock.Anything, "clinic").Return(onePoint(), nil).Once()
@@ -173,7 +180,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			produced[p.method] = append(produced[p.method], line[i])
 		}
 	}
-	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap"} {
+	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap", "LoadDiff"} {
 		for _, listed := range xpm.TrustedErrors[method] {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
@@ -365,4 +372,51 @@ func refsOf(t *testing.T, source []byte) []string {
 	got, err := mapfile.New().Elements(source, "clinic")
 	require.NoError(t, err)
 	return got.Refs
+}
+
+// Загрузка на настоящем разборе: перенос — от карты по журналу файлов к файлу, потери — удаления элементов и полей
+// карты базы, которых в файле нет, а не её изменения.
+func TestTrusted_LoadDiff(t *testing.T) {
+	t.Parallel()
+	tr := xpm.NewTrusted(xpm.TrustedDeps{Maps: mocks.NewMockMapRepository(t), Codec: mapfile.New()})
+	base := []byte("xpm: 4\nmap: {name: Карта, status: draft}\nlanes:\n  - {id: patient, name: Пациент, note: заметка}\n" +
+		"  - {id: lab, name: Лаборатория}\n")
+	file := []byte("xpm: 4\nmap: {name: Карта, status: draft}\nlanes:\n  - {id: patient, name: Пациент сети}\n")
+	journal := []xpm.Item{
+		{Ref: "xpm:map:clinic", Op: xpm.OpAdd, After: raw(`{"name":"Карта","status":"draft"}`)},
+		{Ref: "xpm:lane:clinic/patient", Op: xpm.OpAdd, After: raw(`{"id":"patient","name":"Пациент сети"}`)},
+	}
+
+	got, err := tr.LoadDiff(context.Background(), "clinic", base, file, journal)
+
+	require.NoError(t, err)
+	require.Empty(t, got.Transfer, "the journal of the files explains their map")
+	require.Equal(t, []xpm.Item{
+		{Ref: "xpm:lane:clinic/lab", Op: xpm.OpRemove, Before: raw(`{"id":"lab","name":"Лаборатория"}`)},
+		{Ref: "xpm:lane:clinic/patient", Field: "note", Op: xpm.OpRemove, Before: raw(`"заметка"`)},
+	}, got.Losses)
+	got, err = tr.LoadDiff(context.Background(), "clinic", base, file, journal[:1])
+	require.NoError(t, err)
+	require.Equal(t, []xpm.Item{{Ref: "xpm:lane:clinic/patient", Op: xpm.OpAdd, After: raw(`{"id":"patient","name":"Пациент сети"}`)}}, got.Transfer)
+}
+
+// Журнал файлов не собирается или карта базы не читается — отказ как есть.
+func TestTrusted_LoadDiff_Fails(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("codec down")
+	for _, base := range []bool{false, true} {
+		tr, _, codec := newTrusted(t)
+		if base {
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{}, nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(xpm.Elements{}, nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n# база\n"), "clinic").Return(xpm.Elements{}, failure).Once()
+		} else {
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{}, failure).Once()
+		}
+
+		got, err := tr.LoadDiff(context.Background(), "clinic", []byte("xpm: 4\n# база\n"), []byte("xpm: 4\n"), nil)
+
+		require.ErrorIs(t, err, failure)
+		require.Nil(t, got)
+	}
 }

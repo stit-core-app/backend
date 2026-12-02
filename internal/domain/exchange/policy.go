@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
+	"strings"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
@@ -82,4 +84,85 @@ func adminOnly(caller identity.Identity) policy.Decision {
 		return policy.Allow()
 	}
 	return policy.Deny("admin only")
+}
+
+// loadPlan — что можно сделать с файлами карты по журналам базы base и файлов file: правку узнают по времени, автору и
+// действию, по порядку. Журналы те же — без изменений, если файлы те же (same), иначе решает человек; все правки базы
+// есть в файлах — загрузить; все правки файлов есть в базе — перезаписать; иначе журналы разошлись. Узнанные правки с
+// другим статусом или элементами — изменённые внутри.
+func loadPlan(base, file []Change, same bool) *LoadPlanReport {
+	k := 0
+	for k < len(base) && k < len(file) && base[k].At == file[k].At && base[k].By == file[k].By && base[k].Action == file[k].Action {
+		k++
+	}
+	p := &LoadPlanReport{New: []int{}, ChangedInside: []int{}}
+	for i := range k {
+		if base[i].State != file[i].State || !slices.Equal(base[i].Refs, file[i].Refs) {
+			p.ChangedInside = append(p.ChangedInside, file[i].N)
+		}
+	}
+	switch {
+	case k == len(base) && k == len(file) && same:
+		p.Case = PlanUnchanged
+	case k == len(base) && k == len(file):
+		p.Case = PlanEither
+	case k == len(base):
+		p.Case, p.New = PlanLoad, numbers(file[k:])
+	case k == len(file):
+		p.Case = PlanOverwrite
+	default:
+		p.Case, p.Divergence = PlanDiverged, &Divergence{FirstOwn: base[k].N, Theirs: numbers(file[k:])}
+	}
+	return p
+}
+
+// numbers — номера правок по порядку.
+func numbers(changes []Change) []int {
+	out := make([]int, len(changes))
+	for i, c := range changes {
+		out[i] = c.N
+	}
+	return out
+}
+
+// loadStop — перенос transfer задевает неразобранную правку журнала файлов (pending — её элементы): меняет её элемент —
+// остановка по элементу; переставляет дорожку, которой не было в журнале файлов, когда неразобранная правка тоже
+// переставляет дорожки, — по списку. Значения — по журналу и по файлу; nil — не задевает.
+func loadStop(transfer, pending []ChangeItem) *LoadStop {
+	for _, it := range transfer {
+		if slices.ContainsFunc(pending, func(p ChangeItem) bool { return p.Ref == it.Ref }) {
+			return &LoadStop{Kind: StopElement, Ref: it.Ref, Field: it.Field, Journal: it.Before, File: it.After}
+		}
+	}
+	if !slices.ContainsFunc(pending, laneMove) {
+		return nil
+	}
+	for _, it := range transfer {
+		added := slices.ContainsFunc(transfer, func(a ChangeItem) bool { return a.Op == opAdd && a.Field == "" && a.Ref == it.Ref })
+		if laneMove(it) && !added {
+			return &LoadStop{Kind: StopList, Ref: it.Ref, Journal: it.Before, File: it.After}
+		}
+	}
+	return nil
+}
+
+// laneMove — перестановка дорожки.
+func laneMove(it ChangeItem) bool { return it.Op == opMove && strings.HasPrefix(it.Ref, "xpm:lane:") }
+
+// loadable — подтверждение загрузки по плану p: диск тот, что в показе (seen), журналы позволяют загрузить и перенос не
+// задевает неразобранных правок.
+func loadable(p *LoadPlanReport, seen []Fingerprint) error {
+	switch {
+	case !slices.Equal(p.Files, seen):
+		return ErrLoadPreviewStale
+	case p.Case == PlanDiverged:
+		return ErrJournalDiverged
+	case p.Case != PlanLoad && p.Case != PlanEither:
+		return ErrLoadNotAllowed
+	case p.Stop != nil && p.Stop.Kind == StopElement:
+		return ErrPendingElementChanged
+	case p.Stop != nil:
+		return ErrPendingOrderChanged
+	}
+	return nil
 }

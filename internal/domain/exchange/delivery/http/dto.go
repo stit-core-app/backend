@@ -40,9 +40,14 @@ func (v *ExchangeReportView) FromReport(r *exchange.LoadReport) {
 	for i, m := range r.Maps {
 		v.Maps[i] = ExchangeMapLoadView{Map: m.Slug, Outcome: m.Outcome, Findings: make([]ExchangeFindingView, len(m.Findings))}
 		for j, f := range m.Findings {
-			v.Maps[i].Findings[j] = ExchangeFindingView{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
+			v.Maps[i].Findings[j] = findingView(f)
 		}
 	}
+}
+
+// findingView — находка утилиты слоя в ответе.
+func findingView(f exchange.Finding) ExchangeFindingView {
+	return ExchangeFindingView{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
 }
 
 type ExchangeMapsInput struct {
@@ -260,4 +265,85 @@ type ExchangeOverwriteMapOutput struct {
 	Body struct {
 		Data ExchangeOverwriteView `json:"data"`
 	}
+}
+
+type ExchangeLoadMapInput struct {
+	ID   string `doc:"ID проекта"                        maxLength:"64"  path:"id"`
+	Map  string `doc:"Папка карты в docs/xpm"            maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+	Body struct {
+		Mode      string                    `json:"mode"                 doc:"preview — показ, confirm — загрузка после «да» человека"                                            enum:"preview,confirm"`
+		SeenFiles []ExchangeFingerprintView `json:"seen_files,omitempty" doc:"Файлы показа — files из ответа preview: name и sha256; нужны у confirm"                             maxItems:"32"`
+	}
+}
+
+type ExchangeLoadStopView struct {
+	Kind    string          `json:"kind"            doc:"element — перенос меняет элемент неразобранной правки, list — переставляет дорожки, которые переставляет и она"                                                                                      enum:"element,list"`
+	Ref     string          `json:"ref"             doc:"Адрес элемента или дорожки"`
+	Field   string          `json:"field,omitempty" doc:"Поле элемента; нет — элемент целиком"`
+	Journal json.RawMessage `json:"journal"         doc:"Значение по журналу, у дорожки — сосед слева; null — значения нет или первое место"`
+	File    json.RawMessage `json:"file"            doc:"Значение по файлу, у дорожки — сосед слева; null — значения нет или первое место"`
+}
+
+type ExchangeDivergenceView struct {
+	FirstOwn int   `json:"first_own" doc:"Первая правка кабинета, которой нет в файлах"`
+	Theirs   []int `json:"theirs"    doc:"Правки файлов после последней общей"`
+}
+
+type ExchangeLoadPlanView struct {
+	Case          string                    `json:"case"                 doc:"Что можно сделать с файлами: unchanged, load, overwrite, load-or-overwrite, diverged, missing"                                                                                                                 enum:"unchanged,load,overwrite,load-or-overwrite,diverged,missing"`
+	Files         []ExchangeFingerprintView `json:"files"                doc:"Файлы папки карты по порядку с отпечатком диска — seen_files подтверждения"`
+	Losses        []ExchangeChangeItemView  `json:"losses"               doc:"Что пропадёт из кабинета: элементы и поля, которых в файлах нет"`
+	New           []int                     `json:"new"                  doc:"Номера новых правок журнала файлов"`
+	ChangedInside []int                     `json:"changed_inside"       doc:"Номера правок, которые есть и в кабинете, и в файлах, но изменены там: статус или элементы"`
+	Transfer      []ExchangeChangeItemView  `json:"transfer"             doc:"Перенос: чем файл карты отличается от карты по журналу файлов; ляжет в журнал правкой pull перед следующей правкой"`
+	Stop          *ExchangeLoadStopView     `json:"stop,omitempty"       doc:"Почему загрузить нельзя, хотя журналы позволяют"`
+	Divergence    *ExchangeDivergenceView   `json:"divergence,omitempty" doc:"Чем разошлись журналы"`
+	Findings      []ExchangeFindingView     `json:"findings"             doc:"Находки утилиты слоя без ошибок"`
+	Loaded        *ExchangeStampView        `json:"loaded,omitempty"     doc:"Новая отметка загрузки: ответ на confirm, который загрузил карту"`
+}
+
+func (v *ExchangeLoadPlanView) FromReport(r *exchange.LoadPlanReport) {
+	v.Case, v.New, v.ChangedInside = r.Case, r.New, r.ChangedInside
+	v.Files = make([]ExchangeFingerprintView, len(r.Files))
+	for i, f := range r.Files {
+		v.Files[i] = ExchangeFingerprintView{Name: f.Name, SHA256: f.SHA256}
+	}
+	v.Losses, v.Transfer = itemViews(r.Losses), itemViews(r.Transfer)
+	v.Findings = make([]ExchangeFindingView, len(r.Findings))
+	for i, f := range r.Findings {
+		v.Findings[i] = findingView(f)
+	}
+	if r.Stop != nil {
+		v.Stop = &ExchangeLoadStopView{Kind: r.Stop.Kind, Ref: r.Stop.Ref, Field: r.Stop.Field, Journal: r.Stop.Journal, File: r.Stop.File}
+	}
+	if r.Divergence != nil {
+		v.Divergence = &ExchangeDivergenceView{FirstOwn: r.Divergence.FirstOwn, Theirs: r.Divergence.Theirs}
+	}
+	if r.Loaded != nil {
+		v.Loaded = &ExchangeStampView{By: r.Loaded.By, At: r.Loaded.At}
+	}
+}
+
+// itemViews — элементы правки в ответе.
+func itemViews(items []exchange.ChangeItem) []ExchangeChangeItemView {
+	out := make([]ExchangeChangeItemView, len(items))
+	for i, it := range items {
+		out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
+	}
+	return out
+}
+
+type ExchangeLoadMapOutput struct {
+	Body struct {
+		Data ExchangeLoadPlanView `json:"data"`
+	}
+}
+
+// fingerprints — отпечатки файлов показа из тела запроса.
+func fingerprints(files []ExchangeFingerprintView) []exchange.Fingerprint {
+	out := make([]exchange.Fingerprint, len(files))
+	for i, f := range files {
+		out[i] = exchange.Fingerprint{Name: f.Name, SHA256: f.SHA256}
+	}
+	return out
 }

@@ -261,6 +261,74 @@ func (_c *MockUsecase_ListMaps_Call) RunAndReturn(run func(ctx context.Context, 
 	return _c
 }
 
+// LoadMapFolder provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LoadMapFolder")
+	}
+
+	var r0 *exchange.LoadPlanReport
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.LoadMapFolderInput) *exchange.LoadPlanReport); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.LoadPlanReport)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.LoadMapFolderInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_LoadMapFolder_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LoadMapFolder'
+type MockUsecase_LoadMapFolder_Call struct {
+	*mock.Call
+}
+
+// LoadMapFolder is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.LoadMapFolderInput
+func (_e *MockUsecase_Expecter) LoadMapFolder(ctx interface{}, in interface{}) *MockUsecase_LoadMapFolder_Call {
+	return &MockUsecase_LoadMapFolder_Call{Call: _e.mock.On("LoadMapFolder", ctx, in)}
+}
+
+func (_c *MockUsecase_LoadMapFolder_Call) Run(run func(ctx context.Context, in exchange.LoadMapFolderInput)) *MockUsecase_LoadMapFolder_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.LoadMapFolderInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.LoadMapFolderInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_LoadMapFolder_Call) Return(loadPlanReport *exchange.LoadPlanReport, err error) *MockUsecase_LoadMapFolder_Call {
+	_c.Call.Return(loadPlanReport, err)
+	return _c
+}
+
+func (_c *MockUsecase_LoadMapFolder_Call) RunAndReturn(run func(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)) *MockUsecase_LoadMapFolder_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LoadProject provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error) {
 	ret := _mock.Called(ctx, projectID)

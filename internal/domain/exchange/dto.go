@@ -296,3 +296,83 @@ type MapView struct {
 	Pending []Change
 	Locked  []string
 }
+
+// Виды элемента правки, по которым загрузка ищет остановку: по схеме общего контекста.
+const (
+	opAdd  = "добавление"
+	opMove = "перестановка"
+)
+
+// LoadMapFolderInput — загрузка изменённых файлов карты slug проекта в базу: без Confirm — показ, с ним — запись по
+// показу, файлы которого — Seen.
+type LoadMapFolderInput struct {
+	ProjectID string
+	Slug      string
+	Confirm   bool
+	Seen      []Fingerprint
+}
+
+// Случаи плана загрузки файлов карты.
+const (
+	PlanUnchanged = "unchanged"         // файлы карты — те же, что в базе: загружать нечего
+	PlanLoad      = "load"              // в файлах есть все правки базы и новые — их загружают
+	PlanOverwrite = "overwrite"         // в базе есть все правки файлов и новые — файлы перезаписывают из базы
+	PlanEither    = "load-or-overwrite" // правки те же, а файлы — нет: загрузить или перезаписать, решает человек
+	PlanDiverged  = "diverged"          // в каждом журнале есть правки, которых нет в другом: нужно слияние
+	PlanMissing   = "missing"           // файла карты нет: файлы перезаписывают из базы
+)
+
+// Виды остановки загрузки.
+const (
+	StopElement = "element" // перенос меняет элемент неразобранной правки
+	StopList    = "list"    // перенос переставляет дорожки, а неразобранная правка их тоже переставляет
+)
+
+// LoadPlanReport — план загрузки файлов карты: случай; файлы папки с отпечатками диска — их подтверждают; потери —
+// удаления элементов и полей карты базы, которых в файлах нет, их показывают первыми; номера новых правок журнала
+// файлов и узнанных правок, изменённых внутри (статус, элементы); перенос — чем файл карты отличается от карты по
+// журналу файлов, он ляжет в журнал перед следующей правкой; остановка, расхождение журналов и находки утилиты слоя.
+// Loaded — отметка загрузки, когда карта загружена.
+type LoadPlanReport struct {
+	Case          string
+	Files         []Fingerprint
+	Losses        []ChangeItem
+	New           []int
+	ChangedInside []int
+	Transfer      []ChangeItem
+	Stop          *LoadStop
+	Divergence    *Divergence
+	Findings      []Finding
+	Loaded        *Stamp
+}
+
+// LoadStop — почему загрузить нельзя, хотя журналы позволяют: элемент или дорожка, поле и оба значения — по журналу
+// и по файлу (у дорожки — сосед слева, null — первое место).
+type LoadStop struct {
+	Kind    string
+	Ref     string
+	Field   string
+	Journal json.RawMessage
+	File    json.RawMessage
+}
+
+// Divergence — чем разошлись журналы: первая правка базы, которой нет в файлах, и правки файлов после последней общей.
+type Divergence struct {
+	FirstOwn int
+	Theirs   []int
+}
+
+// FileJournal — журнал из файла правок карты: правки по порядку, элементы действующих правок — по ним собирается
+// карта, — и элементы неразобранных.
+type FileJournal struct {
+	Changes []Change
+	Items   []ChangeItem
+	Pending []ChangeItem
+}
+
+// LoadDiff — что загрузка файла карты сделает с картой в базе: перенос — чем файл отличается от карты по журналу
+// файлов — и потери: удаления элементов и полей карты базы, которых в файле нет.
+type LoadDiff struct {
+	Transfer []ChangeItem
+	Losses   []ChangeItem
+}
