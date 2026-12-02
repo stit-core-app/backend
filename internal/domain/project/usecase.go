@@ -34,6 +34,8 @@ type MapFolderRepository interface {
 	Update(ctx context.Context, f *MapFolder) error
 	// List — папки карт проекта по адресу карты.
 	List(ctx context.Context, projectID string) ([]*MapFolder, error)
+	// ListBehind — папки карт всех проектов, у которых файлы отстают от базы, по проекту и адресу карты.
+	ListBehind(ctx context.Context) ([]*MapFolder, error)
 }
 
 // StrategyFork — форки стратегии в папке проектов.
@@ -50,6 +52,11 @@ type StrategyFork interface {
 	// CheckEdit — карта slug форка проверена утилитой слоя, а файлы её папки edited — свои, не форка: находки; ошибки
 	// среди них — ещё и ErrLayerCheckFailed.
 	CheckEdit(ctx context.Context, strategy, slug string, edited []MapFile) ([]Finding, error)
+	// Build — map.md карты slug, который собирает утилита слоя из файла карты source.
+	Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error)
+	// Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, файл на диске — прежний
+	// или новый целиком.
+	Write(ctx context.Context, strategy string, files []MapFile) error
 }
 
 type Authorizer interface {

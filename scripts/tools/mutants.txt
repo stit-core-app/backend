@@ -2649,7 +2649,9 @@ internal/domain/project/map_folder.go
 
 ## project-67 entity — RecordLoaded: файлы не догоняют базу
 internal/domain/project/map_folder.go
+- f.Loaded = &stamp
 - f.WrittenRevision = f.Revision
++ f.Loaded = &stamp
 
 ## project-68 entity — RecordLoaded: отметка загрузки не ставится
 internal/domain/project/map_folder.go
@@ -3835,8 +3837,16 @@ internal/domain/project/infra/postgres/map_folder_repository.go
 
 ## project-99 repository — List: папки потеряны
 internal/domain/project/infra/postgres/map_folder_repository.go
-- out = append(out, rowToFolder(row))
-+ out = append(out, rowToFolder(row))[:0]
+- return nil, fmt.Errorf("map folder repo: list: %w", err)
+- }
+- out := make([]*project.MapFolder, 0, len(rows))
+- for _, row := range rows {
+- 	out = append(out, rowToFolder(row))
++ return nil, fmt.Errorf("map folder repo: list: %w", err)
++ }
++ out := make([]*project.MapFolder, 0, len(rows))
++ for _, row := range rows {
++ 	out = append(out, rowToFolder(row))[:0]
 
 ## project-100 sql — ListMapFolders: папки чужих проектов
 internal/domain/project/infra/postgres/queries/map_folder.sql
@@ -4349,6 +4359,7 @@ internal/domain/project/map_folder.go
 
 ## project-205 map_folder — sameLoad: та же загрузка в другом поясе или через часы JS — устаревший вид
 internal/domain/project/map_folder.go
+- d := at.Sub(seen)
 - return d < time.Millisecond && d > -time.Millisecond
 + return at == seen
 
@@ -4364,6 +4375,7 @@ internal/domain/project/map_folder.go
 
 ## project-411 map_folder — sameLoad: отметка через часы JS — устаревший вид
 internal/domain/project/map_folder.go
+- d := at.Sub(seen)
 - return d < time.Millisecond && d > -time.Millisecond
 + return at.Equal(seen)
 
@@ -4400,7 +4412,9 @@ internal/domain/project/trusted.go
 
 ## project-212 trusted — BeginMapWrite: папка не сохраняется
 internal/domain/project/trusted.go
+- folder = f
 - return t.d.Folders.Update(txCtx, f)
++ folder = f
 + return nil
 
 ## project-213 trusted — BeginMapWrite: файлы читаются до замка папки
@@ -4972,7 +4986,7 @@ internal/domain/exchange/usecase_edit.go
 ## exchange-552 usecase — edit: перенос без отметки загрузки — «карты нет»
 internal/domain/exchange/usecase_edit.go
 - return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrFilesDiverged, in.Slug)
-+ return nil, ErrMapNotFound
++ return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrMapNotFound, in.Slug)
 
 ## exchange-553 adapters — Heads: модальность карты теряется
 internal/domain/exchange/module/adapters.go
@@ -5730,16 +5744,16 @@ internal/domain/project/infra/strategyfork/fork.go
 + func (f *Fork) CheckEdit(ctx context.Context, strategy, slug string, edited []project.MapFile) ([]project.Finding, error) {
 + 	if f.tool == nil && false {
 
-## project-401 strategyfork — CheckEdit: содержимое файла правки теряется
+## project-401 strategyfork — forkFiles: содержимое файла правки и записи теряется
 internal/domain/project/infra/strategyfork/fork.go
-- files[i] = layertool.File{Name: file.Name, Data: file.Data, Absent: file.Absent}
-+ files[i] = layertool.File{Name: file.Name, Absent: file.Absent}
+- out[i] = layertool.File{Name: file.Name, Data: file.Data, Absent: file.Absent}
++ out[i] = layertool.File{Name: file.Name, Absent: file.Absent}
 
 ## project-402 strategyfork — CheckEdit: отказ утилиты теряется
 internal/domain/project/infra/strategyfork/fork.go
-- found, err := f.tool.CheckEdit(ctx, strategy, slug, files)
+- found, err := f.tool.CheckEdit(ctx, strategy, slug, forkFiles(edited))
 - return checked(found, err)
-+ found, _ := f.tool.CheckEdit(ctx, strategy, slug, files)
++ found, _ := f.tool.CheckEdit(ctx, strategy, slug, forkFiles(edited))
 + return checked(found, nil)
 
 ## project-403 strategyfork — checked: ошибки в карте — сбой
@@ -6407,3 +6421,255 @@ internal/domain/journal/infra/changesfile/append.go
 internal/domain/journal/infra/changesfile/changesfile.go
 - 		*v.to = data
 + 		*v.to = data[:0]
+
+## LT72 layertool — Build: схемы форка не сверяются
+internal/platform/layertool/write.go
+- err = t.verify(ctx, r)
++ err = nil
+
+## LT73 layertool — build: map.md сверх предела файла принят
+internal/platform/layertool/write.go
+- case int64(len(md)) > t.cfg.MaxFile:
++ case false:
+
+## LT74 layertool — runBuild: код утилиты не 0 — не отказ
+internal/platform/layertool/write.go
+- case err != nil:
+- 	return fmt.Errorf("%w: build: %w: %s", ErrLayerUtilityFailed, err, reason(out.buf.String()))
++ case err != nil && false:
++ 	return fmt.Errorf("%w: build: %w: %s", ErrLayerUtilityFailed, err, reason(out.buf.String()))
+
+## LT75 layertool — runBuild: тайм-аут — как код выхода, без причины
+internal/platform/layertool/write.go
+- case ctx.Err() != nil:
+- 	return fmt.Errorf("%w: build: %w", ErrLayerUtilityFailed, ctx.Err())
++ case false:
++ 	return fmt.Errorf("%w: build: %w", ErrLayerUtilityFailed, ctx.Err())
+
+## LT76 layertool — stage: файл с тем же содержимым переписывается
+internal/platform/layertool/write.go
+- if err == nil && bytes.Equal(old, f.Data) {
++ if err == nil && bytes.Equal(old, f.Data) && false {
+
+## LT77 layertool — stage: права прежнего файла теряются
+internal/platform/layertool/write.go
+- mode = info.Mode().Perm()
++ mode = 0o644
+
+## LT78 layertool — stage: новый файл — с правами временного
+internal/platform/layertool/write.go
+- return &staged{tmp: tmp, name: f.Name}, writeErr(f.Name, errors.Join(err, h.Chmod(mode), h.Sync(), h.Close()))
++ return &staged{tmp: tmp, name: f.Name}, writeErr(f.Name, errors.Join(err, h.Chmod(min(mode, 0o600)), h.Sync(), h.Close()))
+
+## LT79 layertool — write: сбой до переименований оставляет временные файлы
+internal/platform/layertool/write.go
+- return errors.Join(err, unstage(r, ready))
++ return err
+
+## LT80 layertool — write: временный файл сорванного переименования остаётся
+internal/platform/layertool/write.go
+- return errors.Join(fmt.Errorf("layertool: write %s: %w", s.name, err), unstage(r, ready[i:]))
++ return errors.Join(fmt.Errorf("layertool: write %s: %w", s.name, err), unstage(r, ready[i+1:]))
+
+## LT81 layertool — stage: путь не по форме пишется
+internal/platform/layertool/write.go
+- if f.Absent || path.Clean(f.Name) != f.Name {
++ if f.Absent {
+
+## LT82 layertool — stage: «файла нет» пишется пустым файлом
+internal/platform/layertool/write.go
+- if f.Absent || path.Clean(f.Name) != f.Name {
++ if path.Clean(f.Name) != f.Name {
+
+## project-412 map_folder — Behind: записанные файлы отстают
+internal/domain/project/map_folder.go
+- func (f *MapFolder) Behind() bool { return f.WrittenRevision < f.Revision }
++ func (f *MapFolder) Behind() bool { return f.WrittenRevision <= f.Revision }
+
+## project-413 map_folder — CompareWrite: файл, записанный до сбоя, — изменение
+internal/domain/project/map_folder.go
+- return slices.Contains(written, disk[slices.IndexFunc(disk, func(d Fingerprint) bool { return d.Name == name })])
++ return false && slices.Contains(written, disk[slices.IndexFunc(disk, func(d Fingerprint) bool { return d.Name == name })])
+
+## project-414 map_folder — RecordWritten: отпечатки записанных — прежние
+internal/domain/project/map_folder.go
+- f.Files[i] = written[j]
++ f.Files[i] = d
+
+## project-415 map_folder — RecordWritten: отпечатки — чужой срез
+internal/domain/project/map_folder.go
+- f.Files = slices.Clone(disk)
++ f.Files = disk
+
+## project-416 map_folder — RecordWritten: записанный счётчик не догоняет
+internal/domain/project/map_folder.go
+- f.WrittenRevision = f.Revision
+- f.WrittenAt = &at
++ f.WrittenAt = &at
+
+## project-417 map_folder — RecordWritten: время записи теряется
+internal/domain/project/map_folder.go
+- f.WrittenAt = &at
++ f.WrittenAt = nil
+
+## project-418 map_folder — RecordWritten: файлы после записи отстают
+internal/domain/project/map_folder.go
+- f.WrittenAt = &at
+- f.Sync = SyncOK
++ f.WrittenAt = &at
++ f.Sync = SyncBehind
+
+## project-419 trusted — BeginMapFilesWrite: файлы всегда отстают
+internal/domain/project/trusted.go
+- behind = f.Behind()
++ behind = f.Behind() || true
+
+## project-420 trusted — WriteMapFiles: файла правок нет — пишется пустой
+internal/domain/project/trusted.go
+- if in.Changes != nil {
++ if true {
+
+## project-421 trusted — WriteMapFiles: изменённые мимо приложения файлы переписываются
+internal/domain/project/trusted.go
+- if c := f.CompareWrite(disk, Fingerprints(next)); c.Missing || len(c.Changed) > 0 {
++ if c := f.CompareWrite(disk, Fingerprints(next)); c.Missing {
+
+## project-422 trusted — WriteMapFiles: расхождение с диском не отмечено
+internal/domain/project/trusted.go
+- f.NoteDisk(c)
++ f.NoteDisk(Comparison{})
+
+## project-423 trusted — WriteMapFiles: незаписанная отметка — «записано»
+internal/domain/project/trusted.go
+- return written && err == nil, err
++ return written, err
+
+## project-424 trusted — WriteMapFiles: отпечатки записанных не запоминаются
+internal/domain/project/trusted.go
+- f.RecordWritten(disk, Fingerprints(next), in.At)
++ f.RecordWritten(disk, nil, in.At)
+
+## project-425 repository — rowToFolder: время записи не читается
+internal/domain/project/infra/postgres/map_folder_repository.go
+- f.WrittenAt = &row.WrittenAt.Time
++ f.WrittenAt = nil
+
+## project-426 repository — Update: время записи не пишется
+internal/domain/project/infra/postgres/map_folder_repository.go
+- params.WrittenAt = pgtype.Timestamptz{Time: *f.WrittenAt, Valid: true}
++ params.WrittenAt = pgtype.Timestamptz{}
+
+## project-427 sql — ListBehindMapFolders: записанные папки в перечне отстающих
+internal/domain/project/infra/postgres/queries/map_folder.sql
+- WHERE sync = 'behind'
++ WHERE sync <> 'missing'
+
+## project-428 strategyfork — Build: сбой утилиты — пустой map.md
+internal/domain/project/infra/strategyfork/fork.go
+- if _, err := checked(nil, err); err != nil {
++ if _, err := checked(nil, err); err != nil && false {
+
+## project-429 strategyfork — Write: отказ папки проектов — сбой, а не sentinel домена
+internal/domain/project/infra/strategyfork/fork.go
+- if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
+- 	return forkErr(err)
++ if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
++ 	return err
+
+## exchange-556 usecase — mapFiles: файлы, которые не отстают, пишутся
+internal/domain/exchange/usecase_files.go
+- if err != nil || !behind {
++ if err != nil || !behind && false {
+
+## exchange-557 usecase — WriteBehindMaps: сбой перечня папок пропущен
+internal/domain/exchange/usecase_files.go
+- folders, err := uc.d.Folders.Behind(ctx)
+- if err != nil {
+- 	return err
++ folders, err := uc.d.Folders.Behind(ctx)
++ if err != nil {
++ 	return nil
+
+## exchange-558 usecase — WriteBehindMaps: отстающие карты не пишутся
+internal/domain/exchange/usecase_files.go
+- uc.writeFiles(ctx, f.ProjectID, f.Slug)
++ _ = f
+
+## exchange-559 usecase — mapFiles: в файл карты уходит не снимок базы
+internal/domain/exchange/usecase_files.go
+- written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, m.Source, changes, uc.d.Clock.Now())
++ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, m.Source[:0], changes, uc.d.Clock.Now())
+
+## exchange-560 usecase — EditMap: файлы после правки не пишутся
+internal/domain/exchange/usecase_edit.go
+- if !out.Replayed {
++ if false {
+
+## exchange-561 usecase — EditMap: обрыв запроса останавливает запись файлов
+internal/domain/exchange/usecase_edit.go
+- uc.writeFiles(context.WithoutCancel(ctx), in.ProjectID, in.Slug)
++ uc.writeFiles(ctx, in.ProjectID, in.Slug)
+
+## exchange-562 adapters — List: время записи файлов теряется
+internal/domain/exchange/module/adapters.go
+- Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync), WrittenAt: f.WrittenAt,
++ Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync),
+
+## exchange-563 adapters — WriteFiles: время записи теряется
+internal/domain/exchange/module/adapters.go
+- ProjectID: projectID, Slug: slug, Source: source, Changes: changes, At: at,
++ ProjectID: projectID, Slug: slug, Source: source, Changes: changes,
+
+## exchange-564 adapters — Behind: карта папки теряется
+internal/domain/exchange/module/adapters.go
+- out[i] = exchange.FolderKey{ProjectID: f.ProjectID, Slug: f.Slug}
++ out[i] = exchange.FolderKey{ProjectID: f.ProjectID}
+
+## exchange-565 adapters — BeginFilesWrite: ошибки project доходят до exchange
+internal/domain/exchange/module/adapters.go
+- behind, err := a.projects.BeginMapFilesWrite(ctx, projectID, slug)
+- return behind, mapWriteErr(err)
++ behind, err := a.projects.BeginMapFilesWrite(ctx, projectID, slug)
++ return behind, err
+
+## exchange-566 dto — FromSummary: время записи не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- v.Folder.WrittenAt = s.Folder.WrittenAt
++ v.Folder.WrittenAt = nil
+
+## project-430 repository — ListBehind: отстающие папки потеряны
+internal/domain/project/infra/postgres/map_folder_repository.go
+- return nil, fmt.Errorf("map folder repo: list behind: %w", err)
+- }
+- out := make([]*project.MapFolder, 0, len(rows))
+- for _, row := range rows {
+- 	out = append(out, rowToFolder(row))
++ return nil, fmt.Errorf("map folder repo: list behind: %w", err)
++ }
++ out := make([]*project.MapFolder, 0, len(rows))
++ for _, row := range rows {
++ 	out = append(out, rowToFolder(row))[:0]
+
+## project-431 trusted — WriteMapFiles: запись файлов не отмечается у папки
+internal/domain/project/trusted.go
+- written = true
+- return t.d.Folders.Update(txCtx, f)
++ written = true
++ return nil
+
+## project-432 trusted — WriteMapFiles: расхождение с диском не сохраняется
+internal/domain/project/trusted.go
+- f.NoteDisk(c)
+- return t.d.Folders.Update(txCtx, f)
++ f.NoteDisk(c)
++ return nil
+
+## exchange-567 module — newWriteFilesJob: файлы не догоняют базу на старте
+internal/domain/exchange/module/module.go
+- return timerkit.Job{Name: "exchange.map_files_catchup", Interval: a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}
++ return timerkit.Job{Name: "exchange.map_files_catchup", Interval: a.MapFilesCatchupInterval, RunOnStart: false, Run: uc.WriteBehindMaps}
+
+## exchange-568 module — newWriteFilesJob: период таймера — не из конфигурации
+internal/domain/exchange/module/module.go
+- return timerkit.Job{Name: "exchange.map_files_catchup", Interval: a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}
++ return timerkit.Job{Name: "exchange.map_files_catchup", Interval: 2 * a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}

@@ -44,13 +44,21 @@ type LoadReport struct {
 	Maps []MapLoad
 }
 
-// Folder — папка карты в базе: доступ, состояние файлов на загрузке и отметка загрузки.
+// Folder — папка карты в базе: доступ, состояние файлов, отметка загрузки и время записи файлов из базы (nil — не
+// записывались).
 type Folder struct {
 	Slug           string
 	Access         string
 	ReadOnlyReason string
 	Sync           string
 	Loaded         *Stamp
+	WrittenAt      *time.Time
+}
+
+// FolderKey — папка карты slug проекта.
+type FolderKey struct {
+	ProjectID string
+	Slug      string
 }
 
 // Map — карта в базе: снимок файла map.yaml, имя и статус из паспорта, порядок списков файла и файл деревом для JSON.

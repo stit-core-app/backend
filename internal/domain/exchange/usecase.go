@@ -42,6 +42,14 @@ type Folders interface {
 	// папка — под замком, файлы сверены с диском, счётчик записей вырос. Ответ — отметка последней загрузки, nil —
 	// загрузки не было.
 	BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*Stamp, error)
+	// BeginFilesWrite — папка карты slug проекта под замком до конца транзакции вызывающего: true — файлы отстают от
+	// базы.
+	BeginFilesWrite(ctx context.Context, projectID, slug string) (bool, error)
+	// WriteFiles пишет в папку проекта файл карты source, файл правок changes (nil — его нет) и map.md утилиты слоя в
+	// транзакции вызывающего после BeginFilesWrite; файлы, изменённые мимо приложения, не трогает — false.
+	WriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, at time.Time) (bool, error)
+	// Behind — папки карт всех проектов, у которых файлы отстают от базы.
+	Behind(ctx context.Context) ([]FolderKey, error)
 }
 
 // Save — запись, подготовленная заранее: её зовут в транзакции загрузки.

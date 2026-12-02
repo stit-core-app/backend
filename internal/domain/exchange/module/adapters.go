@@ -84,7 +84,9 @@ func (a *projectAdapter) List(ctx context.Context, projectID string) ([]exchange
 	}
 	out := make([]exchange.Folder, len(folders))
 	for i, f := range folders {
-		out[i] = exchange.Folder{Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync)}
+		out[i] = exchange.Folder{
+			Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync), WrittenAt: f.WrittenAt,
+		}
 		if f.Loaded != nil {
 			out[i].Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}
 		}
@@ -121,6 +123,33 @@ func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string,
 		return nil, nil
 	}
 	return &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}, nil
+}
+
+// BeginFilesWrite — папка карты под замком в транзакции вызывающего: true — файлы отстают от базы.
+func (a *projectAdapter) BeginFilesWrite(ctx context.Context, projectID, slug string) (bool, error) {
+	behind, err := a.projects.BeginMapFilesWrite(ctx, projectID, slug)
+	return behind, mapWriteErr(err)
+}
+
+// WriteFiles — файлы карты из базы в папку проекта в транзакции вызывающего: false — файлы изменены мимо приложения.
+func (a *projectAdapter) WriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, at time.Time) (bool, error) {
+	written, err := a.projects.WriteMapFiles(ctx, project.WriteMapFilesInput{
+		ProjectID: projectID, Slug: slug, Source: source, Changes: changes, At: at,
+	})
+	return written, mapWriteErr(err)
+}
+
+// Behind — папки карт всех проектов, у которых файлы отстают от базы.
+func (a *projectAdapter) Behind(ctx context.Context) ([]exchange.FolderKey, error) {
+	folders, err := a.projects.BehindMapFolders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]exchange.FolderKey, len(folders))
+	for i, f := range folders {
+		out[i] = exchange.FolderKey{ProjectID: f.ProjectID, Slug: f.Slug}
+	}
+	return out, nil
 }
 
 // mapWriteErr переводит ошибки записи в карту project.Trusted в ошибки exchange: нет папки — нет карты в базе.

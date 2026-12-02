@@ -66,7 +66,8 @@ func arrangeEdit(t *testing.T, m ucMocks, saved *int) {
 
 // Правка человека: перенос с подписью и временем загрузки, за ним правка с именем учётной записи и временем часов —
 // одной записью в журнал с ожидаемой версией и ключом запроса; итог проверен утилитой слоя на снимке с картой и
-// журналом правки, карта ложится в базу в той же транзакции.
+// журналом правки, карта ложится в базу в той же транзакции. После записи файлы карты догоняют базу своей
+// транзакцией, даже если клиент оборвал запрос.
 func TestEditMap(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -79,16 +80,24 @@ func TestEditMap(t *testing.T) {
 			{At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "add", Items: added},
 		},
 	}).Return(want, nil).Once()
-	arrangeCheck(m)
+	ctx, cancel := context.WithCancel(identitytest.Admin("a1"))
+	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+	m.strategy.EXPECT().CheckEdit(mock.MatchedBy(pgkit.InTx), "p1", "clinic", edited, []byte("context: 1\n")).Return(nil, nil).Once().
+		Run(func(mock.Arguments) { cancel() })
+	alive := mock.MatchedBy(func(ctx context.Context) bool { return pgkit.InTx(ctx) && ctx.Err() == nil })
+	begin := m.folders.EXPECT().BeginFilesWrite(alive, "p1", "clinic").Return(true, nil).Once()
+	m.mapRead.EXPECT().Map(alive, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once().NotBefore(begin)
+	m.changes.EXPECT().File(alive, "p1", "clinic").Return([]byte("context: 1\n# правка\n"), nil).Once().NotBefore(begin)
+	m.folders.EXPECT().WriteFiles(alive, "p1", "clinic", edited, []byte("context: 1\n# правка\n"), now).Return(true, nil).Once()
 
-	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
+	got, err := uc.EditMap(ctx, addPoint)
 
 	require.NoError(t, err)
 	require.Same(t, want, got)
 	require.Equal(t, 1, saved)
 }
 
-// Журнал объясняет карту — переноса нет: в журнал ложится одна правка.
+// Журнал объясняет карту — переноса нет: в журнал ложится одна правка; файлы, которые не отстают от базы, не пишутся.
 func TestEditMap_NoPull(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -106,6 +115,7 @@ func TestEditMap_NoPull(t *testing.T) {
 		return len(in.Drafts) == 1 && in.Drafts[0].Action == "add" && in.Drafts[0].By == "Аналитик"
 	})).Return(want, nil).Once()
 	arrangeCheck(m)
+	m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(false, nil).Once()
 
 	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
 
@@ -378,6 +388,8 @@ func TestEditMap_Undo(t *testing.T) {
 		},
 	}).Return(want, nil).Once()
 	arrangeCheck(m)
+
+	m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(false, nil).Once()
 
 	got, err := uc.EditMap(identitytest.Admin("a1"), undo)
 

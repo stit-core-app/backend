@@ -18,9 +18,10 @@ const (
 )
 
 // EditMap — действие человека над картой slug проекта: правка ложится в карту и в журнал с подписью — именем учётной
-// записи. Карте, которую журнал не объясняет, перед правкой достаётся отложенный перенос с подписью и временем
-// загрузки. Повтор ключа запроса с тем же телом отдаёт записанную правку, даже если файлы с тех пор изменились, с
-// другим — ErrRequestReused; правку агента кабинет пока не принимает: подтвердить её ещё негде.
+// записи, после записи в базу файлы карты догоняют её. Карте, которую журнал не объясняет, перед правкой достаётся
+// отложенный перенос с подписью и временем загрузки. Повтор ключа запроса с тем же телом отдаёт записанную правку,
+// даже если файлы с тех пор изменились, с другим — ErrRequestReused; правку агента кабинет пока не принимает:
+// подтвердить её ещё негде.
 func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
@@ -55,6 +56,10 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 	}
 	uc.d.Log.Info(ctx, "map edited", "project_id", in.ProjectID, "map", in.Slug, "action", in.Action, "n", out.N,
 		"version", out.Version, "replayed", out.Replayed)
+	if !out.Replayed {
+		// Правка записана: обрыв запроса клиентом не останавливает запись её файлов.
+		uc.writeFiles(context.WithoutCancel(ctx), in.ProjectID, in.Slug)
+	}
 	return out, nil
 }
 

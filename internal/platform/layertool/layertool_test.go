@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,6 +32,7 @@ type fake struct {
 	Child  string   `json:"child"` // поведение потомка, который держит stdout утилиты
 	Swap   []string `json:"swap"`  // папка форка и ссылка, которой её подменить во время работы
 	Echo   bool     `json:"echo"`  // находка, чей текст — карта, которую получила утилита
+	Build  string   `json:"build"` // map.md, который build кладёт рядом с картой
 }
 
 // call — что подставная утилита получила: аргументы, окружение, рабочую папку и файлы папки --repo.
@@ -61,7 +63,7 @@ func runFake(script string) int {
 	args := os.Args[1:]
 	if f.Record != "" {
 		dir, _ := os.Getwd()
-		rec, err := json.Marshal(call{Args: args, Env: os.Environ(), Dir: dir, Files: files(args[6])})
+		rec, err := json.Marshal(call{Args: args, Env: os.Environ(), Dir: dir, Files: files(args[slices.Index(args, "--repo")+1])})
 		if err != nil || os.WriteFile(f.Record, rec, 0o600) != nil {
 			return 3
 		}
@@ -87,6 +89,9 @@ func runFake(script string) int {
 			return 3
 		}
 		out = string(echo)
+	}
+	if f.Build != "" && os.WriteFile(filepath.Join(filepath.Dir(args[len(args)-1]), "map.md"), []byte(f.Build), 0o600) != nil {
+		return 3
 	}
 	time.Sleep(time.Duration(f.Sleep) * time.Millisecond)
 	os.Stdout.WriteString(out)

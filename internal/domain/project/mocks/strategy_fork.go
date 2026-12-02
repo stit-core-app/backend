@@ -38,6 +38,86 @@ func (_m *MockStrategyFork) EXPECT() *MockStrategyFork_Expecter {
 	return &MockStrategyFork_Expecter{mock: &_m.Mock}
 }
 
+// Build provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) Build(ctx context.Context, strategy string, slug string, source []byte) ([]byte, error) {
+	ret := _mock.Called(ctx, strategy, slug, source)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Build")
+	}
+
+	var r0 []byte
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) ([]byte, error)); ok {
+		return returnFunc(ctx, strategy, slug, source)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) []byte); ok {
+		r0 = returnFunc(ctx, strategy, slug, source)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte) error); ok {
+		r1 = returnFunc(ctx, strategy, slug, source)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategyFork_Build_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Build'
+type MockStrategyFork_Build_Call struct {
+	*mock.Call
+}
+
+// Build is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+//   - slug string
+//   - source []byte
+func (_e *MockStrategyFork_Expecter) Build(ctx interface{}, strategy interface{}, slug interface{}, source interface{}) *MockStrategyFork_Build_Call {
+	return &MockStrategyFork_Build_Call{Call: _e.mock.On("Build", ctx, strategy, slug, source)}
+}
+
+func (_c *MockStrategyFork_Build_Call) Run(run func(ctx context.Context, strategy string, slug string, source []byte)) *MockStrategyFork_Build_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_Build_Call) Return(bytes []byte, err error) *MockStrategyFork_Build_Call {
+	_c.Call.Return(bytes, err)
+	return _c
+}
+
+func (_c *MockStrategyFork_Build_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string, source []byte) ([]byte, error)) *MockStrategyFork_Build_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Check provides a mock function for the type MockStrategyFork
 func (_mock *MockStrategyFork) Check(ctx context.Context, strategy string, slug string) ([]project.Finding, []project.MapFile, error) {
 	ret := _mock.Called(ctx, strategy, slug)
@@ -404,6 +484,69 @@ func (_c *MockStrategyFork_ReadMap_Call) Return(mapFiles []project.MapFile, err 
 }
 
 func (_c *MockStrategyFork_ReadMap_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string) ([]project.MapFile, error)) *MockStrategyFork_ReadMap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Write provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) Write(ctx context.Context, strategy string, files []project.MapFile) error {
+	ret := _mock.Called(ctx, strategy, files)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Write")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []project.MapFile) error); ok {
+		r0 = returnFunc(ctx, strategy, files)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStrategyFork_Write_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Write'
+type MockStrategyFork_Write_Call struct {
+	*mock.Call
+}
+
+// Write is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+//   - files []project.MapFile
+func (_e *MockStrategyFork_Expecter) Write(ctx interface{}, strategy interface{}, files interface{}) *MockStrategyFork_Write_Call {
+	return &MockStrategyFork_Write_Call{Call: _e.mock.On("Write", ctx, strategy, files)}
+}
+
+func (_c *MockStrategyFork_Write_Call) Run(run func(ctx context.Context, strategy string, files []project.MapFile)) *MockStrategyFork_Write_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []project.MapFile
+		if args[2] != nil {
+			arg2 = args[2].([]project.MapFile)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_Write_Call) Return(err error) *MockStrategyFork_Write_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStrategyFork_Write_Call) RunAndReturn(run func(ctx context.Context, strategy string, files []project.MapFile) error) *MockStrategyFork_Write_Call {
 	_c.Call.Return(run)
 	return _c
 }

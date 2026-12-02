@@ -1,12 +1,28 @@
 # Стек e2e сервиса поверх compose.yml (lib.sh): образ — на базе образа релиза с утилитой слоя (Dockerfile.service),
-# папка проектов api — учебный форк стратегии только на чтение.
+# папка проектов api — копия учебного форка стратегии в томе стека на запись: сервис пишет в неё файлы карт, учебный
+# форк репозитория только читается, а том уходит вместе со стеком (down.sh, down -v).
 services:
   migrate:
     build:
       dockerfile: test/stack/Dockerfile.service
 
+  # Копия форка в томе — владельцу api (nonroot образа, 65532): busybox образа Postgres стека, нового образа не нужно.
+  projects:
+    image: postgres:16-alpine
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /projects/strategy && cp -a /fixture/. /projects/strategy/ && chown -R 65532:65532 /projects"]
+    volumes:
+      - ../fixtures/strategy:/fixture:ro
+      - projects:/projects
+
   api:
     environment:
       PROJECTS_DIR: /projects
     volumes:
-      - ../fixtures/strategy:/projects/strategy:ro
+      - projects:/projects
+    depends_on:
+      projects:
+        condition: service_completed_successfully
+
+volumes:
+  projects:

@@ -80,6 +80,7 @@ type ExchangeFolderView struct {
 	ReadOnlyReason string             `json:"read_only_reason,omitempty"`
 	Sync           string             `json:"sync"                       enum:"ok,behind,changed,missing"`
 	Loaded         *ExchangeStampView `json:"loaded,omitempty"`
+	WrittenAt      *time.Time         `json:"written_at,omitempty"       doc:"Когда файлы карты последний раз записаны из базы; не записывались — поля нет"`
 }
 
 type ExchangeMapSummaryView struct {
@@ -185,6 +186,7 @@ func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
 	if s.Folder.Loaded != nil {
 		v.Folder.Loaded = &ExchangeStampView{By: s.Folder.Loaded.By, At: s.Folder.Loaded.At}
 	}
+	v.Folder.WrittenAt = s.Folder.WrittenAt
 }
 
 func (v *ExchangeMapCardView) FromCard(c exchange.MapCard) {

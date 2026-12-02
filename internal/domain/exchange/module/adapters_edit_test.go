@@ -84,6 +84,64 @@ func TestProjectAdapter_BeginWriteErrors(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 
+// Запись файлов — под замком папки в транзакции вызывающего: пора ли писать, запись карты и файла правок из базы со
+// временем записи и map.md утилиты, перечень отстающих папок по проекту и карте.
+func TestProjectAdapter_Files(t *testing.T) {
+	t.Parallel()
+	a, m := newProjectPorts(t)
+	at := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
+	source, changes := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n")
+	disk := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
+	behind := &project.MapFolder{
+		ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints(disk), Revision: 1, Sync: project.SyncBehind,
+	}
+	ctx := pgkit.WithTestTx(context.Background())
+	m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(behind, nil).Twice()
+	m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(acme, nil).Once()
+	m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic").Return(disk, nil).Once()
+	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic", source).Return([]byte("# правка\n"), nil).Once()
+	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), "/projects/acme", []project.MapFile{
+		{Name: "docs/xpm/clinic/map.yaml", Data: source},
+		{Name: "docs/xpm/clinic/map.changes.yaml", Data: changes},
+		{Name: "docs/xpm/clinic/map.md", Data: []byte("# правка\n")},
+	}).Return(nil).Once()
+	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
+		return f.Sync == project.SyncOK && f.WrittenRevision == 1 && f.WrittenAt.Equal(at)
+	})).Return(nil).Once()
+
+	due, err := a.BeginFilesWrite(ctx, "p1", "clinic")
+	require.NoError(t, err)
+	require.True(t, due)
+	written, err := a.WriteFiles(ctx, "p1", "clinic", source, changes, at)
+	require.NoError(t, err)
+	require.True(t, written)
+
+	m.folders.EXPECT().ListBehind(mock.Anything).Return([]*project.MapFolder{behind}, nil).Once()
+	keys, err := a.Behind(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []exchange.FolderKey{{ProjectID: "p1", Slug: "clinic"}}, keys)
+	failure := errors.New("db down")
+	m.folders.EXPECT().ListBehind(mock.Anything).Return(nil, failure).Once()
+	_, err = a.Behind(context.Background())
+	require.ErrorIs(t, err, failure)
+}
+
+// Каждая ошибка записи файлов — свой sentinel exchange: project до exchange не доходит; папка не по образцу — нет
+// карты в базе.
+func TestProjectAdapter_FilesErrors(t *testing.T) {
+	t.Parallel()
+	for _, method := range []string{"BeginMapFilesWrite", "WriteMapFiles"} {
+		for _, err := range project.TrustedErrors[method] {
+			require.NotErrorIs(t, mapWriteErr(err), err, "%s: %v reaches exchange", method, err)
+		}
+	}
+	a, _ := newProjectPorts(t)
+	_, err := a.BeginFilesWrite(context.Background(), "p1", "Clinic!")
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+	_, err = a.WriteFiles(context.Background(), "p1", "Clinic!", nil, nil, time.Time{})
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+}
+
 // Итог правки проверяется на снимке форка проекта: файл карты и файл правок — из правки, находки — в типах exchange;
 // ошибки утилиты в карте — ErrEditCheckFailed вместе с находками.
 func TestProjectAdapter_CheckEdit(t *testing.T) {

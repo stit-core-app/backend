@@ -245,7 +245,7 @@ func TestJournalsAdapter(t *testing.T) {
 	}
 }
 
-// Папки карт — доступ, причина, состояние и отметка загрузки как есть; без отметки — nil.
+// Папки карт — доступ, причина, состояние, отметка загрузки и время записи файлов как есть; без отметки — nil.
 func TestProjectAdapter_List(t *testing.T) {
 	t.Parallel()
 	a, m := newProjectPorts(t)
@@ -253,7 +253,7 @@ func TestProjectAdapter_List(t *testing.T) {
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{
 		{Slug: "atlas", Access: project.AccessReadOnly, ReadOnlyReason: "чужая карта", Sync: project.SyncMissing},
-		{Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncOK, Loaded: &project.LoadStamp{By: "агент", At: at}},
+		{Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncOK, Loaded: &project.LoadStamp{By: "агент", At: at}, WrittenAt: &at},
 	}, nil).Once()
 
 	folders, err := a.List(context.Background(), "p1")
@@ -261,7 +261,7 @@ func TestProjectAdapter_List(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []exchange.Folder{
 		{Slug: "atlas", Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"},
-		{Slug: "clinic", Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}},
+		{Slug: "clinic", Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &at},
 	}, folders)
 
 	a, m = newProjectPorts(t)

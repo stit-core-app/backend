@@ -70,8 +70,9 @@ type LoadStamp struct {
 }
 
 // MapFolder — папка одной карты в стратегии: доступ, отпечатки файлов, записанных или загруженных последними, счётчики
-// записей в базе и отметка загрузки. Revision растёт с каждой записью в карту, WrittenRevision — при каком Revision
-// файлы собраны или загружены: меньше — в базе есть записи, которых нет в файлах.
+// записей в базе, отметка загрузки и время записи файлов. Revision растёт с каждой записью в карту, WrittenRevision —
+// при каком Revision файлы записаны или загружены: меньше — в базе есть записи, которых нет в файлах. WrittenAt — когда
+// файлы последний раз записаны из базы, nil — не записывались.
 type MapFolder struct {
 	ID              string
 	ProjectID       string
@@ -82,6 +83,7 @@ type MapFolder struct {
 	Revision        int
 	WrittenRevision int
 	Loaded          *LoadStamp
+	WrittenAt       *time.Time
 	Sync            Sync
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
@@ -187,6 +189,33 @@ func (f *MapFolder) GateWrite(seen *time.Time) error {
 func sameLoad(at, seen time.Time) bool {
 	d := at.Sub(seen)
 	return d < time.Millisecond && d > -time.Millisecond
+}
+
+// Behind — в базе есть записи, которых нет в файлах.
+func (f *MapFolder) Behind() bool { return f.WrittenRevision < f.Revision }
+
+// CompareWrite — сверка диска перед записью файлов written: файл, совпавший с записанным или с тем, что пишется, — не
+// изменение, так запись, прерванная между переименованиями, не останавливает следующую. Состояние не меняется.
+func (f *MapFolder) CompareWrite(disk, written []Fingerprint) Comparison {
+	c := f.Compare(disk)
+	c.Changed = slices.DeleteFunc(c.Changed, func(name string) bool {
+		return slices.Contains(written, disk[slices.IndexFunc(disk, func(d Fingerprint) bool { return d.Name == name })])
+	})
+	return c
+}
+
+// RecordWritten запоминает запись файлов из базы в момент at: отпечатки — диска, где файлы written — новые, файлы
+// догнали базу.
+func (f *MapFolder) RecordWritten(disk, written []Fingerprint, at time.Time) {
+	f.Files = slices.Clone(disk)
+	for i, d := range f.Files {
+		if j := slices.IndexFunc(written, func(w Fingerprint) bool { return w.Name == d.Name }); j >= 0 {
+			f.Files[i] = written[j]
+		}
+	}
+	f.WrittenRevision = f.Revision
+	f.WrittenAt = &at
+	f.Sync = SyncOK
 }
 
 // NoteWrite — в карту записали: счётчик записей растёт, файлы отстают от базы.

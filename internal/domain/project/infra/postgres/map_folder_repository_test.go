@@ -66,6 +66,24 @@ func TestMapFolderRepository(t *testing.T) {
 		require.Error(t, repo.Update(ctx, &broken), "written revision over the revision")
 	})
 
+	t.Run("behind — folders of all projects whose files lag behind; the write time goes and comes back", func(t *testing.T) {
+		behind, err := repo.ListBehind(ctx)
+		require.NoError(t, err)
+		require.Len(t, behind, 1)
+		require.Equal(t, []string{acme.ID, "clinic"}, []string{behind[0].ProjectID, behind[0].Slug})
+		at := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
+		behind[0].RecordWritten(behind[0].Files, nil, at)
+		require.NoError(t, repo.Update(ctx, behind[0]))
+
+		got, err := repo.GetForUpdate(ctx, acme.ID, "clinic")
+		require.NoError(t, err)
+		require.True(t, at.Equal(*got.WrittenAt), "the write time is the folder's, in the database time zone")
+		require.Equal(t, project.SyncOK, got.Sync)
+		none, err := repo.ListBehind(ctx)
+		require.NoError(t, err)
+		require.Empty(t, none)
+	})
+
 	t.Run("list — folders of the project by map address", func(t *testing.T) {
 		atlas, err := project.NewMapFolder(acme.ID, "atlas", project.AccessReadOnly, "чужая карта")
 		require.NoError(t, err)
@@ -109,6 +127,8 @@ func TestMapFolderRepository(t *testing.T) {
 		require.NotErrorIs(t, err, project.ErrNotFound)
 		require.ErrorIs(t, repo.Update(canceled, clinic), context.Canceled)
 		_, err = repo.List(canceled, acme.ID)
+		require.ErrorIs(t, err, context.Canceled)
+		_, err = repo.ListBehind(canceled)
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }

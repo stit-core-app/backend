@@ -1,0 +1,165 @@
+package layertool
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+)
+
+// Build — map.md карты slug, который собирает build утилиты из файла карты source: утилита работает на снимке, где
+// только этот файл, после сверки схем форка (VerifyFork). Карта не собралась — ErrLayerUtilityFailed с причиной.
+func (t *Tool) Build(ctx context.Context, fork, slug string, source []byte) ([]byte, error) {
+	if !validSlug(slug) {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
+	}
+	r, err := t.openFork(fork)
+	if err != nil {
+		return nil, err
+	}
+	err = t.verify(ctx, r)
+	if err = errors.Join(err, r.Close()); err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp(t.cfg.TempDir, "layertool-")
+	if err != nil {
+		return nil, fmt.Errorf("layertool: snapshot: %w", err)
+	}
+	md, err := t.build(ctx, dir, slug, source)
+	return md, errors.Join(err, os.RemoveAll(dir))
+}
+
+func (t *Tool) build(ctx context.Context, dir, slug string, source []byte) ([]byte, error) {
+	folder := filepath.Join(dir, "docs", "xpm", slug)
+	mapFile := filepath.Join(folder, "map.yaml")
+	err := errors.Join(os.MkdirAll(folder, 0o700), os.WriteFile(mapFile, source, 0o600))
+	if err == nil {
+		err = t.runBuild(ctx, dir, mapFile)
+	}
+	var md []byte
+	if err == nil {
+		if md, err = fs.ReadFile(os.DirFS(folder), "map.md"); err != nil {
+			err = fmt.Errorf("%w: build: %w", ErrLayerUtilityFailed, err)
+		}
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case int64(len(md)) > t.cfg.MaxFile:
+		return nil, fmt.Errorf("%w: build: map.md is over %d bytes", ErrLayerUtilityFailed, t.cfg.MaxFile)
+	}
+	return md, nil
+}
+
+// runBuild — build утилиты по карте mapFile снимка dir: код не 0 — ErrLayerUtilityFailed с последней строкой вывода.
+func (t *Tool) runBuild(ctx context.Context, dir, mapFile string) error {
+	ctx, cancel := context.WithTimeout(ctx, t.cfg.Timeout)
+	defer cancel()
+	script := filepath.Join(t.cfg.ToolsDir, "xpm-deep-dive", "scripts", "xpm.py")
+	out := &capped{limit: t.cfg.MaxStdout}
+	cmd := exec.CommandContext(ctx, t.cfg.Python, "-I", "-B", script, "build", "--repo", dir, mapFile) //nolint:gosec // G204: Python и скрипт — из конфигурации образа, снимок — своя временная папка, slug — по образцу; shell нет
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = dir, utilityEnv, out, out, waitDelay
+	err := cmd.Run()
+	switch {
+	case ctx.Err() != nil:
+		return fmt.Errorf("%w: build: %w", ErrLayerUtilityFailed, ctx.Err())
+	case err != nil:
+		return fmt.Errorf("%w: build: %w: %s", ErrLayerUtilityFailed, err, reason(out.buf.String()))
+	}
+	return nil
+}
+
+// Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, так что файл на диске —
+// прежний или новый целиком. Сначала пишутся и сбрасываются на диск все временные файлы, потом идут переименования;
+// на сбое временные файлы убираются. Файл с тем же содержимым не переписывается, права прежнего файла остаются; папки
+// файлов уже есть.
+func (t *Tool) Write(fork string, files []File) error {
+	r, err := t.openFork(fork)
+	if err != nil {
+		return err
+	}
+	return errors.Join(write(r, files), r.Close())
+}
+
+// staged — временный файл, готовый встать на место name.
+type staged struct{ tmp, name string }
+
+func write(r *os.Root, files []File) error {
+	var ready []staged
+	for _, f := range files {
+		s, err := stage(r, f)
+		if s != nil {
+			ready = append(ready, *s)
+		}
+		if err != nil {
+			return errors.Join(err, unstage(r, ready))
+		}
+	}
+	dirs := []string{}
+	for i, s := range ready {
+		if err := r.Rename(s.tmp, s.name); err != nil {
+			return errors.Join(fmt.Errorf("layertool: write %s: %w", s.name, err), unstage(r, ready[i:]))
+		}
+		if dir := path.Dir(s.name); !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	errs := []error{}
+	for _, dir := range dirs {
+		// Папка — на диск после переименований: без этого сбой питания вернул бы прежнее имя. Методы nil *os.File
+		// отдают ErrInvalid, поэтому отказ Open — тоже ошибка.
+		d, err := r.Open(dir)
+		errs = append(errs, err, d.Sync(), d.Close())
+	}
+	return errors.Join(errs...)
+}
+
+// stage — временный файл с содержимым f рядом с ним, сброшенный на диск; nil — файл на месте уже такой. Временный файл,
+// который не дописался, возвращается вместе с ошибкой: его убирает unstage.
+func stage(r *os.Root, f File) (*staged, error) {
+	if f.Absent || path.Clean(f.Name) != f.Name {
+		return nil, fmt.Errorf("layertool: write %s: not a file of the fork to write", f.Name)
+	}
+	mode := fs.FileMode(0o644)
+	switch info, err := r.Stat(f.Name); {
+	case err == nil && info.Mode().IsRegular():
+		old, err := r.ReadFile(f.Name)
+		if err == nil && bytes.Equal(old, f.Data) {
+			return nil, nil
+		}
+		mode = info.Mode().Perm()
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return nil, writeErr(f.Name, err)
+	}
+	tmp := path.Join(path.Dir(f.Name), "."+path.Base(f.Name)+"."+rand.Text()+".tmp")
+	h, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, writeErr(f.Name, err)
+	}
+	_, err = h.Write(f.Data)
+	return &staged{tmp: tmp, name: f.Name}, writeErr(f.Name, errors.Join(err, h.Chmod(mode), h.Sync(), h.Close()))
+}
+
+// writeErr — отказ записи файла name; nil — нет отказа.
+func writeErr(name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("layertool: write %s: %w", name, err)
+}
+
+// unstage убирает временные файлы, которые не встали на место.
+func unstage(r *os.Root, ready []staged) error {
+	errs := []error{}
+	for _, s := range ready {
+		errs = append(errs, r.Remove(s.tmp))
+	}
+	return errors.Join(errs...)
+}

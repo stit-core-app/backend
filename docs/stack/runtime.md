@@ -34,11 +34,10 @@ timerkit), `platformModules` (config, authgate, сессии, brute-force, ау�
 | очистка сессий — `authnkit.session.cleanup` | `SESSION_CLEANUP_INTERVAL=1h` |
 | очистка счётчиков brute-force — `bruteforcekit.cleanup` | `BRUTEFORCE_CLEANUP_INTERVAL=5m` |
 | удаление записей аудита старше `AUDIT_RETENTION_DAYS` (решено: 30 дней) — `auditkit.retention` | раз в час |
+| отставшие файлы карт догоняют базу — `exchange.map_files_catchup` | на старте и `MAP_FILES_CATCHUP_INTERVAL=5m` |
 
-Решено для файлов карт, в коде этого нет: правку в файлы карты пишет отдельный шаг сразу после записи в базу, с
-короткой задержкой, а отставшие файлы тот же шаг дописывает ещё при старте и по расписанию. Период — `config.md`
-§ Optional env, порядок записи — `persistence.md` § Engine. Допущение: шаг — подписчик события правки, а старт и
-расписание — джоб с тем же шагом.
+Правку в файлы карты пишет шаг сразу после коммита правки, а отставшие файлы тот же шаг дописывает при старте и по
+таймеру `exchange.map_files_catchup`; порядок записи — `persistence.md` § Engine.
 
 ## Shutdown
 `fx.StopTimeout` — 30s: HTTP — не больше ⅔ (дефолты `HTTP_SHUTDOWN_DRAIN_DELAY=0s` и

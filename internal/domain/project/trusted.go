@@ -43,6 +43,12 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrReadOnly, ErrFilesChanged, ErrStaleView,
 	},
+	"BeginMapFilesWrite": {ErrNotFound, ErrInvalidMapFolder},
+	"WriteMapFiles": {
+		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
+		ErrFormatVersionMismatch, ErrLayerUtilityFailed,
+	},
+	"BehindMapFolders": {},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -172,4 +178,83 @@ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, see
 		return nil, err
 	}
 	return folder, nil
+}
+
+// BeginMapFilesWrite — папка карты slug проекта под замком строки до конца транзакции вызывающего: true — файлы отстают
+// от базы, пора писать.
+func (t *Trusted) BeginMapFilesWrite(ctx context.Context, projectID, slug string) (bool, error) {
+	if !slugPattern.MatchString(slug) {
+		return false, ErrInvalidMapFolder
+	}
+	var behind bool
+	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		f, err := t.d.Folders.GetForUpdate(txCtx, projectID, slug)
+		if err != nil {
+			return err
+		}
+		behind = f.Behind()
+		return nil
+	})
+	return behind, err
+}
+
+// WriteMapFilesInput — файлы карты slug проекта из базы: файл слоя Source и файл правок Changes (nil — его нет); At —
+// время записи.
+type WriteMapFilesInput struct {
+	ProjectID string
+	Slug      string
+	Source    []byte
+	Changes   []byte
+	At        time.Time
+}
+
+// WriteMapFiles пишет файлы карты из базы в папку проекта в транзакции вызывающего, под замком папки: файл слоя, файл
+// правок и map.md, который собирает утилита слоя. Сначала — сверка с диском: файлы, изменённые или пропавшие мимо
+// приложения, не трогаются, у папки — их состояние, ответ — false. Запись — временный файл и переименование в той же
+// папке; у папки — отпечатки записанного и время записи, файлы догнали базу.
+func (t *Trusted) WriteMapFiles(ctx context.Context, in WriteMapFilesInput) (bool, error) {
+	if !slugPattern.MatchString(in.Slug) {
+		return false, ErrInvalidMapFolder
+	}
+	var written bool
+	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		f, err := t.d.Folders.GetForUpdate(txCtx, in.ProjectID, in.Slug)
+		if err != nil {
+			return err
+		}
+		p, err := t.d.Projects.GetByID(txCtx, in.ProjectID)
+		if err != nil {
+			return err
+		}
+		files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
+		if err != nil {
+			return err
+		}
+		layer := "docs/xpm/" + in.Slug + "/"
+		next := []MapFile{{Name: layer + "map.yaml", Data: in.Source}}
+		if in.Changes != nil {
+			next = append(next, MapFile{Name: layer + "map.changes.yaml", Data: in.Changes})
+		}
+		disk := Fingerprints(files)
+		if c := f.CompareWrite(disk, Fingerprints(next)); c.Missing || len(c.Changed) > 0 {
+			f.NoteDisk(c)
+			return t.d.Folders.Update(txCtx, f)
+		}
+		md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
+		if err != nil {
+			return err
+		}
+		if err := t.d.Fork.Write(txCtx, p.Strategy, append(next, MapFile{Name: layer + "map.md", Data: md})); err != nil {
+			return err
+		}
+		f.RecordWritten(disk, Fingerprints(next), in.At)
+		written = true
+		return t.d.Folders.Update(txCtx, f)
+	})
+	return written && err == nil, err
+}
+
+// BehindMapFolders — папки карт всех проектов, у которых файлы отстают от базы, по проекту и адресу карты.
+func (t *Trusted) BehindMapFolders(ctx context.Context) ([]*MapFolder, error) {
+	return t.d.Folders.ListBehind(ctx)
 }

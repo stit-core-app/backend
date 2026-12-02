@@ -77,6 +77,18 @@ func (r *MapFolderRepository) List(ctx context.Context, projectID string) ([]*pr
 	return out, nil
 }
 
+func (r *MapFolderRepository) ListBehind(ctx context.Context) ([]*project.MapFolder, error) {
+	rows, err := r.q.ListBehindMapFolders(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("map folder repo: list behind: %w", err)
+	}
+	out := make([]*project.MapFolder, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, rowToFolder(row))
+	}
+	return out, nil
+}
+
 func rowToFolder(row db.MapFolder) *project.MapFolder {
 	f := &project.MapFolder{
 		ID: pgkit.UUIDString(row.ID), ProjectID: pgkit.UUIDString(row.ProjectID), Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix),
@@ -89,6 +101,9 @@ func rowToFolder(row db.MapFolder) *project.MapFolder {
 	}
 	if row.LoadedBy != nil {
 		f.Loaded = &project.LoadStamp{By: *row.LoadedBy, At: row.LoadedAt.Time}
+	}
+	if row.WrittenAt.Valid {
+		f.WrittenAt = &row.WrittenAt.Time
 	}
 	return f
 }
@@ -105,6 +120,9 @@ func (r *MapFolderRepository) Update(ctx context.Context, f *project.MapFolder) 
 	}
 	if f.Loaded != nil {
 		params.LoadedBy, params.LoadedAt = &f.Loaded.By, pgtype.Timestamptz{Time: f.Loaded.At, Valid: true}
+	}
+	if f.WrittenAt != nil {
+		params.WrittenAt = pgtype.Timestamptz{Time: *f.WrittenAt, Valid: true}
 	}
 	updatedAt, err := r.q.UpdateMapFolder(ctx, params)
 	if pgkit.IsNoRows(err) {

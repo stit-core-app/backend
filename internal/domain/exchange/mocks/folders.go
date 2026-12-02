@@ -39,6 +39,78 @@ func (_m *MockFolders) EXPECT() *MockFolders_Expecter {
 	return &MockFolders_Expecter{mock: &_m.Mock}
 }
 
+// BeginFilesWrite provides a mock function for the type MockFolders
+func (_mock *MockFolders) BeginFilesWrite(ctx context.Context, projectID string, slug string) (bool, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BeginFilesWrite")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (bool, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) bool); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFolders_BeginFilesWrite_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BeginFilesWrite'
+type MockFolders_BeginFilesWrite_Call struct {
+	*mock.Call
+}
+
+// BeginFilesWrite is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockFolders_Expecter) BeginFilesWrite(ctx interface{}, projectID interface{}, slug interface{}) *MockFolders_BeginFilesWrite_Call {
+	return &MockFolders_BeginFilesWrite_Call{Call: _e.mock.On("BeginFilesWrite", ctx, projectID, slug)}
+}
+
+func (_c *MockFolders_BeginFilesWrite_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockFolders_BeginFilesWrite_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_BeginFilesWrite_Call) Return(b bool, err error) *MockFolders_BeginFilesWrite_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockFolders_BeginFilesWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (bool, error)) *MockFolders_BeginFilesWrite_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // BeginWrite provides a mock function for the type MockFolders
 func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug string, seen *time.Time) (*exchange.Stamp, error) {
 	ret := _mock.Called(ctx, projectID, slug, seen)
@@ -115,6 +187,68 @@ func (_c *MockFolders_BeginWrite_Call) Return(stamp *exchange.Stamp, err error) 
 }
 
 func (_c *MockFolders_BeginWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, seen *time.Time) (*exchange.Stamp, error)) *MockFolders_BeginWrite_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Behind provides a mock function for the type MockFolders
+func (_mock *MockFolders) Behind(ctx context.Context) ([]exchange.FolderKey, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Behind")
+	}
+
+	var r0 []exchange.FolderKey
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]exchange.FolderKey, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []exchange.FolderKey); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.FolderKey)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFolders_Behind_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Behind'
+type MockFolders_Behind_Call struct {
+	*mock.Call
+}
+
+// Behind is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockFolders_Expecter) Behind(ctx interface{}) *MockFolders_Behind_Call {
+	return &MockFolders_Behind_Call{Call: _e.mock.On("Behind", ctx)}
+}
+
+func (_c *MockFolders_Behind_Call) Run(run func(ctx context.Context)) *MockFolders_Behind_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_Behind_Call) Return(folderKeys []exchange.FolderKey, err error) *MockFolders_Behind_Call {
+	_c.Call.Return(folderKeys, err)
+	return _c
+}
+
+func (_c *MockFolders_Behind_Call) RunAndReturn(run func(ctx context.Context) ([]exchange.FolderKey, error)) *MockFolders_Behind_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -326,6 +460,96 @@ func (_c *MockFolders_Record_Call) Return(err error) *MockFolders_Record_Call {
 }
 
 func (_c *MockFolders_Record_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, files []exchange.File, stamp exchange.Stamp) error) *MockFolders_Record_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// WriteFiles provides a mock function for the type MockFolders
+func (_mock *MockFolders) WriteFiles(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time) (bool, error) {
+	ret := _mock.Called(ctx, projectID, slug, source, changes, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WriteFiles")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, projectID, slug, source, changes, at)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, time.Time) bool); ok {
+		r0 = returnFunc(ctx, projectID, slug, source, changes, at)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte, []byte, time.Time) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, source, changes, at)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFolders_WriteFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WriteFiles'
+type MockFolders_WriteFiles_Call struct {
+	*mock.Call
+}
+
+// WriteFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - source []byte
+//   - changes []byte
+//   - at time.Time
+func (_e *MockFolders_Expecter) WriteFiles(ctx interface{}, projectID interface{}, slug interface{}, source interface{}, changes interface{}, at interface{}) *MockFolders_WriteFiles_Call {
+	return &MockFolders_WriteFiles_Call{Call: _e.mock.On("WriteFiles", ctx, projectID, slug, source, changes, at)}
+}
+
+func (_c *MockFolders_WriteFiles_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time)) *MockFolders_WriteFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		var arg4 []byte
+		if args[4] != nil {
+			arg4 = args[4].([]byte)
+		}
+		var arg5 time.Time
+		if args[5] != nil {
+			arg5 = args[5].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_WriteFiles_Call) Return(b bool, err error) *MockFolders_WriteFiles_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockFolders_WriteFiles_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time) (bool, error)) *MockFolders_WriteFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }

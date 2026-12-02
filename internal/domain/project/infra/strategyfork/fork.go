@@ -92,12 +92,40 @@ func (f *Fork) CheckEdit(ctx context.Context, strategy, slug string, edited []pr
 	if f.tool == nil {
 		return nil, errNoProjects
 	}
-	files := make([]layertool.File, len(edited))
-	for i, file := range edited {
-		files[i] = layertool.File{Name: file.Name, Data: file.Data, Absent: file.Absent}
-	}
-	found, err := f.tool.CheckEdit(ctx, strategy, slug, files)
+	found, err := f.tool.CheckEdit(ctx, strategy, slug, forkFiles(edited))
 	return checked(found, err)
+}
+
+// Build — map.md карты slug, который собирает утилита слоя из файла карты source.
+func (f *Fork) Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	md, err := f.tool.Build(ctx, strategy, slug, source)
+	if _, err := checked(nil, err); err != nil {
+		return nil, err
+	}
+	return md, nil
+}
+
+// Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием.
+func (f *Fork) Write(_ context.Context, strategy string, files []project.MapFile) error {
+	if f.tool == nil {
+		return errNoProjects
+	}
+	if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
+		return forkErr(err)
+	}
+	return nil
+}
+
+// forkFiles — файлы карты домена в файлы форка.
+func forkFiles(files []project.MapFile) []layertool.File {
+	out := make([]layertool.File, len(files))
+	for i, file := range files {
+		out[i] = layertool.File{Name: file.Name, Data: file.Data, Absent: file.Absent}
+	}
+	return out
 }
 
 // checked — находки и отказ утилиты в типах домена: находки есть у проверки, которая прошла или нашла в карте ошибки.

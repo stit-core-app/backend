@@ -1,0 +1,177 @@
+package layertool_test
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
+)
+
+// Build собирает map.md утилитой на снимке, где только файл карты: аргументы — build карты снимка, форк не меняется,
+// снимка после сборки нет.
+func TestBuild(t *testing.T) {
+	t.Parallel()
+	record := filepath.Join(t.TempDir(), "call.json")
+	s := newSandbox(t, fake{Build: "# Правка\n", Record: record})
+
+	md, err := s.tool(t).Build(t.Context(), s.fork, "clinic", []byte("xpm: 4\nmap: {name: Правка}\n"))
+
+	require.NoError(t, err)
+	require.Equal(t, "# Правка\n", string(md))
+	data, err := os.ReadFile(record)
+	require.NoError(t, err)
+	var got call
+	require.NoError(t, json.Unmarshal(data, &got))
+	require.Equal(t, []string{"docs/xpm/clinic/map.yaml"}, got.Files, "the snapshot holds the map file only")
+	require.Equal(t, []string{"build", "--repo", got.Dir, filepath.Join(got.Dir, "docs", "xpm", "clinic", "map.yaml")}, got.Args[3:])
+	require.NoFileExists(t, filepath.Join(s.fork, "docs", "xpm", "clinic", "map.md"))
+	disk, err := os.ReadFile(filepath.Join(s.fork, "docs", "xpm", "clinic", "map.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, "xpm: 4\n", string(disk))
+	require.Empty(t, s.snapshots(t))
+}
+
+// Карта не собралась (код утилиты не 0), map.md нет или утилита не уложилась во время — ErrLayerUtilityFailed; slug
+// не по образцу, форк вне папки проектов и схемы форка другого формата — свои отказы. Снимка после нет.
+func TestBuild_Fails(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		fake  fake
+		cfg   func(c *layertool.Config)
+		slug  string
+		fork  func(t *testing.T, s sandbox) string
+		err   error
+		words string
+	}{
+		{name: "not built", fake: fake{Stdout: "не собран: map.yaml не проходит схему\n", Exit: 1}, err: layertool.ErrLayerUtilityFailed, words: "не проходит схему"},
+		{name: "no map.md", fake: fake{}, err: layertool.ErrLayerUtilityFailed, words: "map.md"},
+		{name: "map.md over the limit", fake: fake{Build: "# Правка\n"}, cfg: func(c *layertool.Config) { c.MaxFile = 8 }, err: layertool.ErrLayerUtilityFailed, words: "over 8 bytes"},
+		{name: "no temp directory", fake: fake{Build: "x"}, cfg: func(c *layertool.Config) { c.TempDir = filepath.Join(c.TempDir, "none") }, err: fs.ErrNotExist},
+		{name: "timeout", fake: fake{Build: "x", Sleep: 10_000}, cfg: func(c *layertool.Config) { c.Timeout = 100 * time.Millisecond }, err: context.DeadlineExceeded},
+		{name: "slug", fake: fake{Build: "x"}, slug: "Clinic!", err: layertool.ErrInvalidSlug},
+		{name: "outside", fake: fake{Build: "x"}, fork: func(t *testing.T, _ sandbox) string { return t.TempDir() }, err: layertool.ErrOutsideProjects},
+		{name: "schemas", fake: fake{Build: "x"}, fork: func(t *testing.T, s sandbox) string {
+			writeSchemas(t, s.fork, false)
+			prep := filepath.Join(s.fork, filepath.FromSlash(schemaPaths[1].fork))
+			data, err := os.ReadFile(prep)
+			require.NoError(t, err)
+			writeFile(t, prep, string(data)+"\n")
+			return s.fork
+		}, err: layertool.ErrFormatVersionMismatch},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newSandbox(t, tc.fake)
+			if tc.cfg != nil {
+				tc.cfg(&s.cfg)
+			}
+			fork, slug := s.fork, "clinic"
+			if tc.fork != nil {
+				fork = tc.fork(t, s)
+			}
+			if tc.slug != "" {
+				slug = tc.slug
+			}
+
+			md, err := s.tool(t).Build(t.Context(), fork, slug, []byte("xpm: 4\n"))
+
+			require.ErrorIs(t, err, tc.err)
+			require.ErrorContains(t, err, tc.words)
+			require.Nil(t, md)
+			require.Empty(t, s.snapshots(t))
+		})
+	}
+}
+
+// Запись — временный файл рядом и переименование: новый файл — с правами 0644, прежний — со своими, файл с тем же
+// содержимым не переписывается; временных файлов не остаётся.
+func TestWrite(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	dir := filepath.Join(s.fork, "docs", "xpm", "clinic")
+	same := filepath.Join(dir, "map.comments.yaml")
+	writeFile(t, same, "comments\n")
+	require.NoError(t, os.Chmod(filepath.Join(dir, "map.yaml"), 0o640))
+	before, err := os.Stat(same)
+	require.NoError(t, err)
+
+	err = s.tool(t).Write(s.fork, []layertool.File{
+		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")},
+		{Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")},
+		{Name: "docs/xpm/clinic/map.comments.yaml", Data: []byte("comments\n")},
+	})
+
+	require.NoError(t, err)
+	for name, want := range map[string]struct {
+		data string
+		mode os.FileMode
+	}{"map.yaml": {"xpm: 4\nmap: {name: Правка}\n", 0o640}, "map.md": {"# Правка\n", 0o644}} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err)
+		require.Equal(t, want.data, string(data), name)
+		info, err := os.Stat(filepath.Join(dir, name))
+		require.NoError(t, err)
+		require.Equal(t, want.mode, info.Mode().Perm(), name)
+	}
+	after, err := os.Stat(same)
+	require.NoError(t, err)
+	require.True(t, os.SameFile(before, after), "the file with the same content is not rewritten")
+	require.Equal(t, []string{"map.comments.yaml", "map.md", "map.yaml"}, names(t, dir), "no temp files are left")
+}
+
+// Сбой до переименований — на диске ничего не меняется; сбой переименования — файлы до него новые целиком, его файл —
+// прежний; временных файлов не остаётся. «Файла нет» и путь не по форме — отказ до записи; форк вне папки проектов —
+// свой отказ.
+func TestWrite_Fails(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	tool := s.tool(t)
+	dir := filepath.Join(s.fork, "docs", "xpm", "clinic")
+	edited := layertool.File{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")}
+
+	for _, bad := range []layertool.File{
+		{Name: "docs/xpm/other/map.yaml", Data: []byte("x")},
+		{Name: "docs/xpm/clinic/map.yaml/x", Data: []byte("x")},
+		{Name: "../outside/map.yaml", Data: []byte("x")},
+		{Name: "docs/xpm/clinic/./map.md", Data: []byte("x")},
+		{Name: "docs/xpm/clinic/map.md", Absent: true},
+	} {
+		err := tool.Write(s.fork, []layertool.File{edited, bad})
+		require.Error(t, err, bad.Name)
+		disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
+		require.NoError(t, err)
+		require.Equal(t, "xpm: 4\n", string(disk), "nothing is renamed when a file fails before the renames: %s", bad.Name)
+		require.Equal(t, []string{"map.yaml"}, names(t, dir), bad.Name)
+	}
+
+	writeFile(t, filepath.Join(dir, "map.md", "x"), "x")
+	err := tool.Write(s.fork, []layertool.File{edited, {Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")}})
+	require.ErrorContains(t, err, "write docs/xpm/clinic/map.md")
+	disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, string(edited.Data), string(disk), "a file renamed before the failure is whole")
+	require.Equal(t, []string{"map.md", "map.yaml"}, names(t, dir), "no temp files are left")
+
+	require.ErrorIs(t, tool.Write(t.TempDir(), []layertool.File{edited}), layertool.ErrOutsideProjects)
+}
+
+// names — имена в папке по алфавиту, со скрытыми.
+func names(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Name()
+	}
+	return out
+}

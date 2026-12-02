@@ -99,12 +99,14 @@ func TestLoadProject_Errors(t *testing.T) {
 }
 
 var (
-	at     = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	clinic = exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: exchange.Folder{
-		Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at},
+	at        = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	writtenAt = at.Add(time.Hour)
+	clinic    = exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: exchange.Folder{
+		Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &writtenAt,
 	}}
 	clinicJS = `{"map":"clinic","ref":"xpm:map:clinic","name":"Запись к врачу","status":"draft","version":4,` +
-		`"folder":{"access":"editable","sync":"ok","loaded":{"by":"агент","at":"2026-01-01T12:00:00Z"}}`
+		`"folder":{"access":"editable","sync":"ok","loaded":{"by":"агент","at":"2026-01-01T12:00:00Z"},` +
+		`"written_at":"2026-01-01T13:00:00Z"}`
 )
 
 // Карта без правок — без последней правки, карта с правками — с ней и числом неразобранных.

@@ -1,0 +1,51 @@
+package exchange
+
+import "context"
+
+// WriteBehindMaps — файлы карт всех проектов догоняют базу: при старте сервиса и по таймеру. Отказ одной карты — в
+// лог, остальные пишутся.
+func (uc *Usecase) WriteBehindMaps(ctx context.Context) error {
+	folders, err := uc.d.Folders.Behind(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range folders {
+		uc.writeFiles(ctx, f.ProjectID, f.Slug)
+	}
+	return nil
+}
+
+// writeFiles — файлы карты slug проекта догоняют базу шагом после записи в неё: отказ записанного не отменяет — он в
+// логе, а файлы допишет таймер.
+func (uc *Usecase) writeFiles(ctx context.Context, projectID, slug string) {
+	if err := uc.mapFiles(ctx, projectID, slug); err != nil {
+		uc.d.Log.Warn(ctx, "map files not written", "project_id", projectID, "map", slug, "error", err)
+	}
+}
+
+// mapFiles — под замком папки: файлы отстают от базы — карта и файл правок из базы и map.md ложатся в папку проекта.
+func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
+	return uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		behind, err := uc.d.Folders.BeginFilesWrite(txCtx, projectID, slug)
+		if err != nil || !behind {
+			return err
+		}
+		m, err := uc.d.MapRead.Map(txCtx, projectID, slug)
+		if err != nil {
+			return err
+		}
+		changes, err := uc.d.Changes.File(txCtx, projectID, slug)
+		if err != nil {
+			return err
+		}
+		written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, m.Source, changes, uc.d.Clock.Now())
+		switch {
+		case err != nil:
+		case written:
+			uc.d.Log.Info(txCtx, "map files written", "project_id", projectID, "map", slug)
+		default:
+			uc.d.Log.Warn(txCtx, "map files changed outside the application: not written", "project_id", projectID, "map", slug)
+		}
+		return err
+	})
+}

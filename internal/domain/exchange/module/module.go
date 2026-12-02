@@ -5,6 +5,8 @@ import (
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	exchangehttp "git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http"
+	appconfig "git.stit.tech/stit-core-app/backend/internal/platform/config"
+	"git.stit.tech/stit-core/golibinfra/timerkit"
 )
 
 var Module = fx.Module(
@@ -28,4 +30,10 @@ var Module = fx.Module(
 		exchangehttp.NewHandler,
 		func(u *exchange.Usecase) exchangehttp.Usecase { return u },
 	),
+	timerkit.ProvideJob(newWriteFilesJob),
 )
+
+// newWriteFilesJob — файлы карт догоняют базу при старте сервиса и по таймеру MAP_FILES_CATCHUP_INTERVAL.
+func newWriteFilesJob(uc *exchange.Usecase, a *appconfig.App) timerkit.Job {
+	return timerkit.Job{Name: "exchange.map_files_catchup", Interval: a.MapFilesCatchupInterval, RunOnStart: true, Run: uc.WriteBehindMaps}
+}

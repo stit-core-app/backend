@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"go.uber.org/fx"
 
@@ -25,6 +26,8 @@ type App struct {
 	// ProjectsDir — папка проектов: форки стратегии заказчиков, абсолютный путь. Пусто — сервис работает, а подключить
 	// проект нельзя.
 	ProjectsDir string `envconfig:"PROJECTS_DIR"`
+	// MapFilesCatchupInterval — как часто файлы карт, которые отстают от базы, догоняют её; первый раз — на старте.
+	MapFilesCatchupInterval time.Duration `default:"5m" envconfig:"MAP_FILES_CATCHUP_INTERVAL"`
 }
 
 // Env — окружение сервиса (APP_ENV): вне Dev старт не пускает небезопасную конфигурацию (Guard).

@@ -388,6 +388,11 @@
               "missing"
             ],
             "type": "string"
+          },
+          "written_at": {
+            "description": "Когда файлы карты последний раз записаны из базы; не записывались — поля нет",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [

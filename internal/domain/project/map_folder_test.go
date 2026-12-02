@@ -256,3 +256,65 @@ func TestMapFolder_NoteWrite(t *testing.T) {
 	require.Equal(t, 2, f.WrittenRevision)
 	require.Equal(t, project.SyncBehind, f.Sync)
 }
+
+// Файлы отстают от базы, пока записанный счётчик меньше счётчика записей.
+func TestMapFolder_Behind(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	require.False(t, f.Behind())
+	f.NoteWrite()
+	require.True(t, f.Behind())
+}
+
+// Перед записью файл, совпавший с записанным или с тем, что пишется, — не изменение; другой — изменение, без файла
+// слоя файлов нет. Состояние папки сверка не меняет.
+func TestMapFolder_CompareWrite(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	written := []project.Fingerprint{
+		{Name: "docs/xpm/clinic/map.yaml", SHA256: "m2"}, {Name: "docs/xpm/clinic/map.changes.yaml", SHA256: "c2"},
+	}
+	tests := []struct {
+		name string
+		disk map[string]string
+		want project.Comparison
+	}{
+		{"as recorded", map[string]string{"map.yaml": "m1", "prep.yaml": "p1"}, project.Comparison{Changed: []string{}}},
+		{"written before a failure", map[string]string{"map.yaml": "m2", "map.changes.yaml": "c2", "prep.yaml": "p1"}, project.Comparison{Changed: []string{}}},
+		{"map edited by hand", map[string]string{"map.yaml": "m3", "prep.yaml": "p1"}, project.Comparison{Changed: []string{"docs/xpm/clinic/map.yaml"}}},
+		{"changes of another hand", map[string]string{"map.yaml": "m1", "map.changes.yaml": "c3", "prep.yaml": "p1"}, project.Comparison{Changed: []string{"docs/xpm/clinic/map.changes.yaml"}}},
+		{"prep edited", map[string]string{"map.yaml": "m2", "prep.yaml": "p2"}, project.Comparison{Changed: []string{".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"}}},
+		{"no map file", map[string]string{"prep.yaml": "p1"}, project.Comparison{Missing: true, Changed: []string{"docs/xpm/clinic/map.yaml"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, f.CompareWrite(disk(tc.disk), written))
+		})
+	}
+	before := *loadedFolder(t)
+	f.CompareWrite(disk(nil), written)
+	require.Equal(t, &before, f, "the comparison does not change the folder")
+}
+
+// Запись файлов из базы: отпечатки — диска, где записанные файлы новые, время записи, счётчики сравнялись, файлы в
+// порядке; папка держит свою копию отпечатков.
+func TestMapFolder_RecordWritten(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	f.NoteWrite()
+	f.NoteWrite()
+	onDisk := disk(map[string]string{"map.yaml": "m1", "map.comments.yaml": "k1", "prep.yaml": "p1"})
+	at := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
+
+	f.RecordWritten(onDisk, []project.Fingerprint{
+		{Name: "docs/xpm/clinic/map.yaml", SHA256: "m2"}, {Name: "docs/xpm/clinic/map.changes.yaml", SHA256: "c1"},
+	}, at)
+
+	require.Equal(t, disk(map[string]string{"map.yaml": "m2", "map.changes.yaml": "c1", "map.comments.yaml": "k1", "prep.yaml": "p1"}), f.Files)
+	require.Equal(t, []int{2, 2}, []int{f.Revision, f.WrittenRevision})
+	require.Equal(t, &at, f.WrittenAt)
+	require.Equal(t, project.SyncOK, f.Sync)
+	onDisk[0].SHA256 = "x"
+	require.Equal(t, "m2", f.Files[0].SHA256, "the folder keeps its own copy")
+}

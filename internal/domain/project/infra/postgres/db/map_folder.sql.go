@@ -84,6 +84,50 @@ func (q *Queries) InsertMapFolder(ctx context.Context, arg InsertMapFolderParams
 	return i, err
 }
 
+const listBehindMapFolders = `-- name: ListBehindMapFolders :many
+SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
+       loaded_by, loaded_at, sync, created_at, updated_at, written_at
+FROM map_folders
+WHERE sync = 'behind'
+ORDER BY project_id, map_ref
+`
+
+func (q *Queries) ListBehindMapFolders(ctx context.Context) ([]MapFolder, error) {
+	rows, err := q.db.Query(ctx, listBehindMapFolders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MapFolder
+	for rows.Next() {
+		var i MapFolder
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.MapRef,
+			&i.Access,
+			&i.ReadOnlyReason,
+			&i.FileNames,
+			&i.FileHashes,
+			&i.Revision,
+			&i.WrittenRevision,
+			&i.LoadedBy,
+			&i.LoadedAt,
+			&i.Sync,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.WrittenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMapFolders = `-- name: ListMapFolders :many
 SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
        loaded_by, loaded_at, sync, created_at, updated_at, written_at
@@ -131,7 +175,7 @@ func (q *Queries) ListMapFolders(ctx context.Context, projectID pgtype.UUID) ([]
 const updateMapFolder = `-- name: UpdateMapFolder :one
 UPDATE map_folders
 SET file_names = $2, file_hashes = $3, revision = $4, written_revision = $5, loaded_by = $6, loaded_at = $7,
-    sync = $8, updated_at = NOW()
+    sync = $8, written_at = $9, updated_at = NOW()
 WHERE id = $1
 RETURNING updated_at
 `
@@ -145,6 +189,7 @@ type UpdateMapFolderParams struct {
 	LoadedBy        *string
 	LoadedAt        pgtype.Timestamptz
 	Sync            string
+	WrittenAt       pgtype.Timestamptz
 }
 
 func (q *Queries) UpdateMapFolder(ctx context.Context, arg UpdateMapFolderParams) (pgtype.Timestamptz, error) {
@@ -157,6 +202,7 @@ func (q *Queries) UpdateMapFolder(ctx context.Context, arg UpdateMapFolderParams
 		arg.LoadedBy,
 		arg.LoadedAt,
 		arg.Sync,
+		arg.WrittenAt,
 	)
 	var updated_at pgtype.Timestamptz
 	err := row.Scan(&updated_at)

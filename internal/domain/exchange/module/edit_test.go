@@ -77,7 +77,7 @@ func newEditDB(t *testing.T) *editDB {
 	journals2 := newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: journals, Codec: changesfile.New(), Tx: tx}))
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Maps: maps2, Journals: journals2,
-		Editor: maps2, Changes: journals2, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
+		MapRead: maps2, Editor: maps2, Changes: journals2, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
 		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
 	ctx := identitytest.Admin(analyst.ID)
@@ -121,7 +121,16 @@ func TestEditMap_Database(t *testing.T) {
 	}}, fork.edited, "the utility checks the map and the journal of the edit")
 	loaded, err := folders.List(context.Background(), acme.ID)
 	require.NoError(t, err)
-	require.Equal(t, 1, loaded[0].Revision)
+	require.Equal(t, []any{1, 1, project.SyncOK}, []any{loaded[0].Revision, loaded[0].WrittenRevision, loaded[0].Sync},
+		"the files caught up with the base right after the edit")
+	require.True(t, at.Equal(*loaded[0].WrittenAt))
+	require.Equal(t, map[string]string{
+		"docs/xpm/clinic/map.yaml": string(m.Source), "docs/xpm/clinic/map.changes.yaml": string(j.Source), "docs/xpm/clinic/map.md": "# clinic\n",
+	}, map[string]string{
+		"docs/xpm/clinic/map.yaml":         string(fork.files["docs/xpm/clinic/map.yaml"]),
+		"docs/xpm/clinic/map.changes.yaml": string(fork.files["docs/xpm/clinic/map.changes.yaml"]),
+		"docs/xpm/clinic/map.md":           string(fork.files["docs/xpm/clinic/map.md"]),
+	}, "the map, the journal and map.md of the base are in the folder")
 
 	again, err := uc.EditMap(ctx, add)
 	require.NoError(t, err)

@@ -1,10 +1,11 @@
 """Карты КПО из учебного форка: подключить проект, загрузить карты из файлов, прочитать и править.
 
-Учебный форк смонтирован в стек e2e как /projects/strategy (test/stack/compose.service.yml),
-загрузка и итог правки проверяет утилита слоя образа.
+Копия учебного форка лежит в томе стека e2e как /projects/strategy (test/stack/compose.service.yml):
+сервис пишет в неё файлы карт; загрузку и итог правки проверяет утилита слоя образа.
 """
 
 import uuid
+from datetime import datetime
 
 import pytest
 
@@ -99,3 +100,22 @@ def test_edit_map(admin: Api) -> None:
     edited = admin.expect("GET", path, expected=200).json()["data"]
     assert edited["version"] == done["version"]
     assert "Звонок пациента" in edited["source"]
+    assert edited["folder"]["sync"] == "ok", "the files caught up with the base after the edit"
+    assert edited["folder"]["written_at"]
+
+    # Следующая правка сверяет диск с записанным: файлы на диске — те, что записал сервис.
+    rename = {
+        "action": "edit",
+        "target": {"ref": item["ref"], "field": "name"},
+        "value": "Звонок в клинику",
+        "expected_version": done["version"],
+        "seen_load": view["folder"]["loaded"]["at"],
+        "request_id": str(uuid.uuid4()),
+    }
+    renamed = admin.expect("POST", f"{path}/changes", json=rename, expected=200).json()["data"]
+    assert renamed["version"] == done["version"] + 1
+    after = admin.expect("GET", path, expected=200).json()["data"]
+    assert "Звонок в клинику" in after["source"]
+    assert after["folder"]["sync"] == "ok"
+    written = [datetime.fromisoformat(f["written_at"]) for f in (edited["folder"], after["folder"])]
+    assert written[1] >= written[0]

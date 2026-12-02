@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,8 +30,10 @@ import (
 	"git.stit.tech/stit-core/golibinfra/testkit"
 )
 
-// memoryFork — форк в памяти: файлы карты clinic по порядку MapFiles и проверка утилитой без находок.
+// memoryFork — форк в памяти: файлы карты clinic по порядку MapFiles, проверка утилитой без находок, map.md — заголовок
+// карты, запись файлов — в память.
 type memoryFork struct {
+	mu     sync.Mutex // запросы правки читают и пишут файлы из своих горутин, порядок им даёт только замок папки в базе
 	files  map[string][]byte
 	edited [][]project.MapFile // файлы снимков проверки правок по порядку
 	refuse bool                // проверка правки находит в карте ошибки
@@ -41,6 +44,8 @@ func (f *memoryFork) Inspect(_ context.Context, path string) (string, error) { r
 func (f *memoryFork) Maps(context.Context, string) ([]string, error) { return []string{"clinic"}, nil }
 
 func (f *memoryFork) ReadMap(_ context.Context, _, slug string) ([]project.MapFile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	out := []project.MapFile{}
 	for _, name := range project.MapFiles(slug) {
 		data, ok := f.files[name]
@@ -55,12 +60,27 @@ func (f *memoryFork) Check(ctx context.Context, strategy, slug string) ([]projec
 }
 
 func (f *memoryFork) CheckEdit(_ context.Context, _, _ string, edited []project.MapFile) ([]project.Finding, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.edited = append(f.edited, edited)
 	if f.refuse {
 		return []project.Finding{{Code: "XPM-S03", Severity: "error", Message: "нет узла", File: "map.yaml"}},
 			fmt.Errorf("%w: clinic", project.ErrLayerCheckFailed)
 	}
 	return []project.Finding{}, nil
+}
+
+func (f *memoryFork) Build(_ context.Context, _, slug string, _ []byte) ([]byte, error) {
+	return []byte("# " + slug + "\n"), nil
+}
+
+func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, file := range files {
+		f.files[file.Name] = file.Data
+	}
+	return nil
 }
 
 const changes = `context: 1

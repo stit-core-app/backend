@@ -21,7 +21,8 @@ import (
 type utility struct {
 	Stdout string `json:"stdout"`
 	Exit   int    `json:"exit"`
-	Echo   bool   `json:"echo"` // находка, чей текст — карта, которую получила утилита
+	Echo   bool   `json:"echo"`  // находка, чей текст — карта, которую получила утилита
+	Build  string `json:"build"` // map.md, который build кладёт рядом с картой
 }
 
 func TestMain(m *testing.M) {
@@ -49,6 +50,9 @@ func runUtility(script string) int {
 			return 3
 		}
 		out = string(echo)
+	}
+	if u.Build != "" && os.WriteFile(filepath.Join(filepath.Dir(os.Args[len(os.Args)-1]), "map.md"), []byte(u.Build), 0o600) != nil {
+		return 3
 	}
 	os.Stdout.WriteString(out)
 	return u.Exit
@@ -159,4 +163,45 @@ func TestCheckEdit(t *testing.T) {
 	require.NoError(t, err)
 	_, err = none.CheckEdit(t.Context(), "/projects/strategy", "clinic", edited)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}
+
+// map.md собирает утилита из файла карты; сбой утилиты, папка не по образцу и форк без папки проектов — свои sentinel
+// домена.
+func TestBuild(t *testing.T) {
+	t.Parallel()
+	f, fork := checkFork(t, utility{Build: "# Запись к врачу\n"})
+
+	md, err := f.Build(t.Context(), fork, "clinic", []byte("xpm: 4\n"))
+
+	require.NoError(t, err)
+	require.Equal(t, "# Запись к врачу\n", string(md))
+	f, fork = checkFork(t, utility{Exit: 1})
+	_, err = f.Build(t.Context(), fork, "clinic", []byte("xpm: 4\n"))
+	require.ErrorIs(t, err, project.ErrLayerUtilityFailed)
+	_, err = f.Build(t.Context(), fork, "Clinic", []byte("xpm: 4\n"))
+	require.ErrorIs(t, err, project.ErrInvalidMapFolder)
+
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	_, err = none.Build(t.Context(), "/projects/strategy", "clinic", nil)
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}
+
+// Файлы ложатся в форк; форк вне папки проектов и сервис без папки проектов — свои sentinel домена.
+func TestWrite(t *testing.T) {
+	t.Parallel()
+	f, fork := checkFork(t, utility{})
+
+	err := f.Write(t.Context(), fork, []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("# Запись\n")}})
+
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "clinic", "map.md"))
+	require.NoError(t, err)
+	require.Equal(t, "# Запись\n", string(data))
+	err = f.Write(t.Context(), t.TempDir(), []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("x")}})
+	require.ErrorIs(t, err, project.ErrOutsideProjects)
+
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	require.ErrorIs(t, none.Write(t.Context(), "/projects/strategy", nil), project.ErrStrategyUnavailable)
 }
