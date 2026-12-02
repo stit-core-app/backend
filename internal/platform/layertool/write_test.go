@@ -97,8 +97,9 @@ func TestBuild_Fails(t *testing.T) {
 	}
 }
 
-// Запись — временный файл рядом и переименование: новый файл — с правами 0644, прежний — со своими, файл с тем же
-// содержимым не переписывается; временных файлов не остаётся.
+// Запись — временный файл рядом и переименование: прежний файл — со своими правами, новый — с правами первого файла
+// записи в своей папке, который уже есть, а без такого — 0644; файл с тем же содержимым не переписывается; временных
+// файлов не остаётся.
 func TestWrite(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t, fake{})
@@ -106,20 +107,21 @@ func TestWrite(t *testing.T) {
 	same := filepath.Join(dir, "map.comments.yaml")
 	writeFile(t, same, "comments\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "map.yaml"), 0o640))
+	require.NoError(t, os.Chmod(same, 0o600))
 	before, err := os.Stat(same)
 	require.NoError(t, err)
 
 	err = s.tool(t).Write(t.Context(), s.fork, []layertool.File{
 		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")},
-		{Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")},
 		{Name: "docs/xpm/clinic/map.comments.yaml", Data: []byte("comments\n")},
+		{Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")},
 	}, nil)
 
 	require.NoError(t, err)
 	for name, want := range map[string]struct {
 		data string
 		mode os.FileMode
-	}{"map.yaml": {"xpm: 4\nmap: {name: Правка}\n", 0o640}, "map.md": {"# Правка\n", 0o644}} {
+	}{"map.yaml": {"xpm: 4\nmap: {name: Правка}\n", 0o640}, "map.md": {"# Правка\n", 0o640}} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		require.NoError(t, err)
 		require.Equal(t, want.data, string(data), name)
@@ -131,6 +133,13 @@ func TestWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, os.SameFile(before, after), "the file with the same content is not rewritten")
 	require.Equal(t, []string{"map.comments.yaml", "map.md", "map.yaml"}, names(t, dir), "no temp files are left")
+
+	other := filepath.Join(s.fork, "docs", "xpm", "other")
+	require.NoError(t, os.Mkdir(other, 0o755))
+	require.NoError(t, s.tool(t).Write(t.Context(), s.fork, []layertool.File{{Name: "docs/xpm/other/map.md", Data: []byte("# Другая\n")}}, nil))
+	info, err := os.Stat(filepath.Join(other, "map.md"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o644), info.Mode().Perm(), "no file of the write is there: 0644")
 }
 
 // Сбой до переименований — на диске ничего не меняется; сбой переименования — файлы до него новые целиком, его файл —

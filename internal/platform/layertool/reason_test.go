@@ -27,3 +27,15 @@ func TestCheck_UtilityReason(t *testing.T) {
 	require.True(t, utf8.ValidString(reason))
 	require.Len(t, reason, 299, "300 bytes without the cut letter")
 }
+
+// Значения карты в кавычках в причину отказа сборки не попадают: причину пишет лог.
+func TestBuild_ReasonWithoutValues(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{Stdout: "не собран: map.yaml не проходит схему\nlanes.0.name: 'Звонок пациенту' is not of type \"integer\"\n", Exit: 1})
+
+	_, err := s.tool(t).Build(t.Context(), s.fork, "clinic", []byte("xpm: 4\n"))
+
+	require.ErrorIs(t, err, layertool.ErrLayerUtilityFailed)
+	require.ErrorContains(t, err, "lanes.0.name: '…' is not of type '…'")
+	require.NotContains(t, err.Error(), "Звонок")
+}

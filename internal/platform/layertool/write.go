@@ -2,6 +2,7 @@ package layertool
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -83,7 +84,8 @@ func (t *Tool) runBuild(ctx context.Context, dir, mapFile string) error {
 // Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, так что файл на диске —
 // прежний или новый целиком. Сначала пишутся и сбрасываются на диск все временные файлы, потом идут переименования и
 // сброс папок на диск; на сбое до переименований временные файлы убираются, отказ сброса папок — в лог: файлы уже на
-// месте. Файл с тем же содержимым не переписывается, права прежнего файла остаются; папки файлов уже есть. seen —
+// месте. Файл с тем же содержимым не переписывается, права прежнего файла остаются, новый файл — с правами первого
+// файла записи в той же папке, который уже есть, иначе 0644; папки файлов уже есть. seen —
 // sha256 файлов на диске, по которым сверили запись (пусто — файла не было): файл, который с тех пор изменился, пропал
 // или появился, — ErrFileChanged до переименований.
 func (t *Tool) Write(ctx context.Context, fork string, files []File, seen map[string]string) error {
@@ -99,8 +101,9 @@ type staged struct{ tmp, name string }
 
 func (t *Tool) write(ctx context.Context, r *os.Root, files []File, seen map[string]string) error {
 	var ready []staged
+	modes := map[string]fs.FileMode{}
 	for _, f := range files {
-		s, err := stage(r, f)
+		s, err := stage(r, f, modes)
 		if s != nil {
 			ready = append(ready, *s)
 		}
@@ -139,19 +142,22 @@ func (t *Tool) write(ctx context.Context, r *os.Root, files []File, seen map[str
 }
 
 // stage — временный файл с содержимым f рядом с ним, сброшенный на диск; nil — файл на месте уже такой. Временный файл,
-// который не дописался, возвращается вместе с ошибкой: его убирает unstage.
-func stage(r *os.Root, f File) (*staged, error) {
+// который не дописался, возвращается вместе с ошибкой: его убирает unstage. modes — права первого файла записи, который
+// уже есть, по папкам: с ними пишется новый файл той же папки.
+func stage(r *os.Root, f File, modes map[string]fs.FileMode) (*staged, error) {
 	if f.Absent || path.Clean(f.Name) != f.Name {
 		return nil, fmt.Errorf("layertool: write %s: not a file of the fork to write", f.Name)
 	}
-	mode := fs.FileMode(0o644)
+	dir := path.Dir(f.Name)
+	mode := cmp.Or(modes[dir], 0o644)
 	switch info, err := r.Stat(f.Name); {
 	case err == nil && info.Mode().IsRegular():
+		mode = info.Mode().Perm()
+		modes[dir] = cmp.Or(modes[dir], mode)
 		old, err := r.ReadFile(f.Name)
 		if err == nil && bytes.Equal(old, f.Data) {
 			return nil, nil
 		}
-		mode = info.Mode().Perm()
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, writeErr(f.Name, err)
 	}

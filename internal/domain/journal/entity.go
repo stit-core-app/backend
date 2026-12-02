@@ -91,6 +91,8 @@ func invalid(c Change, n int, changes []Change) string {
 		return "at, by or action not by the schema"
 	case len(c.Refs) == 0 || slices.ContainsFunc(c.Refs, func(r string) bool { return !refPattern.MatchString(r) }):
 		return "no items or an item address not by the schema"
+	case strings.ContainsRune(c.By, 0) || slices.ContainsFunc(c.Refs, func(r string) bool { return strings.ContainsRune(r, 0) }):
+		return "the author or an item address with the NUL character"
 	case slices.ContainsFunc(c.Items, func(it Item) bool { return withNUL(it.Before) || withNUL(it.After) }):
 		return "a value with the NUL character"
 	case !slices.Contains([]string{"", StateAssumed, StateCollision, StateConfirmed, StateRejected}, c.State):
@@ -119,7 +121,7 @@ func withNUL(v json.RawMessage) bool {
 
 func decidedBy(d Decision, n int, changes []Change) bool {
 	return d.N > n && d.N <= len(changes) && slices.Contains([]string{ActionConfirm, ActionReject}, changes[d.N-1].Action) &&
-		validAt(d.At) && strings.TrimSpace(d.By) != ""
+		validAt(d.At) && strings.TrimSpace(d.By) != "" && !strings.ContainsRune(d.By, 0)
 }
 
 func validAt(at string) bool {

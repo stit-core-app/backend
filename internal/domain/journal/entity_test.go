@@ -59,7 +59,7 @@ func TestNewJournal_NoFile(t *testing.T) {
 }
 
 // Не по схеме — ErrInvalidJournal: адрес другой карты, номера не по порядку с 1, значения не по образцам или с символом
-// NUL, статус и разбор не друг к другу.
+// NUL (его не держат строки базы: подпись, адрес, значение), статус и разбор не друг к другу.
 func TestNewJournal_Invalid(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -76,9 +76,11 @@ func TestNewJournal_Invalid(t *testing.T) {
 		{"at not in the calendar", "clinic", func(d *journal.Document) { d.Changes[0].At = "2026-02-30T14:05:00Z" }},
 		{"at with a comma fraction", "clinic", func(d *journal.Document) { d.Changes[0].At = "2026-11-29T14:05:00,5+03:00" }},
 		{"blank by", "clinic", func(d *journal.Document) { d.Changes[0].By = " " }},
+		{"NUL in by", "clinic", func(d *journal.Document) { d.Changes[0].By = "агент\x00" }},
 		{"action not a slug", "clinic", func(d *journal.Document) { d.Changes[0].Action = "Rename" }},
 		{"no items", "clinic", func(d *journal.Document) { d.Changes[0].Refs = nil }},
 		{"item address", "clinic", func(d *journal.Document) { d.Changes[1].Refs[1] = "point 1" }},
+		{"NUL in an item address", "clinic", func(d *journal.Document) { d.Changes[1].Refs[1] += "\x00" }},
 		{"NUL in a value", "clinic", func(d *journal.Document) {
 			d.Changes[0].Items = []journal.Item{{
 				Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"a"`), After: json.RawMessage(`"a\u0000"`),
@@ -97,6 +99,7 @@ func TestNewJournal_Invalid(t *testing.T) {
 		{"decided by a change that is not confirm or reject", "clinic", func(d *journal.Document) { d.Changes[1].Decided.N = 4 }},
 		{"decided at", "clinic", func(d *journal.Document) { d.Changes[1].Decided.At = "вчера" }},
 		{"decided by blank", "clinic", func(d *journal.Document) { d.Changes[1].Decided.By = "" }},
+		{"NUL in decided by", "clinic", func(d *journal.Document) { d.Changes[1].Decided.By = "агент\x00" }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

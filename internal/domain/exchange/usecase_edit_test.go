@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -493,5 +494,28 @@ func TestEditMap_CheckRefusalLogged(t *testing.T) {
 	entry, ok := rec.Find(slog.LevelWarn, "map edit refused by the layer check")
 	require.True(t, ok)
 	require.Equal(t, []any{"XPM-S03", "CTX-N01"}, entry.KV["codes"])
+	require.Equal(t, []string{"p1", "clinic"}, []string{entry.Str("project_id"), entry.Str("map")})
+}
+
+// Правка рвёт ссылки карты: кто ссылается — в логе с адресом карты, ответ — тот же отказ.
+func TestEditMap_BrokenReferenceLogged(t *testing.T) {
+	t.Parallel()
+	rec := logtest.Capture()
+	uc, m := newLoggedUC(t, rec)
+	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
+	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+	arrangeLock(m)
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
+	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
+	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).
+		Return(nil, fmt.Errorf("%w: point 17: no lane patient", exchange.ErrBrokenReference)).Once()
+
+	_, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
+
+	require.ErrorIs(t, err, exchange.ErrBrokenReference)
+	entry, ok := rec.Find(slog.LevelWarn, "map edit refused: broken references")
+	require.True(t, ok)
+	require.Contains(t, entry.Str("reason"), "point 17: no lane patient")
 	require.Equal(t, []string{"p1", "clinic"}, []string{entry.Str("project_id"), entry.Str("map")})
 }

@@ -51,6 +51,10 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 		out, err = uc.edit(txCtx, in, by, hash)
 		return err
 	})
+	if errors.Is(err, ErrBrokenReference) {
+		// Кто ссылается — только здесь: Detail ответа постоянный, а причину отказа 4xx httpkit в лог не пишет.
+		uc.d.Log.Warn(ctx, "map edit refused: broken references", "project_id", in.ProjectID, "map", in.Slug, "reason", err.Error())
+	}
 	if err != nil {
 		return nil, err
 	}

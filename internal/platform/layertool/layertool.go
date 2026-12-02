@@ -225,10 +225,14 @@ func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string, names []st
 // maxReason — сколько байт причины сбоя утилиты идёт в ошибку и лог.
 const maxReason = 300
 
-// reason — последняя непустая строка stderr утилиты (у трассировки Python — само исключение), не длиннее maxReason байт.
+// quoted — значение в кавычках в строке вывода утилиты: так значения карты пишут jsonschema и Python.
+var quoted = regexp.MustCompile(`'[^'\n]*'|"[^"\n]*"`)
+
+// reason — последняя непустая строка stderr утилиты (у трассировки Python — само исключение) без значений в кавычках —
+// это значения карты, а причина уходит в лог, — не длиннее maxReason байт.
 func reason(stderr string) string {
 	lines := strings.Split(strings.TrimSpace(stderr), "\n")
-	last := lines[len(lines)-1]
+	last := quoted.ReplaceAllString(lines[len(lines)-1], "'…'")
 	if len(last) > maxReason {
 		last = strings.ToValidUTF8(last[:maxReason], "")
 	}

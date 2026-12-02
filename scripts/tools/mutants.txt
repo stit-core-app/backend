@@ -6199,8 +6199,8 @@ internal/platform/layertool/layertool.go
 
 ## LT64 platform/layertool — reason: в ошибке вся трассировка
 internal/platform/layertool/layertool.go
-- last := lines[len(lines)-1]
-+ last := strings.Join(lines, "\n")
+- last := quoted.ReplaceAllString(lines[len(lines)-1], "'…'")
++ last := quoted.ReplaceAllString(strings.Join(lines, "\n"), "'…'")
 
 ## project-102 strategyfork — Check: файлы проверки не доходят до домена
 internal/domain/project/infra/strategyfork/fork.go
@@ -7132,3 +7132,53 @@ internal/domain/xpm/infra/mapfile/elements.go
 - 	editValues(c, out)
 + for _, c := range n.Content {
 + 	editValues(c, map[*yaml.Node]string{})
+
+## journal-422 entity — invalid: NUL в подписи правки принят
+internal/domain/journal/entity.go
+- case strings.ContainsRune(c.By, 0) || slices.ContainsFunc(c.Refs, func(r string) bool { return strings.ContainsRune(r, 0) }):
++ case slices.ContainsFunc(c.Refs, func(r string) bool { return strings.ContainsRune(r, 0) }):
+
+## journal-423 entity — invalid: NUL в адресе элемента правки принят
+internal/domain/journal/entity.go
+- case strings.ContainsRune(c.By, 0) || slices.ContainsFunc(c.Refs, func(r string) bool { return strings.ContainsRune(r, 0) }):
++ case strings.ContainsRune(c.By, 0):
+
+## journal-424 entity — decidedBy: NUL в подписи разбора принят
+internal/domain/journal/entity.go
+- validAt(d.At) && strings.TrimSpace(d.By) != "" && !strings.ContainsRune(d.By, 0)
++ validAt(d.At) && strings.TrimSpace(d.By) != ""
+
+## exchange-597 usecase — EditMap: кто ссылается — мимо лога
+internal/domain/exchange/usecase_edit.go
+- if errors.Is(err, ErrBrokenReference) {
++ if errors.Is(err, ErrBrokenReference) && false {
+
+## LT103 layertool — stage: новый файл — 0644, а не права соседа
+internal/platform/layertool/write.go
+- mode := cmp.Or(modes[dir], 0o644)
++ mode := cmp.Or(modes[dir]&0, 0o644)
+
+## LT104 layertool — stage: новый файл без соседей — не 0644
+internal/platform/layertool/write.go
+- mode := cmp.Or(modes[dir], 0o644)
++ mode := cmp.Or(modes[dir], 0o600)
+
+## LT105 layertool — stage: права последнего соседа, а не первого
+internal/platform/layertool/write.go
+- modes[dir] = cmp.Or(modes[dir], mode)
++ modes[dir] = cmp.Or(mode, modes[dir])
+
+## LT106 layertool — stage: права соседа не запоминаются
+internal/platform/layertool/write.go
+- modes[dir] = cmp.Or(modes[dir], mode)
++ modes[dir] = cmp.Or(modes[dir], mode&0)
+
+## LT107 layertool — reason: значения в кавычках уходят в причину
+internal/platform/layertool/layertool.go
+- last := quoted.ReplaceAllString(lines[len(lines)-1], "'…'")
++ last := lines[len(lines)-1]
+
+## LT108 layertool — quoted: значения в двойных кавычках уходят в причину
+internal/platform/layertool/layertool.go
+- var quoted = regexp.MustCompile(`'[^'\n]*'|"[^"\n]*"`)
++ var quoted = regexp.MustCompile(`'[^'\n]*'`)
