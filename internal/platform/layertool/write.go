@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -81,19 +83,20 @@ func (t *Tool) runBuild(ctx context.Context, dir, mapFile string) error {
 // Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, так что файл на диске —
 // прежний или новый целиком. Сначала пишутся и сбрасываются на диск все временные файлы, потом идут переименования;
 // на сбое временные файлы убираются. Файл с тем же содержимым не переписывается, права прежнего файла остаются; папки
-// файлов уже есть.
-func (t *Tool) Write(fork string, files []File) error {
+// файлов уже есть. seen — sha256 файлов на диске, по которым сверили запись (пусто — файла не было): файл, который с
+// тех пор изменился, пропал или появился, — ErrFileChanged до переименований.
+func (t *Tool) Write(fork string, files []File, seen map[string]string) error {
 	r, err := t.openFork(fork)
 	if err != nil {
 		return err
 	}
-	return errors.Join(write(r, files), r.Close())
+	return errors.Join(write(r, files, seen), r.Close())
 }
 
 // staged — временный файл, готовый встать на место name.
 type staged struct{ tmp, name string }
 
-func write(r *os.Root, files []File) error {
+func write(r *os.Root, files []File, seen map[string]string) error {
 	var ready []staged
 	for _, f := range files {
 		s, err := stage(r, f)
@@ -101,6 +104,13 @@ func write(r *os.Root, files []File) error {
 			ready = append(ready, *s)
 		}
 		if err != nil {
+			return errors.Join(err, unstage(r, ready))
+		}
+	}
+	// Сверка — сразу перед переименованиями: файл, сохранённый мимо приложения, пока собирался map.md и писались
+	// временные файлы, не затирается.
+	for _, s := range ready {
+		if err := unchanged(r, s.name, seen); err != nil {
 			return errors.Join(err, unstage(r, ready))
 		}
 	}
@@ -164,6 +174,29 @@ func unstage(r *os.Root, ready []staged) error {
 		errs = append(errs, r.Remove(s.tmp))
 	}
 	return errors.Join(errs...)
+}
+
+// unchanged — файл name на диске тот, по которому сверили запись (seen: sha256, пусто — файла не было); файла нет в
+// seen — его не сверяли.
+func unchanged(r *os.Root, name string, seen map[string]string) error {
+	want, compared := seen[name]
+	if !compared {
+		return nil
+	}
+	data, err := r.ReadFile(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) && want == "", err == nil && sha256Hex(data) == want:
+		return nil
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return writeErr(name, err)
+	}
+	return fmt.Errorf("%w: %s", ErrFileChanged, name)
+}
+
+// sha256Hex — отпечаток содержимого, как его хранит папка карты: sha256 шестнадцатеричной строкой.
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // base32 — алфавит rand.Text: им написана случайная часть имени временного файла.

@@ -6473,8 +6473,10 @@ internal/platform/layertool/write.go
 
 ## LT79 layertool — write: сбой до переименований оставляет временные файлы
 internal/platform/layertool/write.go
-- return errors.Join(err, unstage(r, ready))
-+ return err
+- if err != nil {
+- 	return errors.Join(err, unstage(r, ready))
++ if err != nil {
++ 	return err
 
 ## LT80 layertool — write: временный файл сорванного переименования остаётся
 internal/platform/layertool/write.go
@@ -6581,9 +6583,9 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-429 strategyfork — Write: отказ папки проектов — сбой, а не sentinel домена
 internal/domain/project/infra/strategyfork/fork.go
-- if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
+- if err := f.tool.Write(strategy, forkFiles(files), compared); err != nil {
 - 	return forkErr(err)
-+ if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
++ if err := f.tool.Write(strategy, forkFiles(files), compared); err != nil {
 + 	return err
 
 ## exchange-556 usecase — mapFiles: файлы, которые не отстают, пишутся
@@ -6882,5 +6884,141 @@ internal/domain/project/trusted.go
 
 ## project-439 trusted — OverwriteMapFiles: файлы не пишутся
 internal/domain/project/trusted.go
-- return writeMapFiles(txCtx, t.d, f, p.Strategy, in.WriteMapFilesInput, disk)
+- return writeMapFiles(txCtx, t.d, f, p.Strategy, in.WriteMapFilesInput, disk, md)
++ _, _ = disk, md
++ return nil
+
+## LT91 layertool — write: файл, изменённый после сверки, заменяется
+internal/platform/layertool/write.go
+- if err := unchanged(r, s.name, seen); err != nil {
++ if err := unchanged(r, s.name, seen); err != nil && false {
+
+## LT92 layertool — write: отказ сверки оставляет временные файлы
+internal/platform/layertool/write.go
+- if err := unchanged(r, s.name, seen); err != nil {
+- 	return errors.Join(err, unstage(r, ready))
++ if err := unchanged(r, s.name, seen); err != nil {
++ 	return err
+
+## LT93 layertool — unchanged: файл, которого не сверяли, сверяется как пустой
+internal/platform/layertool/write.go
+- if !compared {
++ if !compared && false {
+
+## LT94 layertool — unchanged: пропавший после сверки файл — тот же
+internal/platform/layertool/write.go
+- case errors.Is(err, fs.ErrNotExist) && want == "", err == nil && sha256Hex(data) == want:
++ case errors.Is(err, fs.ErrNotExist), err == nil && sha256Hex(data) == want:
+
+## LT95 layertool — unchanged: изменённый после сверки файл — тот же
+internal/platform/layertool/write.go
+- case errors.Is(err, fs.ErrNotExist) && want == "", err == nil && sha256Hex(data) == want:
++ case errors.Is(err, fs.ErrNotExist) && want == "", err == nil && len(data) >= 0:
+
+## LT96 layertool — unchanged: тот же файл — изменённый
+internal/platform/layertool/write.go
+- case errors.Is(err, fs.ErrNotExist) && want == "", err == nil && sha256Hex(data) == want:
++ case errors.Is(err, fs.ErrNotExist) && want == "", err == nil && sha256Hex(data) == want && false:
+
+## LT97 layertool — unchanged: отказ чтения — «изменён», а не сбой записи
+internal/platform/layertool/write.go
+- case err != nil && !errors.Is(err, fs.ErrNotExist):
+- 	return writeErr(name, err)
++ case false:
++ 	return writeErr(name, err)
+
+## LT98 layertool — unchanged: изменённый файл — не отказ
+internal/platform/layertool/write.go
+- return fmt.Errorf("%w: %s", ErrFileChanged, name)
++ return nil
+
+## project-440 strategyfork — Write: отпечатки сверки не доходят до утилиты
+internal/domain/project/infra/strategyfork/fork.go
+- for _, s := range seen {
++ for _, s := range seen[:0] {
+
+## project-441 strategyfork — forkErr: файл, изменённый после сверки, — сбой, а не sentinel домена
+internal/domain/project/infra/strategyfork/fork.go
+- case errors.Is(err, layertool.ErrFileChanged):
++ case errors.Is(err, layertool.ErrFileChanged) && false:
+
+## project-442 trusted — WriteMapFiles: файл, изменённый во время сборки, — отказ, а не отметка у папки
+internal/domain/project/trusted.go
+- case errors.Is(err, ErrFilesChanged):
++ case errors.Is(err, ErrFilesChanged) && false:
+
+## project-443 trusted — WriteMapFiles: отказ записи — «записано»
+internal/domain/project/trusted.go
+- case err != nil:
+- 	return err
+- }
+- written = true
++ case false:
++ 	return err
++ }
++ written = true
+
+## project-444 trusted — writeMapFiles: запись без отпечатков сверки
+internal/domain/project/trusted.go
+- if err := d.Fork.Write(ctx, strategy, append(next, MapFile{Name: layer + "map.md", Data: md}), disk); err != nil {
++ if err := d.Fork.Write(ctx, strategy, append(next, MapFile{Name: layer + "map.md", Data: md}), disk[:0]); err != nil {
+
+## project-445 trusted — WriteMapFiles: map.md собирается после сверки диска
+internal/domain/project/trusted.go
+- // map.md — до чтения диска: сборка идёт секунды, и файл, сохранённый мимо приложения за это время, сверка увидит.
+- md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
+- if err != nil {
+- 	return err
+- }
+- files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
+- if err != nil {
+- 	return err
+- }
++ files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
++ if err != nil {
++ 	return err
++ }
++ md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
++ if err != nil {
++ 	return err
++ }
+
+## project-446 trusted — OverwriteMapFiles: map.md собирается после сверки с показом
+internal/domain/project/trusted.go
+- md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
+- if err != nil {
+- 	return err
+- }
+- files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
+- if err != nil {
+- 	return err
+- }
+- disk := Fingerprints(files)
++ files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
++ if err != nil {
++ 	return err
++ }
++ md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
++ if err != nil {
++ 	return err
++ }
++ disk := Fingerprints(files)
+
+## project-447 trusted — noteChanged: сбой чтения диска теряется
+internal/domain/project/trusted.go
+- files, err := d.Fork.ReadMap(ctx, strategy, in.Slug)
+- if err != nil {
++ files, err := d.Fork.ReadMap(ctx, strategy, in.Slug)
++ if err != nil && false {
+
+## project-448 trusted — noteChanged: состояние диска — пустой диск
+internal/domain/project/trusted.go
+- f.NoteDisk(f.CompareWrite(Fingerprints(files), Fingerprints(writeSet(in))))
++ f.NoteDisk(f.CompareWrite(Fingerprints(files[:0]), Fingerprints(writeSet(in))))
+
+## project-449 trusted — noteChanged: состояние диска не сохраняется
+internal/domain/project/trusted.go
+- f.NoteDisk(f.CompareWrite(Fingerprints(files), Fingerprints(writeSet(in))))
+- return d.Folders.Update(ctx, f)
++ f.NoteDisk(f.CompareWrite(Fingerprints(files), Fingerprints(writeSet(in))))
 + return nil

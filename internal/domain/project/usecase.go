@@ -56,8 +56,9 @@ type StrategyFork interface {
 	// Build — map.md карты slug, который собирает утилита слоя из файла карты source.
 	Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error)
 	// Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, файл на диске — прежний
-	// или новый целиком.
-	Write(ctx context.Context, strategy string, files []MapFile) error
+	// или новый целиком. seen — отпечатки диска, по которым сверили запись: файл, который с тех пор изменился, пропал
+	// или появился, — ErrFilesChanged, и ничего не переименовано.
+	Write(ctx context.Context, strategy string, files []MapFile, seen []Fingerprint) error
 	// Sweep убирает временные файлы оборванной записи files форка, изменённые раньше before.
 	Sweep(ctx context.Context, strategy string, files []string, before time.Time) error
 }

@@ -33,8 +33,8 @@ func TestProjectAdapter_Overwrite(t *testing.T) {
 	m.fork.EXPECT().ReadMap(mock.Anything, "/projects/acme", "clinic").Return(disk, nil).Times(3)
 	m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(folder, nil).Twice()
 	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), "/projects/acme", mock.Anything, at.Add(-time.Hour)).Return(nil).Once()
-	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic", source).Return([]byte("# база\n"), nil).Once()
-	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), "/projects/acme", mock.Anything).Return(nil).Once()
+	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic", source).Return([]byte("# база\n"), nil).Twice()
+	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), "/projects/acme", mock.Anything, prints).Return(nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
 		return f.WrittenAt.Equal(at) && f.Sync == project.SyncOK
 	})).Return(nil).Once()

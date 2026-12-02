@@ -107,7 +107,7 @@ func TestProjectAdapter_Files(t *testing.T) {
 		{Name: "docs/xpm/clinic/map.yaml", Data: source},
 		{Name: "docs/xpm/clinic/map.changes.yaml", Data: changes},
 		{Name: "docs/xpm/clinic/map.md", Data: []byte("# правка\n")},
-	}).Return(nil).Once()
+	}, project.Fingerprints(disk)).Return(nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
 		return f.Sync == project.SyncOK && f.WrittenRevision == 1 && f.WrittenAt.Equal(at)
 	})).Return(nil).Once()

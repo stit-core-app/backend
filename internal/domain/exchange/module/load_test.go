@@ -76,7 +76,7 @@ func (f *memoryFork) Build(_ context.Context, _, slug string, _ []byte) ([]byte,
 
 func (f *memoryFork) Sweep(context.Context, string, []string, time.Time) error { return nil }
 
-func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile) error {
+func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile, _ []project.Fingerprint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, file := range files {

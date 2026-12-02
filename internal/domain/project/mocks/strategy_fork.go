@@ -559,16 +559,16 @@ func (_c *MockStrategyFork_Sweep_Call) RunAndReturn(run func(ctx context.Context
 }
 
 // Write provides a mock function for the type MockStrategyFork
-func (_mock *MockStrategyFork) Write(ctx context.Context, strategy string, files []project.MapFile) error {
-	ret := _mock.Called(ctx, strategy, files)
+func (_mock *MockStrategyFork) Write(ctx context.Context, strategy string, files []project.MapFile, seen []project.Fingerprint) error {
+	ret := _mock.Called(ctx, strategy, files, seen)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Write")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []project.MapFile) error); ok {
-		r0 = returnFunc(ctx, strategy, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []project.MapFile, []project.Fingerprint) error); ok {
+		r0 = returnFunc(ctx, strategy, files, seen)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -584,11 +584,12 @@ type MockStrategyFork_Write_Call struct {
 //   - ctx context.Context
 //   - strategy string
 //   - files []project.MapFile
-func (_e *MockStrategyFork_Expecter) Write(ctx interface{}, strategy interface{}, files interface{}) *MockStrategyFork_Write_Call {
-	return &MockStrategyFork_Write_Call{Call: _e.mock.On("Write", ctx, strategy, files)}
+//   - seen []project.Fingerprint
+func (_e *MockStrategyFork_Expecter) Write(ctx interface{}, strategy interface{}, files interface{}, seen interface{}) *MockStrategyFork_Write_Call {
+	return &MockStrategyFork_Write_Call{Call: _e.mock.On("Write", ctx, strategy, files, seen)}
 }
 
-func (_c *MockStrategyFork_Write_Call) Run(run func(ctx context.Context, strategy string, files []project.MapFile)) *MockStrategyFork_Write_Call {
+func (_c *MockStrategyFork_Write_Call) Run(run func(ctx context.Context, strategy string, files []project.MapFile, seen []project.Fingerprint)) *MockStrategyFork_Write_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -602,10 +603,15 @@ func (_c *MockStrategyFork_Write_Call) Run(run func(ctx context.Context, strateg
 		if args[2] != nil {
 			arg2 = args[2].([]project.MapFile)
 		}
+		var arg3 []project.Fingerprint
+		if args[3] != nil {
+			arg3 = args[3].([]project.Fingerprint)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -616,7 +622,7 @@ func (_c *MockStrategyFork_Write_Call) Return(err error) *MockStrategyFork_Write
 	return _c
 }
 
-func (_c *MockStrategyFork_Write_Call) RunAndReturn(run func(ctx context.Context, strategy string, files []project.MapFile) error) *MockStrategyFork_Write_Call {
+func (_c *MockStrategyFork_Write_Call) RunAndReturn(run func(ctx context.Context, strategy string, files []project.MapFile, seen []project.Fingerprint) error) *MockStrategyFork_Write_Call {
 	_c.Call.Return(run)
 	return _c
 }

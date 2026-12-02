@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -217,10 +218,10 @@ type WriteMapFilesInput struct {
 }
 
 // WriteMapFiles пишет файлы карты из базы в папку проекта в транзакции вызывающего, под замком папки: файл слоя, файл
-// правок и map.md, который собирает утилита слоя. Сначала — сверка с диском: файлы, изменённые или пропавшие мимо
-// приложения, не трогаются, у папки — их состояние, ответ — false. Остатки оборванной записи этих файлов старше
-// staleTempAge убираются; запись — временный файл и переименование в той же папке; у папки — отпечатки записанного
-// и время записи, файлы догнали базу.
+// правок и map.md, который собирает утилита слоя. Диск сверяется до записи и ещё раз прямо перед заменой файлов: файлы,
+// изменённые или пропавшие мимо приложения, не трогаются, у папки — их состояние, ответ — false. Остатки оборванной
+// записи этих файлов старше staleTempAge убираются; запись — временный файл и переименование в той же папке; у папки —
+// отпечатки записанного и время записи, файлы догнали базу.
 func (t *Trusted) WriteMapFiles(ctx context.Context, in WriteMapFilesInput) (bool, error) {
 	if !slugPattern.MatchString(in.Slug) {
 		return false, ErrInvalidMapFolder
@@ -235,6 +236,11 @@ func (t *Trusted) WriteMapFiles(ctx context.Context, in WriteMapFilesInput) (boo
 		if err != nil {
 			return err
 		}
+		// map.md — до чтения диска: сборка идёт секунды, и файл, сохранённый мимо приложения за это время, сверка увидит.
+		md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
+		if err != nil {
+			return err
+		}
 		files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
 		if err != nil {
 			return err
@@ -244,7 +250,10 @@ func (t *Trusted) WriteMapFiles(ctx context.Context, in WriteMapFilesInput) (boo
 			f.NoteDisk(c)
 			return t.d.Folders.Update(txCtx, f)
 		}
-		if err := writeMapFiles(txCtx, t.d, f, p.Strategy, in, disk); err != nil {
+		switch err := writeMapFiles(txCtx, t.d, f, p.Strategy, in, disk, md); {
+		case errors.Is(err, ErrFilesChanged):
+			return noteChanged(txCtx, t.d, f, p.Strategy, in)
+		case err != nil:
 			return err
 		}
 		written = true
@@ -279,6 +288,10 @@ func (t *Trusted) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesInp
 		if err != nil {
 			return err
 		}
+		md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
+		if err != nil {
+			return err
+		}
 		files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, in.Slug)
 		if err != nil {
 			return err
@@ -287,7 +300,7 @@ func (t *Trusted) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesInp
 		if !slices.Equal(disk, in.Seen) {
 			return ErrFilesChanged
 		}
-		return writeMapFiles(txCtx, t.d, f, p.Strategy, in.WriteMapFilesInput, disk)
+		return writeMapFiles(txCtx, t.d, f, p.Strategy, in.WriteMapFilesInput, disk, md)
 	})
 }
 
@@ -301,19 +314,18 @@ func writeSet(in WriteMapFilesInput) []MapFile {
 	return next
 }
 
-// writeMapFiles — файлы карты из базы в папку проекта поверх диска disk: остатки оборванной записи убраны, map.md
-// собран утилитой слоя; у папки — отпечатки записанного и время записи.
-func writeMapFiles(ctx context.Context, d TrustedDeps, f *MapFolder, strategy string, in WriteMapFilesInput, disk []Fingerprint) error {
+// writeMapFiles — файлы карты из базы и собранный map.md в папку проекта поверх диска disk, по которому сверили запись:
+// остатки оборванной записи убраны; файл, изменённый после сверки, — ErrFilesChanged, ничего не переименовано; у
+// папки — отпечатки записанного и время записи.
+func writeMapFiles(
+	ctx context.Context, d TrustedDeps, f *MapFolder, strategy string, in WriteMapFilesInput, disk []Fingerprint, md []byte,
+) error {
 	layer, next := "docs/xpm/"+in.Slug+"/", writeSet(in)
 	temps := []string{layer + "map.yaml", layer + "map.changes.yaml", layer + "map.md"}
 	if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
 		return err
 	}
-	md, err := d.Fork.Build(ctx, strategy, in.Slug, in.Source)
-	if err != nil {
-		return err
-	}
-	if err := d.Fork.Write(ctx, strategy, append(next, MapFile{Name: layer + "map.md", Data: md})); err != nil {
+	if err := d.Fork.Write(ctx, strategy, append(next, MapFile{Name: layer + "map.md", Data: md}), disk); err != nil {
 		return err
 	}
 	f.RecordWritten(disk, Fingerprints(next), in.At)
@@ -323,4 +335,14 @@ func writeMapFiles(ctx context.Context, d TrustedDeps, f *MapFolder, strategy st
 // BehindMapFolders — папки карт всех проектов, у которых файлы отстают от базы, по проекту и адресу карты.
 func (t *Trusted) BehindMapFolders(ctx context.Context) ([]*MapFolder, error) {
 	return t.d.Folders.ListBehind(ctx)
+}
+
+// noteChanged — у папки — состояние диска, когда запись остановил файл, сохранённый мимо приложения после сверки.
+func noteChanged(ctx context.Context, d TrustedDeps, f *MapFolder, strategy string, in WriteMapFilesInput) error {
+	files, err := d.Fork.ReadMap(ctx, strategy, in.Slug)
+	if err != nil {
+		return err
+	}
+	f.NoteDisk(f.CompareWrite(Fingerprints(files), Fingerprints(writeSet(in))))
+	return d.Folders.Update(ctx, f)
 }

@@ -15,6 +15,8 @@ var (
 	// ErrForkFile — файл форка, который читает проверка, — ссылка, не обычный файл, сверх предела или подменён при
 	// чтении.
 	ErrForkFile = errors.New("layertool: fork file is a link, not a regular file or over the limit")
+	// ErrFileChanged — файл форка изменился или пропал после сверки, по которой его пишут.
+	ErrFileChanged = errors.New("layertool: fork file changed since it was compared")
 	// ErrInvalidSlug — имя папки карты не slug утилиты.
 	ErrInvalidSlug = errors.New("layertool: invalid map slug")
 )

@@ -197,7 +197,8 @@ func overwriteCase(t *testing.T) (*project.Trusted, trustedMocks, project.Overwr
 	files[0].Data = []byte("xpm: 4\n# руками\n")
 	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
-	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	build := m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", []byte("xpm: 4\n# база\n")).Return([]byte("# база\n"), nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once().NotBefore(build)
 	in := project.OverwriteMapFilesInput{
 		WriteMapFilesInput: project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n# база\n")},
 		Seen:               project.Fingerprints(files),
@@ -212,10 +213,9 @@ func TestTrusted_OverwriteMapFiles(t *testing.T) {
 	tr, m, in := overwriteCase(t)
 	in.At = time.Date(2026, 12, 2, 19, 0, 0, 0, time.UTC)
 	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), resolved, temps, in.At.Add(-time.Hour)).Return(nil).Once()
-	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), resolved, "clinic", in.Source).Return([]byte("# база\n"), nil).Once()
 	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), resolved, []project.MapFile{
 		{Name: "docs/xpm/clinic/map.yaml", Data: in.Source}, {Name: "docs/xpm/clinic/map.md", Data: []byte("# база\n")},
-	}).Return(nil).Once()
+	}, in.Seen).Return(nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
 		return f.Sync == project.SyncOK && f.WrittenAt.Equal(in.At) && f.Compare(in.Seen).Changed[0] == "docs/xpm/clinic/map.yaml"
 	})).Return(nil).Once()
@@ -246,12 +246,12 @@ func TestTrusted_WriteMapFiles(t *testing.T) {
 		want.RecordWritten(project.Fingerprints(files), project.Fingerprints(written), at)
 		lock := m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(folder, nil).Once()
 		m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(stored(resolved), nil).Once().NotBefore(lock)
-		read := m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), resolved, "clinic").Return(files, nil).Once()
+		build := m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), resolved, "clinic", source).Return(md, nil).Once()
+		read := m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), resolved, "clinic").Return(files, nil).Once().NotBefore(build)
 		sweep := m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), resolved, temps, at.Add(-time.Hour)).Return(nil).Once().NotBefore(read)
-		build := m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), resolved, "clinic", source).Return(md, nil).Once().NotBefore(sweep)
 		write := m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), resolved, append(slices.Clone(written), project.MapFile{
 			Name: "docs/xpm/clinic/map.md", Data: md,
-		})).Return(nil).Once().NotBefore(build)
+		}), project.Fingerprints(files)).Return(nil).Once().NotBefore(sweep)
 		m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once().NotBefore(write)
 
 		ok, err := tr.WriteMapFiles(context.Background(), project.WriteMapFilesInput{
@@ -275,6 +275,7 @@ func TestTrusted_WriteMapFiles_Diverged(t *testing.T) {
 		files[0] = project.MapFile{Name: files[0].Name, Data: []byte(layer), Absent: layer == ""}
 		m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(folder, nil).Once()
 		m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(stored(resolved), nil).Once()
+		m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), resolved, "clinic", source).Return([]byte("# md\n"), nil).Once()
 		m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), resolved, "clinic").Return(files, nil).Once()
 		m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
 			return f.Sync == sync && f.WrittenAt == nil && f.Behind()
@@ -294,7 +295,7 @@ func TestTrusted_WriteMapFiles_Diverged(t *testing.T) {
 	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 	m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
 	m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", source).Return([]byte("# правка\n"), nil).Once()
-	m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(nil).Once()
+	m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(nil).Once()
 	m.folders.EXPECT().Update(mock.Anything, mock.MatchedBy(func(f *project.MapFolder) bool { return f.Sync == project.SyncOK })).Return(nil).Once()
 	ok, err := tr.WriteMapFiles(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: source})
 	require.NoError(t, err)
@@ -427,6 +428,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
 				_, err := tr.WriteMapFiles(context.Background(), writeInput)
 				return err
@@ -437,6 +439,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				files[0].Data = []byte("xpm: 4\n# ещё руками\n")
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
 				_, err := tr.WriteMapFiles(context.Background(), writeInput)
@@ -444,11 +447,9 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			}},
 			{append(slices.Clone(forkErrs), project.ErrFormatVersionMismatch, project.ErrLayerUtilityFailed, project.ErrInvalidMapFolder), func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
-				files, f := onDisk(t, "xpm: 4\n")
+				_, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
-				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
-				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
 				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return(nil, outcome).Once()
 				_, err := tr.WriteMapFiles(context.Background(), writeInput)
 				return err
@@ -458,6 +459,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				files, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(outcome).Once()
 				_, err := tr.WriteMapFiles(context.Background(), writeInput)
@@ -468,10 +470,10 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				files, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
-				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
-				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(outcome).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(outcome).Once()
 				_, err := tr.WriteMapFiles(context.Background(), writeInput)
 				return err
 			}},
@@ -480,13 +482,39 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				files, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
-				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
-				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(nil).Once()
 				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
 				ok, err := tr.WriteMapFiles(context.Background(), writeInput)
 				require.False(t, ok, "a written folder that is not recorded is not written")
+				return err
+			}},
+			{forkErrs, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				files, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
+				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(project.ErrFilesChanged).Once()
+				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
+				_, err := tr.WriteMapFiles(context.Background(), writeInput)
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				files, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
+				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Twice()
+				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(project.ErrFilesChanged).Once()
+				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
+				_, err := tr.WriteMapFiles(context.Background(), writeInput)
 				return err
 			}},
 		},
@@ -521,6 +549,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
 				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
 			}},
@@ -529,6 +558,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				files, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return([]byte("# md\n"), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				err := tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
 				require.ErrorIs(t, err, project.ErrFilesChanged, "the disk is not the one of the preview")
@@ -540,23 +570,23 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				return tr.OverwriteMapFiles(context.Background(), in)
 			}},
 			{append(slices.Clone(forkErrs), project.ErrFormatVersionMismatch, project.ErrLayerUtilityFailed, project.ErrInvalidMapFolder), func(t *testing.T, outcome error) error {
-				tr, m, in := overwriteCase(t)
-				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
-				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", in.Source).Return(nil, outcome).Once()
-				return tr.OverwriteMapFiles(context.Background(), in)
+				tr, m := newTrusted(t)
+				_, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInput.Source).Return(nil, outcome).Once()
+				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
 			}},
-			{forkErrs, func(t *testing.T, outcome error) error {
+			{append(slices.Clone(forkErrs), project.ErrFilesChanged), func(t *testing.T, outcome error) error {
 				tr, m, in := overwriteCase(t)
 				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
-				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", in.Source).Return([]byte("# md\n"), nil).Once()
-				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(outcome).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(outcome).Once()
 				return tr.OverwriteMapFiles(context.Background(), in)
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m, in := overwriteCase(t)
 				m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
-				m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", in.Source).Return([]byte("# md\n"), nil).Once()
-				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything).Return(nil).Once()
+				m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, mock.Anything).Return(nil).Once()
 				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
 				return tr.OverwriteMapFiles(context.Background(), in)
 			}},
@@ -728,4 +758,68 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			require.Contains(t, produced, listed, "TrustedErrors[%q] lists %v, which the method never returns", name, listed)
 		}
 	}
+}
+
+// Файл сохранили мимо приложения, пока собирался map.md: запись его не затирает — ничего не переименовано, у папки —
+// новое состояние диска, ответ — не записано; перезапись по тому же отказу — «диск не тот, что в показе».
+func TestTrusted_WriteMapFiles_ChangedDuringBuild(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	files, folder := onDisk(t, "xpm: 4\n")
+	folder.NoteWrite()
+	agent := slices.Clone(files)
+	agent[0] = project.MapFile{Name: files[0].Name, Data: []byte("xpm: 4\n# агент\n")}
+	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(folder, nil).Once()
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInputSource).Return([]byte("# md\n"), nil).Once()
+	first := m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+	write := m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, project.Fingerprints(files)).Return(project.ErrFilesChanged).Once().NotBefore(first)
+	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(agent, nil).Once().NotBefore(write)
+	m.folders.EXPECT().Update(mock.Anything, mock.MatchedBy(func(f *project.MapFolder) bool {
+		return f.Sync == project.SyncChanged && f.WrittenAt == nil && f.Behind()
+	})).Return(nil).Once()
+
+	ok, err := tr.WriteMapFiles(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: writeInputSource})
+
+	require.NoError(t, err)
+	require.False(t, ok, "the file saved during the build is not overwritten")
+
+	tr, m, in := overwriteCase(t)
+	m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+	m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, in.Seen).Return(project.ErrFilesChanged).Once()
+	require.ErrorIs(t, tr.OverwriteMapFiles(context.Background(), in), project.ErrFilesChanged)
+}
+
+// writeInputSource — файл слоя из базы для записи файлов карты.
+var writeInputSource = []byte("xpm: 4\n# правка\n")
+
+// commitFails — транзакция pgtest.Identity, чей коммит отказал после fn.
+type commitFails struct{ pgtest.Identity }
+
+var errCommit = errors.New("commit failed")
+
+func (c commitFails) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return errors.Join(c.Identity.WithTx(ctx, fn), errCommit)
+}
+
+// Коммит записи не прошёл: папка не запомнила записанные файлы — ответ «не записано» с ошибкой коммита.
+func TestTrusted_WriteMapFiles_CommitFails(t *testing.T) {
+	t.Parallel()
+	m := trustedMocks{mocks.NewMockProjectRepository(t), mocks.NewMockMapFolderRepository(t), mocks.NewMockStrategyFork(t)}
+	tr := project.NewTrusted(project.TrustedDeps{Projects: m.projects, Folders: m.folders, Fork: m.fork, Tx: commitFails{}})
+	files, folder := onDisk(t, "xpm: 4\n")
+	folder.NoteWrite()
+	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(folder, nil).Once()
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().Build(mock.Anything, resolved, "clinic", writeInputSource).Return([]byte("# md\n"), nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	m.fork.EXPECT().Sweep(mock.Anything, resolved, temps, mock.Anything).Return(nil).Once()
+	m.fork.EXPECT().Write(mock.Anything, resolved, mock.Anything, project.Fingerprints(files)).Return(nil).Once()
+	m.folders.EXPECT().Update(mock.Anything, mock.MatchedBy(func(f *project.MapFolder) bool { return f.Sync == project.SyncOK })).Return(nil).Once()
+
+	ok, err := tr.WriteMapFiles(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: writeInputSource})
+
+	require.ErrorIs(t, err, errCommit)
+	require.False(t, ok, "files whose record did not commit are not written")
 }

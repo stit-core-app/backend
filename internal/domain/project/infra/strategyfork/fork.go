@@ -110,11 +110,15 @@ func (f *Fork) Build(ctx context.Context, strategy, slug string, source []byte) 
 }
 
 // Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием.
-func (f *Fork) Write(_ context.Context, strategy string, files []project.MapFile) error {
+func (f *Fork) Write(_ context.Context, strategy string, files []project.MapFile, seen []project.Fingerprint) error {
 	if f.tool == nil {
 		return errNoProjects
 	}
-	if err := f.tool.Write(strategy, forkFiles(files)); err != nil {
+	compared := make(map[string]string, len(seen))
+	for _, s := range seen {
+		compared[s.Name] = s.SHA256
+	}
+	if err := f.tool.Write(strategy, forkFiles(files), compared); err != nil {
 		return forkErr(err)
 	}
 	return nil
@@ -181,6 +185,8 @@ func forkErr(err error) error {
 		return fmt.Errorf("%w: %w", project.ErrStrategyNotFound, err)
 	case errors.Is(err, layertool.ErrForkFile):
 		return fmt.Errorf("%w: %w", project.ErrUnreadableMapFile, err)
+	case errors.Is(err, layertool.ErrFileChanged):
+		return fmt.Errorf("%w: %w", project.ErrFilesChanged, err)
 	case errors.Is(err, fs.ErrPermission):
 		return fmt.Errorf("%w: %w", project.ErrStrategyUnavailable, err)
 	}

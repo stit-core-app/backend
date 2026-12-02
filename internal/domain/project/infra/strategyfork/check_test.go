@@ -192,18 +192,21 @@ func TestWrite(t *testing.T) {
 	t.Parallel()
 	f, fork := checkFork(t, utility{})
 
-	err := f.Write(t.Context(), fork, []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("# Запись\n")}})
+	err := f.Write(t.Context(), fork, []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("# Запись\n")}}, nil)
 
 	require.NoError(t, err)
 	data, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "clinic", "map.md"))
 	require.NoError(t, err)
 	require.Equal(t, "# Запись\n", string(data))
-	err = f.Write(t.Context(), t.TempDir(), []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("x")}})
+	err = f.Write(t.Context(), t.TempDir(), []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("x")}}, nil)
 	require.ErrorIs(t, err, project.ErrOutsideProjects)
+	err = f.Write(t.Context(), fork, []project.MapFile{{Name: "docs/xpm/clinic/map.md", Data: []byte("x")}},
+		[]project.Fingerprint{{Name: "docs/xpm/clinic/map.md"}})
+	require.ErrorIs(t, err, project.ErrFilesChanged, "the file written above was not there when compared")
 
 	none, err := strategyfork.New(layertool.Config{})
 	require.NoError(t, err)
-	require.ErrorIs(t, none.Write(t.Context(), "/projects/strategy", nil), project.ErrStrategyUnavailable)
+	require.ErrorIs(t, none.Write(t.Context(), "/projects/strategy", nil, nil), project.ErrStrategyUnavailable)
 }
 
 // Sweep убирает остаток оборванной записи файла форка, изменённый раньше порога; отказы утилиты — sentinel домена.
