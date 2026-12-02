@@ -115,7 +115,8 @@ func (t *Trusted) Record(ctx context.Context, in RecordInput) (*Recorded, error)
 }
 
 // Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта, и версия журнала сейчас; нет
-// журнала или правки по ключу — ErrNotFound. Без замка: повтор, пришедший вместе с первым запросом, узнаёт Record.
+// журнала или правки по ключу — ErrNotFound. Без замка журнал и ключ читаются разными запросами: правка, записанная
+// между ними, — тоже ErrNotFound, её отдаст повтор под замком.
 func (t *Trusted) Recorded(ctx context.Context, projectID, slug, requestID string) (*Recorded, error) {
 	j, err := t.d.Journals.Get(ctx, projectID, slug)
 	if err != nil {
@@ -124,6 +125,9 @@ func (t *Trusted) Recorded(ctx context.Context, projectID, slug, requestID strin
 	n, err := t.d.Journals.Request(ctx, j.ID, requestID)
 	if err != nil {
 		return nil, err
+	}
+	if n > len(j.Changes) {
+		return nil, ErrNotFound
 	}
 	return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
 }

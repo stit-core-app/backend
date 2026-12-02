@@ -57,11 +57,15 @@ func (uc *Usecase) EditMap(ctx context.Context, in EditMapInput) (*EditMapOutput
 }
 
 // edit — правка в транзакции: замок папки и сверка с диском, журнал для сборки карты, расчёт правки, перенос и правка
-// в журнал, карта в базу. Повтор ключа, пришедший вместе с первым запросом, отдаёт его правку и карту не пишет.
+// в журнал, карта в базу. Повтор ключа, который ждал замок папки, пока писал первый запрос, отдаёт его правку до
+// расчёта: по карте, где правка уже есть, расчёт отказал бы.
 func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by string) (*EditMapOutput, error) {
 	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen)
 	if err != nil {
 		return nil, err
+	}
+	if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil {
+		return done, err
 	}
 	journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by)
 	if err != nil {

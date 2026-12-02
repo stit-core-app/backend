@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
@@ -31,18 +32,36 @@ import (
 	sessionpg "git.stit.tech/stit-core/golibinfra/authnkit/session/pgstore"
 	"git.stit.tech/stit-core/golibinfra/clockkit"
 	"git.stit.tech/stit-core/golibinfra/logkit"
+	"git.stit.tech/stit-core/golibinfra/pgkit"
 	"git.stit.tech/stit-core/golibinfra/testkit"
 )
 
-// Правка на базе: карта, начатая файлами, получает перенос с отметкой загрузки и правку с именем учётной записи; повтор
-// ключа отдаёт ту же правку, устаревшая версия и удаление узла, на который ссылаются, — отказ без записей; следующая
-// правка ложится без переноса.
-func TestEditMap_Database(t *testing.T) {
-	t.Parallel()
+// editDB — обмен на базе: проект acme, карта clinic из форка в памяти загружена, вход — учётная запись «Аналитик».
+// Замок строки ждёт до минуты, а не пять секунд пула фикстуры: под нагрузкой гейта запрос, который ждёт замок папки
+// за чужой правкой, ждёт её целиком.
+type editDB struct {
+	pool     *pgxpool.Pool
+	uc       *exchange.Usecase
+	fork     *memoryFork
+	acme     *project.Project
+	analyst  string
+	at       time.Time
+	maps     xpm.MapRepository
+	journals journal.JournalRepository
+	folders  project.MapFolderRepository
+}
+
+func newEditDB(t *testing.T) *editDB {
+	t.Helper()
 	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
-	tx := pg.Transactor(t)
-	projects, folders := projectpg.NewRepository(pg.DB(t)), projectpg.NewMapFolderRepository(pg.DB(t))
-	maps, journals, users := xpmpg.NewRepository(pg.DB(t)), journalpg.NewRepository(pg.DB(t)), userpg.NewRepository(pg.DB(t))
+	cfg := pg.PoolConfig()
+	cfg.LockTimeout = time.Minute
+	pool, err := pgkit.NewPool(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	db, tx := pgkit.NewDB(pool), pgkit.NewPoolTransactor(pool)
+	projects, folders := projectpg.NewRepository(db), projectpg.NewMapFolderRepository(db)
+	maps, journals, users := xpmpg.NewRepository(db), journalpg.NewRepository(db), userpg.NewRepository(db)
 	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
 	require.NoError(t, err)
 	fork := &memoryFork{files: map[string][]byte{"docs/xpm/clinic/map.yaml": clinic}}
@@ -64,6 +83,17 @@ func TestEditMap_Database(t *testing.T) {
 	ctx := identitytest.Admin(analyst.ID)
 	_, err = uc.LoadProject(ctx, acme.ID)
 	require.NoError(t, err)
+	return &editDB{pool: pool, uc: uc, fork: fork, acme: acme, analyst: analyst.ID, at: at, maps: maps, journals: journals, folders: folders}
+}
+
+// Правка на базе: карта, начатая файлами, получает перенос с отметкой загрузки и правку с именем учётной записи; повтор
+// ключа отдаёт ту же правку, устаревшая версия и удаление узла, на который ссылаются, — отказ без записей; следующая
+// правка ложится без переноса.
+func TestEditMap_Database(t *testing.T) {
+	t.Parallel()
+	db := newEditDB(t)
+	uc, fork, acme, ctx, at := db.uc, db.fork, db.acme, identitytest.Admin(db.analyst), db.at
+	maps, journals, folders := db.maps, db.journals, db.folders
 	add := exchange.EditMapInput{
 		ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionAdd, Ref: "xpm:point:clinic",
 		Value: json.RawMessage(`{"lane":"patient","name":"Звонок в клинику"}`), Seen: &at, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a01",
@@ -173,4 +203,50 @@ func TestEditMap_Database(t *testing.T) {
 	kept, err := maps.Get(context.Background(), acme.ID, "clinic")
 	require.NoError(t, err)
 	require.Equal(t, m.Source, kept.Source, "and the map")
+}
+
+// Два запроса с одним ключом, пока папку карты держит третья транзакция: оба прошли проверку ключа до замка и ждут
+// его; первый пишет правку, второй под замком узнаёт ключ и отдаёт ту же правку — без отказа расчёта по карте, где
+// правка уже есть, и без второй записи в журнал.
+func TestEditMap_ConcurrentReplay(t *testing.T) {
+	t.Parallel()
+	db := newEditDB(t)
+	rename := exchange.EditMapInput{
+		ProjectID: db.acme.ID, Slug: "clinic", Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name",
+		Value: json.RawMessage(`"Записаться к врачу"`), Seen: &db.at, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9c01",
+	}
+	pool := db.pool
+	hold, err := pool.Begin(context.Background())
+	require.NoError(t, err)
+	_, err = hold.Exec(context.Background(), "SELECT 1 FROM map_folders WHERE project_id = $1 FOR UPDATE", db.acme.ID)
+	require.NoError(t, err)
+	type result struct {
+		out *exchange.EditMapOutput
+		err error
+	}
+	results := make(chan result, 2)
+	for range 2 {
+		go func() {
+			out, err := db.uc.EditMap(identitytest.Admin(db.analyst), rename)
+			results <- result{out, err}
+		}()
+	}
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := pool.QueryRow(context.Background(),
+			"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
+		return err == nil && waiting == 2
+	}, time.Minute, 10*time.Millisecond, "both requests wait for the folder lock")
+
+	require.NoError(t, hold.Commit(context.Background()))
+	first, second := <-results, <-results
+
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	require.Equal(t, []any{first.out.N, first.out.Version}, []any{second.out.N, second.out.Version})
+	require.ElementsMatch(t, []bool{false, true}, []bool{first.out.Replayed, second.out.Replayed})
+	require.JSONEq(t, `"Записаться к врачу"`, string(second.out.Items[0].After))
+	j, err := db.journals.Get(context.Background(), db.acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Len(t, j.Changes, 2, "the pull and one edit")
 }

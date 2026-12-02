@@ -4902,27 +4902,19 @@ internal/domain/xpm/trusted.go
 
 ## journal-300 trusted — Recorded: не та правка и не повтор
 internal/domain/journal/trusted.go
-- n, err := t.d.Journals.Request(ctx, j.ID, requestID)
-- if err != nil {
-- return nil, err
+- 	return nil, ErrNotFound
 - }
 - return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
-+ n, err := t.d.Journals.Request(ctx, j.ID, requestID)
-+ if err != nil {
-+ return nil, err
++ 	return nil, ErrNotFound
 + }
 + return &Recorded{Changes: []Change{j.Changes[0]}, Version: j.Version() + n*0, Replayed: true}, nil
 
 ## journal-301 trusted — Recorded: правка по ключу — не повтор
 internal/domain/journal/trusted.go
-- n, err := t.d.Journals.Request(ctx, j.ID, requestID)
-- if err != nil {
-- return nil, err
+- 	return nil, ErrNotFound
 - }
 - return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
-+ n, err := t.d.Journals.Request(ctx, j.ID, requestID)
-+ if err != nil {
-+ return nil, err
++ 	return nil, ErrNotFound
 + }
 + return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: false}, nil
 
@@ -5497,6 +5489,11 @@ internal/domain/journal/trusted.go
 - return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by)}, nil
 + return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-")}, nil
 
+## journal-410 trusted — Recorded: ключ правки, которой нет в прочитанном журнале, — паника
+internal/domain/journal/trusted.go
+- if n > len(j.Changes) {
++ if n > len(j.Changes)+1 {
+
 ## exchange-400 policy — undoable: номер не числом — не отказ
 internal/domain/exchange/policy.go
 - if json.Unmarshal(value, &n) != nil {
@@ -5845,6 +5842,16 @@ internal/domain/exchange/delivery/http/handler.go
 internal/domain/exchange/delivery/http/handler.go
 - brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 + brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusConflict, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
+
+## exchange-540 usecase — edit: повтор ключа под замком папки не отдаётся
+internal/domain/exchange/usecase_edit.go
+- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil {
++ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil && false {
+
+## exchange-541 usecase — edit: сбой поиска ключа под замком папки теряется
+internal/domain/exchange/usecase_edit.go
+- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil || done != nil {
++ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID); err != nil && false || done != nil {
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go

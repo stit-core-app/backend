@@ -307,6 +307,20 @@ func TestTrusted_Recorded(t *testing.T) {
 	require.Equal(t, &journal.Recorded{Changes: []journal.Change{sample().Changes[1]}, Version: 5, Replayed: true}, got)
 }
 
+// Ключ, записанный другим запросом между чтением журнала и ключа, указывает на правку, которой в прочитанном журнале
+// ещё нет: «нет такого» — её отдаст повтор под замком, а не паника.
+func TestTrusted_Recorded_AfterTheRead(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(len(stored(t).Changes)+1, nil).Once()
+
+	got, err := tr.Recorded(context.Background(), "p1", "clinic", "r1")
+
+	require.ErrorIs(t, err, journal.ErrNotFound)
+	require.Nil(t, got)
+}
+
 // legacy — журнал из базы, где у первой правки нет элементов: они только в файле правок.
 func legacy() *journal.Journal {
 	return &journal.Journal{Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{

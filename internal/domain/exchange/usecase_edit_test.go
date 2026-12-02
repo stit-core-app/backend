@@ -48,6 +48,7 @@ func arrangeEdit(t *testing.T, m ucMocks, saved *int) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen).Return(&exchange.Stamp{By: "агент", At: loadedAt}, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.MatchedBy(pgkit.InTx), "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 	m.editor.EXPECT().EditMap(mock.MatchedBy(pgkit.InTx), exchange.MapEditInput{
 		ProjectID: "p1", Slug: "clinic", Action: "add", Ref: "xpm:point:clinic", Value: addPoint.Value,
@@ -87,6 +88,7 @@ func TestEditMap_NoPull(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{
 		Pull: []exchange.ChangeItem{}, Items: added, Source: edited, Save: saveIn(t, &saved),
@@ -127,6 +129,23 @@ func TestEditMap_Replayed(t *testing.T) {
 	require.NoError(t, err)
 	require.Same(t, done, got)
 	require.Zero(t, saved, "the map of the first request stays")
+}
+
+// Повтор ключа, который ждал замок папки, пока писал первый запрос: до замка правки ещё нет, под замком она уже в
+// журнале — ответ отдаёт её без расчёта по карте, где правка уже есть, и без записи.
+func TestEditMap_ReplayedUnderLock(t *testing.T) {
+	t.Parallel()
+	uc, m := newUC(t)
+	done := &exchange.EditMapOutput{N: 6, Items: added, Version: 6, Replayed: true}
+	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
+	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen).Return(nil, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(done, nil).Once()
+
+	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
+
+	require.NoError(t, err)
+	require.Same(t, done, got)
 }
 
 // Не админ и запрос без личности — отказ до портов; агент — свой отказ: правки агента разобрать ещё негде; ключ
@@ -171,16 +190,24 @@ func TestEditMap_Fails(t *testing.T) {
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, exchange.ErrStaleView).Once()
 		}, exchange.ErrStaleView},
+		{"recorded under the lock", func(_ *testing.T, m ucMocks) {
+			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
+			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, failure).Once()
+		}, failure},
 		{"journal", func(_ *testing.T, m ucMocks) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(nil, failure).Once()
 		}, failure},
 		{"edit", func(_ *testing.T, m ucMocks) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(nil, exchange.ErrBrokenReference).Once()
 		}, exchange.ErrBrokenReference},
@@ -189,6 +216,7 @@ func TestEditMap_Fails(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{Pull: pulled, Items: added, Save: saveIn(t, &saved)}, nil).Once()
 		}, exchange.ErrMapNotFound},
@@ -223,6 +251,7 @@ func TestEditMap_Fails(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{
 				Pull: []exchange.ChangeItem{}, Items: added, Source: edited, Save: func(context.Context) error { return failure },
@@ -259,6 +288,7 @@ func TestEditMap_Undo(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(own, nil).Once()
 	m.editor.EXPECT().EditMap(mock.MatchedBy(pgkit.InTx), exchange.MapEditInput{
 		ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: undo.Value, Undo: added,
@@ -301,6 +331,7 @@ func TestEditMap_UndoRefused(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
+			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(&exchange.Replay{Own: tc.own}, nil).Once()
 			undo := exchange.EditMapInput{
 				ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: json.RawMessage(tc.value), Expected: 5,
