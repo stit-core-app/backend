@@ -6192,6 +6192,21 @@ internal/platform/layeryaml/order.go
 - 				own = append(own, clone(mp.Content[i]), clone(mp.Content[i+1]))
 + 				own = append(own, mp.Content[i], mp.Content[i+1])
 
+## LY24 platform/layeryaml — Order: логическое YAML 1.1 в логическом поле остаётся строкой
+internal/platform/layeryaml/order.go
+- case n.Kind == yaml.ScalarNode && t.Kind() == reflect.Bool && n.ShortTag() == "!!str" && n.Style == 0 && bool11[n.Value] != "":
++ case n.Kind == yaml.ScalarNode && t.Kind() == reflect.Bool && n.ShortTag() == "!!str" && n.Style == 0 && bool11[n.Value] != "" && false:
+
+## LY25 platform/layeryaml — Order: строка «yes» в кавычках становится логическим
+internal/platform/layeryaml/order.go
+- case n.Kind == yaml.ScalarNode && t.Kind() == reflect.Bool && n.ShortTag() == "!!str" && n.Style == 0 && bool11[n.Value] != "":
++ case n.Kind == yaml.ScalarNode && t.Kind() == reflect.Bool && n.ShortTag() == "!!str" && bool11[n.Value] != "":
+
+## LY26 platform/layeryaml — Order: no и off — истиной
+internal/platform/layeryaml/order.go
+- n.Tag, n.Value = "!!bool", bool11[n.Value]
++ n.Tag, n.Value = "!!bool", bool11[n.Value][:0]+"true"
+
 ## LY30 platform/layeryaml — JSON: слияние «<<» не раскрыто
 internal/platform/layeryaml/json.go
 - 	expand(n, 0)
@@ -6235,6 +6250,22 @@ internal/platform/layeryaml/json.go
 internal/domain/xpm/infra/mapfile/format.go
 - 	out, err := layeryaml.Format(data, reflect.TypeFor[file]())
 + 	out, err := layeryaml.Format(data, reflect.TypeFor[string]())
+
+## xpm-470 mapfile — Elements: значения карты не в типах схемы
+internal/domain/xpm/infra/mapfile/elements.go
+- 	return xpm.Elements{}, err
+- }
+- layeryaml.Order(root, reflect.TypeFor[file]())
++ 	return xpm.Elements{}, err
++ }
++ layeryaml.Order(root, reflect.TypeFor[string]())
+
+## xpm-471 mapfile — Rebuild: значения журнала не в типах схемы
+internal/domain/xpm/infra/mapfile/elements.go
+- layeryaml.Order(root, reflect.TypeFor[file]())
+- els, err := elements(root, slug)
++ layeryaml.Order(root, reflect.TypeFor[string]())
++ els, err := elements(root, slug)
 
 ## journal-104 changesfile — appendTail: дозапись без перевода строки в конце файла
 internal/domain/journal/infra/changesfile/append.go

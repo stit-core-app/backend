@@ -331,3 +331,36 @@ func TestApply_WholeMap(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "xpm: 4\n", string(removed))
 }
+
+// Логическое YAML 1.1 без кавычек, которое написали руками (external: yes), правка другого элемента пишет логическим:
+// в кавычках утилита слоя прочла бы строку, и карта после любой правки стала бы не по схеме.
+func TestApply_YAML11Booleans(t *testing.T) {
+	t.Parallel()
+	src := "xpm: 4\nlanes:\n  - id: a\n    name: A\n    external: yes\nnodes:\n  - {id: \"1\", type: point, lane: a, name: Точка, wip: On}\n"
+
+	got, err := mapfile.New().Apply([]byte(src), "s", []xpm.Item{
+		{Ref: "xpm:lane:s/a", Field: "name", Op: xpm.OpChange, Before: raw(`"A"`), After: raw(`"Б"`)},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "xpm: 4\nlanes:\n  - id: a\n    name: Б\n    external: true\nnodes:\n"+
+		"  - {id: \"1\", type: point, lane: a, name: Точка, wip: true}\n", string(got))
+}
+
+// Значения элементов — в типах схемы, как их пишет правка: логическое YAML 1.1 в логическом поле — логическим, число в
+// поле-строке — строкой. Так карта из файла, карта после правки и карта, собранная из журнала, сравниваются по смыслу,
+// и журнал объясняет карту, написанную руками.
+func TestElements_SchemaTypes(t *testing.T) {
+	t.Parallel()
+	codec := mapfile.New()
+	want := raw(`{"id":"a","name":"1.5e5","external":true}`)
+
+	got, err := codec.Elements([]byte("xpm: 4\nlanes:\n  - external: yes\n    id: a\n    name: 1.5e5\n"), "s")
+	require.NoError(t, err)
+	require.JSONEq(t, string(want), string(got.Values["xpm:lane:s/a"]))
+	require.Equal(t, string(want), string(got.Values["xpm:lane:s/a"]), "keys in the order of the schema")
+
+	rebuilt, err := codec.Rebuild("s", []xpm.Item{{Ref: "xpm:lane:s/a", Op: xpm.OpAdd, After: raw(`{"external":"yes","id":"a","name":1.5e5}`)}})
+	require.NoError(t, err)
+	require.Equal(t, string(want), string(rebuilt.Elements.Values["xpm:lane:s/a"]))
+}

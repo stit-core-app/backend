@@ -18,12 +18,18 @@ type schema struct {
 	Ptr   *sub                `yaml:"ptr"`
 	Text  oneOf               `yaml:"text,omitempty"`
 	Any   yaml.Node           `yaml:"any"`
+	Flags []flags             `yaml:"flags"`
 	Raw   string
 }
 
 type sub struct {
 	A string `yaml:"a"`
 	B int    `yaml:"b"`
+}
+
+type flags struct {
+	Ok  *bool `yaml:"ok"`
+	Wip bool  `yaml:"wip"`
 }
 
 type oneOf struct{}
@@ -41,7 +47,8 @@ func ordered(t *testing.T, src string) string {
 }
 
 // Ключи — по порядку полей типа, чужие — следом в порядке файла, ключи отображения-map — в порядке файла; скаляр в
-// поле-строке, в «строке или объекте» и ключ отображения-map — строкой, null и значения поля без типа — как есть.
+// поле-строке, в «строке или объекте» и ключ отображения-map — строкой, null и значения поля без типа — как есть;
+// логическое YAML 1.1 без кавычек в логическом поле — логическим, в кавычках и в поле-строке — строкой.
 func TestOrder(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, in, want string }{
@@ -55,6 +62,10 @@ func TestOrder(t *testing.T) {
 		},
 		{"one of", "text: {b: 1, a: 2}\nname: null\nany: {b: 1, a: 2}\n", "name: null\ntext: {a: \"2\", b: 1}\nany: {b: 1, a: 2}\n"},
 		{"one of text", "text: 7\n", "text: \"7\"\n"},
+		{
+			"yaml 1.1 booleans", "flags:\n  - {ok: yes, wip: Off}\n  - ok: \"yes\"\n    wip: NO\nname: yes\n",
+			"name: \"yes\"\nflags:\n  - {ok: true, wip: false}\n  - ok: \"yes\"\n    wip: false\n",
+		},
 		{
 			"merges", "any: [&x {a: 1, b: 2}, &y {c: 3}]\nptr:\n  <<: [*x, *y]\n  b: 9\n",
 			"ptr:\n  a: \"1\"\n  b: 9\n  c: 3\nany: [{a: 1, b: 2}, {c: 3}]\n",

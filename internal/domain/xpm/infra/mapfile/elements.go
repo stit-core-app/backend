@@ -40,6 +40,7 @@ func (Codec) Elements(data []byte, slug string) (xpm.Elements, error) {
 	if err != nil {
 		return xpm.Elements{}, err
 	}
+	layeryaml.Order(root, reflect.TypeFor[file]())
 	return elements(root, slug)
 }
 
@@ -54,6 +55,7 @@ func (Codec) Rebuild(slug string, items []xpm.Item) (xpm.Rebuilt, error) {
 			skipped++
 		}
 	}
+	layeryaml.Order(root, reflect.TypeFor[file]())
 	els, err := elements(root, slug)
 	if err != nil {
 		return xpm.Rebuilt{}, err

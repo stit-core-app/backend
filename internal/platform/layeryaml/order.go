@@ -26,9 +26,17 @@ type OneOf interface {
 
 var oneOfType = reflect.TypeFor[OneOf]()
 
+// bool11 — логические YAML 1.1, которых нет в YAML 1.2, и их значение.
+var bool11 = map[string]string{
+	"yes": "true", "Yes": "true", "YES": "true", "on": "true", "On": "true", "ON": "true",
+	"no": "false", "No": "false", "NO": "false", "off": "false", "Off": "false", "OFF": "false",
+}
+
 // Order ставит дерево n в порядок схемы: слияния «<<» раскрыты, ключи отображений — по порядку полей типа t с тегом
 // yaml (чужие — следом, в порядке файла), ключи отображения-map — в порядке файла; скаляр в поле-строке и ключ
-// отображения-map со строковым ключом становятся строкой (id: 5 → id: "5").
+// отображения-map со строковым ключом становятся строкой (id: 5 → id: "5"), логическое YAML 1.1 без кавычек в
+// логическом поле — логическим YAML 1.2 (external: yes → external: true): yaml.v3 читает его строкой, а утилита слоя
+// (PyYAML) — логическим, и строкой в кавычках карта стала бы не по схеме.
 func Order(n *yaml.Node, t reflect.Type) {
 	expand(n, 0)
 	order(n, t)
@@ -52,6 +60,8 @@ func order(n *yaml.Node, t reflect.Type) {
 		}
 	case n.Kind == yaml.ScalarNode && t.Kind() == reflect.String && n.ShortTag() != "!!str" && n.ShortTag() != "!!null":
 		n.Tag = "!!str"
+	case n.Kind == yaml.ScalarNode && t.Kind() == reflect.Bool && n.ShortTag() == "!!str" && n.Style == 0 && bool11[n.Value] != "":
+		n.Tag, n.Value = "!!bool", bool11[n.Value]
 	case n.Kind == yaml.SequenceNode && t.Kind() == reflect.Slice:
 		for _, c := range n.Content {
 			order(c, t.Elem())
