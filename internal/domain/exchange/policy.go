@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"context"
+	"encoding/json"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
@@ -24,6 +25,18 @@ func (p *Policy) CanLoadProject(_ context.Context, caller identity.Identity) pol
 // Карту правит только админ.
 func (p *Policy) CanEditMap(_ context.Context, caller identity.Identity) policy.Decision {
 	return adminOnly(caller)
+}
+
+// undoable — элементы правки, которую отменяют: отменяют только свою последнюю правку, её номер — значение действия.
+func undoable(own *OwnChange, value json.RawMessage) ([]ChangeItem, error) {
+	var n int
+	if json.Unmarshal(value, &n) != nil {
+		return nil, ErrInvalidEdit
+	}
+	if own == nil || own.N != n {
+		return nil, ErrUndoUnavailable
+	}
+	return own.Items, nil
 }
 
 func adminOnly(caller identity.Identity) policy.Decision {

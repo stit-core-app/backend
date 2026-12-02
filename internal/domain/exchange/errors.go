@@ -48,4 +48,10 @@ var (
 	ErrInvalidResult = errors.New("exchange: the edited map is not by the layer schema")
 	// ErrBrokenReference — правка рвёт ссылку внутри карты: на удаляемое ссылаются или новое ссылается на то, чего нет.
 	ErrBrokenReference = errors.New("exchange: the edit breaks a reference inside the map")
+	// ErrLinkExists — между этими узлами линия уже есть.
+	ErrLinkExists = errors.New("exchange: link exists")
+	// ErrElementChanged — элемент отменяемой правки изменили после неё.
+	ErrElementChanged = errors.New("exchange: element changed after the edit")
+	// ErrUndoUnavailable — отменяют не свою последнюю правку на карте.
+	ErrUndoUnavailable = errors.New("exchange: only the last own edit is undone")
 )

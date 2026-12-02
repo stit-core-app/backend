@@ -30,7 +30,7 @@ var TrustedErrors = map[string][]error{
 	"Heads":      {ErrNotFound},
 	"EditMap": {
 		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
-		ErrNothingChanged, ErrMapStable,
+		ErrNothingChanged, ErrMapStable, ErrLinkExists, ErrElementChanged,
 	},
 }
 

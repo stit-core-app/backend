@@ -25,6 +25,9 @@ const (
 	ActionReject  = "reject"
 )
 
+// ActionPull — перенос из файлов: правка без статуса, подпись и время — из отметки загрузки.
+const ActionPull = "pull"
+
 // Виды элемента правки.
 const (
 	OpAdd    = "добавление"

@@ -4718,10 +4718,10 @@ internal/domain/xpm/edit.go
 - if slices.ContainsFunc(used, sameID(slug, kind, id)) {
 + if false && slices.ContainsFunc(used, sameID(slug, kind, id)) {
 
-## xpm-306 edit — planAdd: дорожка без id получает номер
+## xpm-306 edit — planAdd: новый элемент по адресу карты целиком
 internal/domain/xpm/edit.go
-- case kind == "map" || e.Field != "" || id == "" && !node:
-+ case kind == "map" || e.Field != "" || id == "" && !node && false:
+- case kind == "map" || e.Field != "":
++ case e.Field != "":
 
 ## xpm-307 edit — planEdit: id правится полем
 internal/domain/xpm/edit.go
@@ -4814,7 +4814,9 @@ internal/domain/xpm/edit.go
 ## xpm-323 edit — nextNumber: буква вида не берётся
 internal/domain/xpm/edit.go
 - digits, ok := strings.CutPrefix(id, letter)
+- head, _, _ := strings.Cut(digits, ".")
 + digits, ok := strings.CutPrefix(id, "")
++ head, _, _ := strings.Cut(digits, ".")
 
 ## xpm-324 edit — nextNumber: номера узлов других видов не считаются
 internal/domain/xpm/edit.go
@@ -5121,6 +5123,437 @@ internal/domain/exchange/module/adapters.go
 internal/domain/exchange/module/adapters.go
 - return u.Name, nil
 + return u.Email, nil
+
+## xpm-400 edit — Plan: перенос не разбирается
+internal/domain/xpm/edit.go
+- case e.Action == ActionMove:
++ case e.Action == ActionMove && false:
+
+## xpm-401 edit — Plan: соединение и отмена — по адресу узла
+internal/domain/xpm/edit.go
+- case kind != "map":
++ case kind != "map" && false:
+
+## xpm-402 edit — Plan: соединение правит любое поле карты
+internal/domain/xpm/edit.go
+- case e.Action == ActionConnect && (e.Field == "" || e.Field == "links"):
++ case e.Action == ActionConnect:
+
+## xpm-403 edit — Plan: соединение с полем links — отказ
+internal/domain/xpm/edit.go
+- case e.Action == ActionConnect && (e.Field == "" || e.Field == "links"):
++ case e.Action == ActionConnect && e.Field == "":
+
+## xpm-404 edit — Plan: отмена с полем
+internal/domain/xpm/edit.go
+- case e.Action == ActionUndo && e.Field == "":
++ case e.Action == ActionUndo:
+
+## xpm-405 edit — planAdd: дорожка без id получает номер, как узел
+internal/domain/xpm/edit.go
+- case id == "" && slices.Contains(nodeTypes, kind):
++ case id == "":
+
+## xpm-406 edit — planAdd: id нового элемента — его вид
+internal/domain/xpm/edit.go
+- id = nextName(slug, kind, e.Value, used)
++ id = kind
+
+## xpm-407 edit — planConnect: петля
+internal/domain/xpm/edit.go
+- || link.From == "" || link.To == "" || link.From == link.To {
++ || link.From == "" || link.To == "" {
+
+## xpm-408 edit — planConnect: линия без конца
+internal/domain/xpm/edit.go
+- || link.From == "" || link.To == "" || link.From == link.To {
++ || link.From == "" || link.From == link.To {
+
+## xpm-409 edit — planConnect: поле links не список
+internal/domain/xpm/edit.go
+- if had && json.Unmarshal(before, &links) != nil {
++ if had && json.Unmarshal(before, &links) != nil && false {
+
+## xpm-410 edit — planConnect: повтор в ту же сторону не ловится
+internal/domain/xpm/edit.go
+- same := ends.From == link.From && ends.To == link.To
++ same := ends.From == link.From && ends.To == link.To && false
+
+## xpm-411 edit — planConnect: обратная линия не ловится
+internal/domain/xpm/edit.go
+- back := ends.From == link.To && ends.To == link.From
++ back := ends.From == link.To && ends.To == link.From && false
+
+## xpm-412 edit — planConnect: возврат линией тока — отказ
+internal/domain/xpm/edit.go
+- if same || back && (ends.Type != linkFlow || link.Type != linkFlow) {
++ if same || back {
+
+## xpm-413 edit — planConnect: взаимодействие поверх обратной линии тока
+internal/domain/xpm/edit.go
+- if same || back && (ends.Type != linkFlow || link.Type != linkFlow) {
++ if same || back && (ends.Type != linkFlow) {
+
+## xpm-414 edit — planConnect: линия тока поверх обратного взаимодействия
+internal/domain/xpm/edit.go
+- if same || back && (ends.Type != linkFlow || link.Type != linkFlow) {
++ if same || back && (link.Type != linkFlow) {
+
+## xpm-415 edit — planConnect: в карте без линий — изменение поля
+internal/domain/xpm/edit.go
+- if !had {
+- 	return []Item{{Ref: ref, Field: "links", Op: OpAdd, After: after}}, nil
++ if false {
++ 	return []Item{{Ref: ref, Field: "links", Op: OpAdd, After: after}}, nil
+
+## xpm-416 edit — planMove: перенос с полем
+internal/domain/xpm/edit.go
+- case e.Field != "" || kind != "lane" && !slices.Contains(nodeTypes, kind):
++ case kind != "lane" && !slices.Contains(nodeTypes, kind):
+
+## xpm-417 edit — planMove: переносят не только узел и дорожку
+internal/domain/xpm/edit.go
+- case e.Field != "" || kind != "lane" && !slices.Contains(nodeTypes, kind):
++ case e.Field != "":
+
+## xpm-418 edit — planMove: элемента нет — не отказ
+internal/domain/xpm/edit.go
+- case !ok:
+- 	return nil, ErrElementNotFound
+- case kind == "lane":
++ case !ok && false:
++ 	return nil, ErrElementNotFound
++ case kind == "lane":
+
+## xpm-419 edit — planMove: дорожка переносится как узел
+internal/domain/xpm/edit.go
+- case kind == "lane":
+- 	return moveLane(cur, id, e)
++ case kind == "lane" && false:
++ 	return moveLane(cur, id, e)
+
+## xpm-420 edit — moveLane: дорожка за самой собой
+internal/domain/xpm/edit.go
+- after != nil && (*after == id || !slices.Contains(cur.Lanes, *after))
++ after != nil && (!slices.Contains(cur.Lanes, *after))
+
+## xpm-421 edit — moveLane: сосед — не дорожка карты
+internal/domain/xpm/edit.go
+- after != nil && (*after == id || !slices.Contains(cur.Lanes, *after))
++ after != nil && (*after == id)
+
+## xpm-422 edit — moveLane: перестановка на то же место
+internal/domain/xpm/edit.go
+- if sameJSON(before, target) {
++ if sameJSON(before, target) && false {
+
+## xpm-423 edit — moveLane: после — сама дорожка, а не сосед
+internal/domain/xpm/edit.go
+- target = json.RawMessage(strconv.Quote(*after))
++ target = json.RawMessage(strconv.Quote(id))
+
+## xpm-424 edit — moveNode: дорожку узла снимают
+internal/domain/xpm/edit.go
+- if !ok || moved && isEmpty(lane) ||
++ if !ok ||
+
+## xpm-425 edit — moveNode: чужое поле в месте узла
+internal/domain/xpm/edit.go
+- || slices.ContainsFunc(place.keys, func(k string) bool { return !slices.Contains(placeFields, k) }) {
++ {
+
+## xpm-426 edit — moveNode: ряд снимается и на той же дорожке
+internal/domain/xpm/edit.go
+- !given && moved && !sameJSON(node.values["lane"], lane) {
++ !given && moved {
+
+## xpm-427 edit — moveNode: новый ряд затирается
+internal/domain/xpm/edit.go
+- !given && moved && !sameJSON(node.values["lane"], lane) {
++ moved && !sameJSON(node.values["lane"], lane) && given == given {
+
+## xpm-428 edit — moveNode: на другой дорожке ряд остаётся
+internal/domain/xpm/edit.go
+- place.values["row"] = json.RawMessage("null")
++ place.values["lane"] = lane
+
+## xpm-429 edit — moveNode: снятое поле не убирается
+internal/domain/xpm/edit.go
+- case !has && had:
++ case !has && had && false:
+
+## xpm-430 edit — moveNode: новое поле — изменение
+internal/domain/xpm/edit.go
+- case has && !had:
++ case has && !had && false:
+
+## xpm-431 edit — moveNode: то же значение — изменение
+internal/domain/xpm/edit.go
+- case has && !sameJSON(now, next):
++ case has:
+
+## xpm-432 edit — moveNode: пустой перенос — не отказ
+internal/domain/xpm/edit.go
+- if len(items) == 0 {
+- 	return nil, ErrNothingChanged
+- }
+- return items, nil
++ if len(items) < 0 {
++ 	return nil, ErrNothingChanged
++ }
++ return items, nil
+
+## xpm-433 edit — planUndo: отменять нечего — не отказ
+internal/domain/xpm/edit.go
+- if len(undo) == 0 {
++ if len(undo) < 0 {
+
+## xpm-434 edit — planUndo: обратные элементы в прямом порядке
+internal/domain/xpm/edit.go
+- for i := len(undo) - 1; i >= 0; i-- {
++ for i := range undo {
+
+## xpm-435 edit — planUndo: изменённый элемент не останавливает отмену
+internal/domain/xpm/edit.go
+- it, err := inverse(slug, cur, undo[i])
+- if err != nil {
++ it, err := inverse(slug, cur, undo[i])
++ if err != nil && false {
+
+## xpm-436 edit — inverse: перестановка — как поле
+internal/domain/xpm/edit.go
+- if it.Op == OpMove {
++ if it.Op == OpMove && false {
+
+## xpm-437 edit — inverse: переставляют не только дорожку
+internal/domain/xpm/edit.go
+- if kind != "lane" || at < 0 || !sameJSON(neighbour(cur.Lanes, at), it.After) {
++ if kind != kind || at < 0 || !sameJSON(neighbour(cur.Lanes, at), it.After) {
+
+## xpm-438 edit — inverse: дорожки нет
+internal/domain/xpm/edit.go
+- if kind != "lane" || at < 0 || !sameJSON(neighbour(cur.Lanes, at), it.After) {
++ if kind != "lane" || !sameJSON(neighbour(cur.Lanes, at), it.After) {
+
+## xpm-439 edit — inverse: дорожку переставили после правки
+internal/domain/xpm/edit.go
+- if kind != "lane" || at < 0 || !sameJSON(neighbour(cur.Lanes, at), it.After) {
++ if kind != "lane" || at < 0 {
+
+## xpm-440 edit — inverse: перестановка не назад
+internal/domain/xpm/edit.go
+- return Item{Ref: it.Ref, Op: OpMove, Before: it.After, After: it.Before}, nil
++ return Item{Ref: it.Ref, Op: OpMove, Before: it.Before, After: it.After}, nil
+
+## xpm-441 edit — inverse: элемент целиком всегда есть
+internal/domain/xpm/edit.go
+- present := has
++ present := has || true
+
+## xpm-442 edit — inverse: удалённое поле есть — возвращается
+internal/domain/xpm/edit.go
+- case it.Op == OpRemove && !present && (it.Field == "" || has):
++ case it.Op == OpRemove && (it.Field == "" || has) && present == present:
+
+## xpm-443 edit — inverse: поле возвращается элементу, которого нет
+internal/domain/xpm/edit.go
+- case it.Op == OpRemove && !present && (it.Field == "" || has):
++ case it.Op == OpRemove && !present:
+
+## xpm-444 edit — inverse: удалённый элемент не возвращается
+internal/domain/xpm/edit.go
+- case it.Op == OpRemove && !present && (it.Field == "" || has):
++ case it.Op == OpRemove && !present && has:
+
+## xpm-445 edit — inverse: добавленное изменили — всё равно удаляется
+internal/domain/xpm/edit.go
+- case it.Op == OpAdd && sameJSON(now, it.After):
++ case it.Op == OpAdd:
+
+## xpm-446 edit — inverse: удаление со значением правки, а не карты
+internal/domain/xpm/edit.go
+- return Item{Ref: it.Ref, Field: it.Field, Op: OpRemove, Before: now}, nil
++ return Item{Ref: it.Ref, Field: it.Field, Op: OpRemove, Before: it.After}, nil
+
+## xpm-447 edit — inverse: изменённое после правки — всё равно меняется
+internal/domain/xpm/edit.go
+- case it.Op == OpChange && sameJSON(now, it.After):
++ case it.Op == OpChange:
+
+## xpm-448 edit — inverse: изменение не назад
+internal/domain/xpm/edit.go
+- return Item{Ref: it.Ref, Field: it.Field, Op: OpChange, Before: now, After: it.Before}, nil
++ return Item{Ref: it.Ref, Field: it.Field, Op: OpChange, Before: now, After: it.After}, nil
+
+## xpm-449 edit — list: элементы без разделителя JSON
+internal/domain/xpm/edit.go
+- return slices.Concat([]byte("["), bytes.Join(parts, []byte(",")), []byte("]"))
++ return slices.Concat([]byte("["), bytes.Join(parts, []byte(";")), []byte("]"))
+
+## xpm-450 edit — nextName: зона получает имя латиницей
+internal/domain/xpm/edit.go
+- if letter, ok := idLetters[kind]; ok {
++ if letter, ok := idLetters[kind]; ok && false {
+
+## xpm-451 edit — nextName: номера других видов считаются
+internal/domain/xpm/edit.go
+- if n, err := strconv.Atoi(digits); k == kind && ok && err == nil && n > top {
++ if n, err := strconv.Atoi(digits); ok && err == nil && n > top && k == k {
+
+## xpm-452 edit — nextName: имя без латиницы — пустой id
+internal/domain/xpm/edit.go
+- base = cmp.Or(latin(named.Name), kind)
++ base = cmp.Or(latin(named.Name))
+
+## xpm-453 edit — nextName: занятое имя не меняется
+internal/domain/xpm/edit.go
+- for n := 2; slices.ContainsFunc(used, sameID(slug, kind, id)); n++ {
++ for n := 2; slices.ContainsFunc(used, sameID(slug, kind, id)) && false; n++ {
+
+## xpm-454 edit — nextName: суффикс занятого имени — через дефис
+internal/domain/xpm/edit.go
+- id = base + "_" + strconv.Itoa(n)
++ id = base + "-" + strconv.Itoa(n)
+
+## xpm-455 edit — latin: кириллица без транслита
+internal/domain/xpm/edit.go
+- if t, ok := translit[r]; ok {
++ if t, ok := translit[r]; ok && false {
+
+## xpm-456 edit — latin: знаки по краям остаются
+internal/domain/xpm/edit.go
+- s := strings.Trim(notLatin.ReplaceAllString(b.String(), "_"), "_")
++ s := notLatin.ReplaceAllString(b.String(), "_")
+
+## xpm-457 edit — latin: имя предельной длины режется
+internal/domain/xpm/edit.go
+- if len(s) > maxLatin {
++ if len(s) >= maxLatin {
+
+## xpm-458 edit — latin: длинное имя режется не по слову
+internal/domain/xpm/edit.go
+- if i := strings.LastIndex(s, "_"); i > 0 {
++ if i := strings.LastIndex(s, "_"); i > 0 && false {
+
+## xpm-459 policy — linkFlow: вид линии тока
+internal/domain/xpm/policy.go
+- const linkFlow = "ток"
++ const linkFlow = "взаимодействие"
+
+## xpm-460 policy — placeFields: ряд — не поле места
+internal/domain/xpm/policy.go
+- placeFields = []string{"lane", "row", "at"}
++ placeFields = []string{"lane", "at"}
+
+## xpm-461 policy — idLetters: буква коридора
+internal/domain/xpm/policy.go
+- idLetters   = map[string]string{"zone": "z", "corridor": "k"}
++ idLetters   = map[string]string{"zone": "z", "corridor": "z"}
+
+## xpm-462 policy — maxLatin: предел имени латиницей
+internal/domain/xpm/policy.go
+- const maxLatin = 24
++ const maxLatin = 25
+
+## xpm-463 policy — translit: щ
+internal/domain/xpm/policy.go
+- 'щ': "shch"
++ 'щ': "sch"
+
+## journal-400 effective — LastBy: правка другого автора
+internal/domain/journal/effective.go
+- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
++ if c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) && by == by {
+
+## journal-401 effective — LastBy: правка агента
+internal/domain/journal/effective.go
+- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
++ if c.By == by && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
+
+## journal-402 effective — LastBy: перенос из файлов — своя правка
+internal/domain/journal/effective.go
+- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
++ if c.By == by && c.State == "" && !slices.Contains([]string{ActionConfirm, ActionReject}, c.Action) {
+
+## journal-403 effective — LastBy: разбор — своя правка
+internal/domain/journal/effective.go
+- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
++ if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull}, c.Action) {
+
+## journal-404 effective — LastBy: первая своя правка, а не последняя
+internal/domain/journal/effective.go
+- for i := len(j.Changes) - 1; i >= 0; i-- {
++ for i := range j.Changes {
+
+## journal-405 policy — ActionPull: перенос из файлов
+internal/domain/journal/policy.go
+- const ActionPull = "pull"
++ const ActionPull = "pul"
+
+## journal-406 trusted — Replay: своя правка — не автора
+internal/domain/journal/trusted.go
+- return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by)}, nil
++ return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-")}, nil
+
+## exchange-400 policy — undoable: номер не числом — не отказ
+internal/domain/exchange/policy.go
+- if json.Unmarshal(value, &n) != nil {
++ if json.Unmarshal(value, &n) != nil && false {
+
+## exchange-401 policy — undoable: отменяют любую свою правку
+internal/domain/exchange/policy.go
+- if own == nil || own.N != n {
++ if own == nil {
+
+## exchange-402 policy — undoable: элементы не отменяемой правки
+internal/domain/exchange/policy.go
+- return own.Items, nil
++ return own.Items[:0], nil
+
+## exchange-403 usecase — EditMap: отмена без элементов правки
+internal/domain/exchange/usecase_edit.go
+- if in.Action == actionUndo {
++ if in.Action == actionUndo && false {
+
+## exchange-404 usecase — EditMap: недоступная отмена считается
+internal/domain/exchange/usecase_edit.go
+- if input.Undo, err = undoable(journal.Own, in.Value); err != nil {
++ if input.Undo, err = undoable(journal.Own, in.Value); err != nil && false {
+
+## exchange-405 usecase — actionUndo: отмена
+internal/domain/exchange/usecase_edit.go
+- actionUndo = "undo"
++ actionUndo = "undo-"
+
+## exchange-406 adapters — EditMap: отмена без элементов правки
+internal/domain/exchange/module/adapters.go
+- Undo: convert[xpm.Item](in.Undo)},
++ Undo: convert[xpm.Item](in.Undo)[:0]},
+
+## exchange-407 adapters — Replay: своя правка — не автора
+internal/domain/exchange/module/adapters.go
+- r, err := a.journals.Replay(ctx, projectID, slug, by)
++ r, err := a.journals.Replay(ctx, projectID, slug, by+"-")
+
+## exchange-408 adapters — Replay: своя правка теряется
+internal/domain/exchange/module/adapters.go
+- if r.Own != nil {
++ if r.Own != nil && false {
+
+## exchange-409 adapters — Replay: номер своей правки
+internal/domain/exchange/module/adapters.go
+- out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
++ out.Own = &exchange.OwnChange{N: r.Own.N + 1, Items: convert[exchange.ChangeItem](r.Own.Items)}
+
+## exchange-410 adapters — mapEditErr: повтор линии — правка не по виду
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrLinkExists
++ return exchange.ErrInvalidEdit
+
+## exchange-411 adapters — mapEditErr: изменённый элемент — правка не по виду
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrElementChanged
++ return exchange.ErrInvalidEdit
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go

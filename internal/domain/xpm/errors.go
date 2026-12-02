@@ -20,4 +20,8 @@ var (
 	ErrNothingChanged = errors.New("xpm: the edit changes nothing")
 	// ErrMapStable — карта устойчивая: её правят, когда вернут в работу.
 	ErrMapStable = errors.New("xpm: map is stable")
+	// ErrLinkExists — между этими узлами линия уже есть: между парой узлов линия одна.
+	ErrLinkExists = errors.New("xpm: link exists")
+	// ErrElementChanged — элемент отменяемой правки изменили после неё: отмена затёрла бы это изменение.
+	ErrElementChanged = errors.New("xpm: element changed after the edit")
 )

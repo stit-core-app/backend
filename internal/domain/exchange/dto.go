@@ -169,6 +169,7 @@ type MapEditInput struct {
 	Ref       string
 	Field     string
 	Value     json.RawMessage
+	Undo      []ChangeItem
 	Journal   []ChangeItem
 	Taken     []string
 }
@@ -181,10 +182,18 @@ type MapEdit struct {
 	Save  Save
 }
 
-// Replay — журнал карты для правки: элементы действующих правок по порядку и адреса всех элементов, какие в нём были.
+// Replay — журнал карты для правки: элементы действующих правок по порядку, адреса всех элементов, какие в нём были, и
+// последняя правка того, кто правит (nil — его правок нет).
 type Replay struct {
 	Items []ChangeItem
 	Refs  []string
+	Own   *OwnChange
+}
+
+// OwnChange — своя правка: номер и элементы — их отменяет отмена.
+type OwnChange struct {
+	N     int
+	Items []ChangeItem
 }
 
 // Draft — правка к записи в журнал: время по RFC 3339, подпись, действие и элементы.

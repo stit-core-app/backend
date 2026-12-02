@@ -5,11 +5,23 @@ import (
 	"slices"
 )
 
-// Replay — журнал для сборки карты: элементы действующих правок по порядку и адреса всех элементов, какие были в
-// журнале, — новый id не берёт ни один из них.
+// Replay — журнал для правки карты: элементы действующих правок по порядку, адреса всех элементов, какие были в
+// журнале, — новый id не берёт ни один из них, — и последняя правка автора: её он может отменить (nil — его правок нет).
 type Replay struct {
 	Items []Item
 	Refs  []string
+	Own   *Change
+}
+
+// LastBy — последняя правка человека by: без статуса, не перенос из файлов и не разбор; nil — такой нет.
+func (j *Journal) LastBy(by string) *Change {
+	for i := len(j.Changes) - 1; i >= 0; i-- {
+		c := j.Changes[i]
+		if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
+			return &c
+		}
+	}
+	return nil
 }
 
 // Effective — элементы действующих правок по порядку журнала: с них, начиная с пустой карты, собирается карта. Не

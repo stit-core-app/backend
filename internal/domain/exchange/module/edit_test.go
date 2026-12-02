@@ -5,8 +5,10 @@ package module
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,4 +119,44 @@ func TestEditMap_Database(t *testing.T) {
 	require.Equal(t, []exchange.ChangeItem{{
 		Ref: "xpm:point:clinic/18", Field: "name", Op: xpm.OpChange, Before: json.RawMessage(`"Звонок в клинику"`), After: json.RawMessage(`"Звонок"`),
 	}}, next.Items)
+
+	steps := []struct {
+		action, ref, value string
+		want               int
+	}{
+		{xpm.ActionConnect, "xpm:map:clinic", `{"from":"18","to":"1","type":"ток"}`, 1},
+		{xpm.ActionMove, "xpm:point:clinic/18", `{"lane":"admin","at":3}`, 2},
+		{xpm.ActionMove, "xpm:lane:clinic/lab", `null`, 1},
+		{xpm.ActionAdd, "xpm:lane:clinic", `{"name":"Медсестра","kind":"актор"}`, 1},
+	}
+	for i, st := range steps {
+		got, err := uc.EditMap(ctx, exchange.EditMapInput{
+			ProjectID: acme.ID, Slug: "clinic", Action: st.action, Ref: st.ref, Value: json.RawMessage(st.value), Expected: 3 + i, Seen: &at,
+			RequestID: fmt.Sprintf("0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9b%02d", i),
+		})
+		require.NoError(t, err, st.action)
+		require.Equal(t, []int{4 + i, st.want}, []int{got.Version, len(got.Items)}, st.action)
+	}
+	m, err = maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Contains(t, string(m.Source), "- id: medsestra", "a new lane gets its name in latin")
+	require.Contains(t, string(m.Source), "{from: \"18\", to: \"1\", type: ток}")
+	require.Less(t, strings.Index(string(m.Source), "- id: lab"), strings.Index(string(m.Source), "- id: patient"), "lab goes first")
+
+	undo := exchange.EditMapInput{
+		ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionUndo, Ref: "xpm:map:clinic", Value: json.RawMessage(`6`), Expected: 7, Seen: &at,
+		RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a05",
+	}
+	_, err = uc.EditMap(ctx, undo)
+	require.ErrorIs(t, err, exchange.ErrUndoUnavailable, "only the last own edit")
+	undo.Value = json.RawMessage(`7`)
+	back, err := uc.EditMap(ctx, undo)
+	require.NoError(t, err)
+	require.Equal(t, []any{8, xpm.OpRemove, "xpm:lane:clinic/medsestra"}, []any{back.Version, back.Items[0].Op, back.Items[0].Ref})
+	m, err = maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.NotContains(t, string(m.Source), "medsestra")
+	j, err = journals.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, []string{"undo", "Аналитик"}, []string{j.Changes[7].Action, j.Changes[7].By})
 }

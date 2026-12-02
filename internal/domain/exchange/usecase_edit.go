@@ -9,8 +9,11 @@ import (
 	"git.stit.tech/stit-core/golibinfra/idkit"
 )
 
-// actionPull — перенос из файлов: действие, общее для всех методов.
-const actionPull = "pull"
+// Действия журнала, общие для всех методов: перенос из файлов и отмена своей правки.
+const (
+	actionPull = "pull"
+	actionUndo = "undo"
+)
 
 // EditMap — действие человека над картой slug проекта: правка ложится в карту и в журнал с подписью — именем учётной
 // записи. Карте, которую журнал не объясняет, перед правкой достаётся отложенный перенос с подписью и временем
@@ -59,14 +62,20 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by string) (*EditM
 	if err != nil {
 		return nil, err
 	}
-	journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug)
+	journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by)
 	if err != nil {
 		return nil, err
 	}
-	edit, err := uc.d.Editor.EditMap(ctx, MapEditInput{
+	input := MapEditInput{
 		ProjectID: in.ProjectID, Slug: in.Slug, Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value,
 		Journal: journal.Items, Taken: journal.Refs,
-	})
+	}
+	if in.Action == actionUndo {
+		if input.Undo, err = undoable(journal.Own, in.Value); err != nil {
+			return nil, err
+		}
+	}
+	edit, err := uc.d.Editor.EditMap(ctx, input)
 	if err != nil {
 		return nil, err
 	}

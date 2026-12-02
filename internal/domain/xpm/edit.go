@@ -2,6 +2,7 @@ package xpm
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -9,18 +10,20 @@ import (
 )
 
 // Edit — действие над картой: адрес элемента, поле первого уровня и значение по схеме слоя. Новому элементу — адрес
-// вида без id или с id; значение — элемент без id: его ставит адрес.
+// вида без id или с id; значение — элемент без id: его ставит адрес. У отмены — элементы отменяемой правки.
 type Edit struct {
 	Action string
 	Ref    string
 	Field  string
 	Value  json.RawMessage
+	Undo   []Item
 }
 
-// Plan — элементы правки действия e над картой slug: значения до — из карты cur, новому узлу — следующий номер его вида,
-// какого не было ни в карте, ни в журнале (taken). Карта устойчивая — ErrMapStable; элемента или поля нет —
-// ErrElementNotFound; id занят — ErrIDTaken; значение то же — ErrNothingChanged; действие не по виду — ErrInvalidEdit.
-// Ссылки внутри карты после правки проверяет её разбор.
+// Plan — элементы правки действия e над картой slug: значения до — из карты cur, новому элементу — id, какого не было
+// ни в карте, ни в журнале (taken). Соединение и отмена — действия над картой целиком: адрес — xpm:map:<slug>. Карта
+// устойчивая — ErrMapStable; элемента или поля нет — ErrElementNotFound; id занят — ErrIDTaken; линия между узлами уже
+// есть — ErrLinkExists; отменяемое изменили после — ErrElementChanged; значение то же — ErrNothingChanged; действие не
+// по виду — ErrInvalidEdit. Ссылки внутри карты после правки проверяет её разбор.
 func Plan(slug string, cur Elements, taken []string, e Edit) ([]Item, error) {
 	kind, id, ok := splitAddress(e.Ref, slug)
 	switch {
@@ -34,18 +37,28 @@ func Plan(slug string, cur Elements, taken []string, e Edit) ([]Item, error) {
 		return planEdit(cur, kind, e)
 	case e.Action == ActionRemove:
 		return planRemove(slug, cur, kind, id, e)
+	case e.Action == ActionMove:
+		return planMove(slug, cur, kind, id, e)
+	case kind != "map":
+		return nil, ErrInvalidEdit
+	case e.Action == ActionConnect && (e.Field == "" || e.Field == "links"):
+		return planConnect(slug, cur, e.Value)
+	case e.Action == ActionUndo && e.Field == "":
+		return planUndo(slug, cur, e.Undo)
 	}
 	return nil, ErrInvalidEdit
 }
 
-// planAdd — новый элемент в конце своего списка: id из адреса или, у узла без id, следующий номер.
+// planAdd — новый элемент в конце своего списка: id из адреса, а без него — у узла следующий номер, у зоны и коридора
+// — следующий номер с буквой, у дорожки, этапа и канала — латиницей из имени, как у утилиты слоя.
 func planAdd(slug string, cur Elements, used []string, kind, id string, e Edit) ([]Item, error) {
-	node := slices.Contains(nodeTypes, kind)
 	switch {
-	case kind == "map" || e.Field != "" || id == "" && !node:
+	case kind == "map" || e.Field != "":
 		return nil, ErrInvalidEdit
-	case id == "":
+	case id == "" && slices.Contains(nodeTypes, kind):
 		id = nextNumber(slug, kind, used)
+	case id == "":
+		id = nextName(slug, kind, e.Value, used)
 	case !idPattern.MatchString(id):
 		return nil, ErrInvalidEdit
 	}
@@ -109,6 +122,158 @@ func planRemove(slug string, cur Elements, kind, id string, e Edit) ([]Item, err
 	return append(items, Item{Ref: e.Ref, Op: OpRemove, Before: value}), nil
 }
 
+// planConnect — линия между двумя разными узлами в конце поля links карты. Между парой узлов линия одна, как в правиле
+// XPM-S03 утилиты слоя: две линии тока в разные стороны — возврат, остальное на той же паре — повтор. Узлы, вид и канал
+// линии проверяет разбор карты после правки.
+func planConnect(slug string, cur Elements, value json.RawMessage) ([]Item, error) {
+	var link struct{ From, To, Type string }
+	if _, ok := fields(value); !ok || json.Unmarshal(value, &link) != nil || link.From == "" || link.To == "" || link.From == link.To {
+		return nil, ErrInvalidEdit
+	}
+	ref := "xpm:map:" + slug
+	whole, _ := fields(cur.Values[ref])
+	before, had := whole.values["links"]
+	var links []json.RawMessage
+	if had && json.Unmarshal(before, &links) != nil {
+		return nil, ErrInvalidEdit
+	}
+	for _, l := range links {
+		var ends struct{ From, To, Type string }
+		if json.Unmarshal(l, &ends) != nil {
+			continue
+		}
+		same := ends.From == link.From && ends.To == link.To
+		back := ends.From == link.To && ends.To == link.From
+		if same || back && (ends.Type != linkFlow || link.Type != linkFlow) {
+			return nil, ErrLinkExists
+		}
+	}
+	after := list(append(links, value))
+	if !had {
+		return []Item{{Ref: ref, Field: "links", Op: OpAdd, After: after}}, nil
+	}
+	return []Item{{Ref: ref, Field: "links", Op: OpChange, Before: before, After: after}}, nil
+}
+
+// planMove — перенос: дорожка встаёт за соседа слева по файлу, на карте — под него (значение — его id, null — первой),
+// узел — на место {lane, row, at}.
+func planMove(slug string, cur Elements, kind, id string, e Edit) ([]Item, error) {
+	value, ok := cur.Values[e.Ref]
+	switch {
+	case e.Field != "" || kind != "lane" && !slices.Contains(nodeTypes, kind):
+		return nil, ErrInvalidEdit
+	case !ok:
+		return nil, ErrElementNotFound
+	case kind == "lane":
+		return moveLane(cur, id, e)
+	}
+	return moveNode(value, e)
+}
+
+// moveLane — перестановка дорожки, как у переноса из файлов: до и после — соседи слева.
+func moveLane(cur Elements, id string, e Edit) ([]Item, error) {
+	var after *string
+	if json.Unmarshal(e.Value, &after) != nil || after != nil && (*after == id || !slices.Contains(cur.Lanes, *after)) {
+		return nil, ErrInvalidEdit
+	}
+	before, target := neighbour(cur.Lanes, slices.Index(cur.Lanes, id)), json.RawMessage("null")
+	if after != nil {
+		target = json.RawMessage(strconv.Quote(*after))
+	}
+	if sameJSON(before, target) {
+		return nil, ErrNothingChanged
+	}
+	return []Item{{Ref: e.Ref, Op: OpMove, Before: before, After: target}}, nil
+}
+
+// moveNode — поля места узла из значения: null — поле убрать, поля нет в значении — оставить. На другой дорожке ряд без
+// нового значения снимается: ряды у дорожек свои.
+func moveNode(value json.RawMessage, e Edit) ([]Item, error) {
+	place, ok := fields(e.Value)
+	lane, moved := place.values["lane"]
+	if !ok || moved && isEmpty(lane) || slices.ContainsFunc(place.keys, func(k string) bool { return !slices.Contains(placeFields, k) }) {
+		return nil, ErrInvalidEdit
+	}
+	node, _ := fields(value)
+	if _, given := place.values["row"]; !given && moved && !sameJSON(node.values["lane"], lane) {
+		place.values["row"] = json.RawMessage("null")
+	}
+	items := []Item{}
+	for _, f := range placeFields {
+		next, given := place.values[f]
+		if !given {
+			continue
+		}
+		now, had := node.values[f]
+		switch has := !isEmpty(next); {
+		case !has && had:
+			items = append(items, Item{Ref: e.Ref, Field: f, Op: OpRemove, Before: now})
+		case has && !had:
+			items = append(items, Item{Ref: e.Ref, Field: f, Op: OpAdd, After: next})
+		case has && !sameJSON(now, next):
+			items = append(items, Item{Ref: e.Ref, Field: f, Op: OpChange, Before: now, After: next})
+		}
+	}
+	if len(items) == 0 {
+		return nil, ErrNothingChanged
+	}
+	return items, nil
+}
+
+// planUndo — отмена правки: обратные элементы в обратном порядке. Значение каждого элемента сейчас — то, что правка
+// оставила, иначе ErrElementChanged: отмена затёрла бы чужое изменение. Удалённый элемент возвращается с прежним id.
+func planUndo(slug string, cur Elements, undo []Item) ([]Item, error) {
+	if len(undo) == 0 {
+		return nil, ErrInvalidEdit
+	}
+	out := make([]Item, 0, len(undo))
+	for i := len(undo) - 1; i >= 0; i-- {
+		it, err := inverse(slug, cur, undo[i])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// inverse — обратный элемент к it на карте cur, если значение элемента сейчас — его after, у перестановки дорожки —
+// если её сосед слева сейчас тот, за кем она встала.
+func inverse(slug string, cur Elements, it Item) (Item, error) {
+	if it.Op == OpMove {
+		kind, id, _ := splitAddress(it.Ref, slug)
+		at := slices.Index(cur.Lanes, id)
+		if kind != "lane" || at < 0 || !sameJSON(neighbour(cur.Lanes, at), it.After) {
+			return Item{}, ErrElementChanged
+		}
+		return Item{Ref: it.Ref, Op: OpMove, Before: it.After, After: it.Before}, nil
+	}
+	now, has := cur.Values[it.Ref]
+	present := has
+	if it.Field != "" {
+		obj, _ := fields(now)
+		now, present = obj.values[it.Field]
+	}
+	switch {
+	case it.Op == OpRemove && !present && (it.Field == "" || has):
+		return Item{Ref: it.Ref, Field: it.Field, Op: OpAdd, After: it.Before}, nil
+	case it.Op == OpAdd && sameJSON(now, it.After):
+		return Item{Ref: it.Ref, Field: it.Field, Op: OpRemove, Before: now}, nil
+	case it.Op == OpChange && sameJSON(now, it.After):
+		return Item{Ref: it.Ref, Field: it.Field, Op: OpChange, Before: now, After: it.Before}, nil
+	}
+	return Item{}, ErrElementChanged
+}
+
+// list — список JSON из значений.
+func list(values []json.RawMessage) json.RawMessage {
+	parts := make([][]byte, len(values))
+	for i, v := range values {
+		parts[i] = v
+	}
+	return slices.Concat([]byte("["), bytes.Join(parts, []byte(",")), []byte("]"))
+}
+
 // linksWithout — изменение поля links карты: список без линий узла id; линий у узла нет — ничего.
 func linksWithout(cur Elements, slug, id string) []Item {
 	ref := "xpm:map:" + slug
@@ -124,12 +289,7 @@ func linksWithout(cur Elements, slug, id string) []Item {
 	if len(kept) == len(links) {
 		return nil
 	}
-	parts := make([][]byte, len(kept))
-	for i, l := range kept {
-		parts[i] = l
-	}
-	after := slices.Concat([]byte("["), bytes.Join(parts, []byte(",")), []byte("]"))
-	return []Item{{Ref: ref, Field: "links", Op: OpChange, Before: whole.values["links"], After: after}}
+	return []Item{{Ref: ref, Field: "links", Op: OpChange, Before: whole.values["links"], After: list(kept)}}
 }
 
 // nextNumber — номер нового узла вида kind: на единицу больше любого номера с его буквой у узлов в адресах used карты
@@ -148,6 +308,53 @@ func nextNumber(slug, kind string, used []string) string {
 		}
 	}
 	return letter + strconv.Itoa(top+1)
+}
+
+// nextName — id нового элемента вида kind без id в адресе: у зоны и коридора — «zN» и «kN» на единицу больше любого в
+// адресах used, у дорожки, этапа и канала — имя латиницей, как у утилиты слоя, а занято — с «_2», «_3».
+func nextName(slug, kind string, value json.RawMessage, used []string) string {
+	if letter, ok := idLetters[kind]; ok {
+		top := 0
+		for _, ref := range used {
+			k, id, _ := splitAddress(ref, slug)
+			digits, ok := strings.CutPrefix(id, letter)
+			if n, err := strconv.Atoi(digits); k == kind && ok && err == nil && n > top {
+				top = n
+			}
+		}
+		return letter + strconv.Itoa(top+1)
+	}
+	var named struct{ Name string }
+	base := kind
+	if json.Unmarshal(value, &named) == nil {
+		base = cmp.Or(latin(named.Name), kind)
+	}
+	id := base
+	for n := 2; slices.ContainsFunc(used, sameID(slug, kind, id)); n++ {
+		id = base + "_" + strconv.Itoa(n)
+	}
+	return id
+}
+
+// latin — имя латиницей по правилу утилиты слоя: строчные, транслит, остальное — «_», не длиннее 24 знаков по границе
+// слова.
+func latin(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if t, ok := translit[r]; ok {
+			b.WriteString(t)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	s := strings.Trim(notLatin.ReplaceAllString(b.String(), "_"), "_")
+	if len(s) > maxLatin {
+		s = s[:maxLatin]
+		if i := strings.LastIndex(s, "_"); i > 0 {
+			s = s[:i]
+		}
+	}
+	return s
 }
 
 // sameID — адрес с id нового элемента: того же вида, а у узла — любого вида узла: id узлов в карте общий.

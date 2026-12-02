@@ -171,21 +171,21 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		{"Replay", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
-			_, err := tr.Replay(context.Background(), "p1", "clinic")
+			_, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
 			return err
 		}},
 		{"Replay", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
 			tr, repo, codec := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(legacy(), nil).Once()
 			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{}, outcome).Once()
-			_, err := tr.Replay(context.Background(), "p1", "clinic")
+			_, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
 			return err
 		}},
 		{"Replay", []error{journal.ErrInvalidJournal}, func(t *testing.T, _ error) error {
 			tr, repo, codec := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(legacy(), nil).Once()
 			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{MapRef: "xpm:map:clinic"}, nil).Once()
-			_, err := tr.Replay(context.Background(), "p1", "clinic")
+			_, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
 			return err
 		}},
 		{"Recorded", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
@@ -318,8 +318,8 @@ func legacy() *journal.Journal {
 	}}
 }
 
-// Журнал для сборки карты: элементы действующих правок по порядку, у правки из базы без элементов — из файла правок,
-// и адреса всех элементов журнала.
+// Журнал для правки карты: элементы действующих правок по порядку, у правки из базы без элементов — из файла правок,
+// адреса всех элементов журнала и последняя правка автора.
 func TestTrusted_Replay(t *testing.T) {
 	t.Parallel()
 	tr, repo, codec := newTrusted(t)
@@ -329,13 +329,32 @@ func TestTrusted_Replay(t *testing.T) {
 		{N: 1, Items: fromFile}, {N: 2, Items: []journal.Item{rename("не", "из базы")}},
 	}}, nil).Once()
 
-	got, err := tr.Replay(context.Background(), "p1", "clinic")
+	got, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
 
 	require.NoError(t, err)
 	require.Equal(t, &journal.Replay{
 		Items: []journal.Item{fromFile[0], rename("Прийти к врачу", "Прийти в клинику")},
 		Refs:  []string{"xpm:point:clinic/2", "xpm:point:clinic/3"},
+		Own:   &legacy().Changes[1],
 	}, got)
+}
+
+// Своя правка из базы без элементов берёт их из файла правок: отмена обращает то, что правка сделала.
+func TestTrusted_Replay_OwnFromFile(t *testing.T) {
+	t.Parallel()
+	tr, repo, codec := newTrusted(t)
+	fromFile := []journal.Item{rename("Прийти", "Прийти к врачу")}
+	own := journal.Change{N: 1, At: "2026-12-01T10:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{"xpm:point:clinic/2"}}
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&journal.Journal{
+		Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{own},
+	}, nil).Once()
+	codec.EXPECT().Parse([]byte("context: 1\n")).Return(journal.Document{Changes: []journal.Change{{N: 1, Items: fromFile}}}, nil).Once()
+
+	got, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
+
+	require.NoError(t, err)
+	own.Items = fromFile
+	require.Equal(t, &own, got.Own)
 }
 
 // Все правки с элементами — файл правок не читается.
@@ -347,8 +366,8 @@ func TestTrusted_Replay_ItemsInBase(t *testing.T) {
 		{N: 1, Action: "edit", Refs: []string{"xpm:point:clinic/2"}, Items: items},
 	}}, nil).Once()
 
-	got, err := tr.Replay(context.Background(), "p1", "clinic")
+	got, err := tr.Replay(context.Background(), "p1", "clinic", "Аналитик")
 
 	require.NoError(t, err)
-	require.Equal(t, &journal.Replay{Items: items, Refs: []string{"xpm:point:clinic/2"}}, got)
+	require.Equal(t, &journal.Replay{Items: items, Refs: []string{"xpm:point:clinic/2"}}, got, "no own edits")
 }

@@ -98,6 +98,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		}},
 		{"EditMap", []error{
 			xpm.ErrInvalidEdit, xpm.ErrElementNotFound, xpm.ErrIDTaken, xpm.ErrNothingChanged, xpm.ErrMapStable,
+			xpm.ErrLinkExists, xpm.ErrElementChanged,
 		}, func(t *testing.T, outcome error) error {
 			edits := map[error]xpm.Edit{
 				xpm.ErrInvalidEdit:     {Action: "rename"},
@@ -105,13 +106,18 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				xpm.ErrIDTaken:         {Action: xpm.ActionAdd, Ref: "xpm:point:clinic/1", Value: raw(`{}`)},
 				xpm.ErrNothingChanged:  {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`"a"`)},
 				xpm.ErrMapStable:       {Action: xpm.ActionEdit, Ref: "xpm:map:clinic", Field: "name", Value: raw(`"b"`)},
+				xpm.ErrLinkExists:      {Action: xpm.ActionConnect, Ref: "xpm:map:clinic", Value: raw(`{"from":"1","to":"2","type":"ток"}`)},
+				xpm.ErrElementChanged: {Action: xpm.ActionUndo, Ref: "xpm:map:clinic", Value: raw(`3`), Undo: []xpm.Item{
+					{Ref: "xpm:point:clinic/1", Field: "name", Op: xpm.OpChange, Before: raw(`"b"`), After: raw(`"c"`)},
+				}},
 			}
 			status := "draft"
 			if errors.Is(outcome, xpm.ErrMapStable) {
 				status = "stable"
 			}
 			tr, codec := editTrusted(t)
-			codec.EXPECT().Elements(mock.Anything, "clinic").Return(els(nil, "xpm:map:clinic", `{"name":"x","status":"`+status+`"}`,
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(els(nil,
+				"xpm:map:clinic", `{"name":"x","status":"`+status+`","links":[{"from":"1","to":"2","type":"ток"}]}`,
 				"xpm:point:clinic/1", `{"id":"1","type":"point","name":"a"}`), nil).Once()
 			_, err := tr.EditMap(context.Background(), editInput(edits[outcome]))
 			return err

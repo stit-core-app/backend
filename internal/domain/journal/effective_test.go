@@ -46,3 +46,39 @@ func TestJournal_Effective(t *testing.T) {
 	require.Equal(t, []journal.Item{pull[0], pull[1], agent[0], agent[1], confirm[0], pending[1], pending[2]}, got)
 	require.Empty(t, (&journal.Journal{}).Effective())
 }
+
+// Последняя правка автора — его правка без статуса: отмена тоже; перенос из файлов, разбор, правки агента и других
+// людей — не его. Своих правок нет — nil.
+func TestJournal_LastBy(t *testing.T) {
+	t.Parallel()
+	own := journal.Change{N: 2, By: "Аналитик", Action: "edit", Items: []journal.Item{item("xpm:point:s/1", "name", journal.OpChange)}}
+	undo := journal.Change{N: 3, By: "Аналитик", Action: "undo", Items: []journal.Item{item("xpm:point:s/1", "name", journal.OpChange)}}
+	later := []journal.Change{
+		{N: 4, By: "Аналитик", Action: "pull"},
+		{N: 5, By: "Аналитик", Action: "confirm"},
+		{N: 6, By: "Аналитик", Action: "reject"},
+		{N: 7, By: "Аналитик", Action: "edit", State: journal.StateAssumed},
+		{N: 8, By: "Врач", Action: "edit"},
+	}
+	tests := []struct {
+		name    string
+		changes []journal.Change
+		by      string
+		want    *journal.Change
+	}{
+		{"the last own edit", append([]journal.Change{{N: 1, By: "Аналитик", Action: "add"}, own}, later...), "Аналитик", &own},
+		{"an undo is an edit too", append([]journal.Change{own, undo}, later...), "Аналитик", &undo},
+		{"another author", append([]journal.Change{own}, later...), "Врач", &later[4]},
+		{"no own edits", later[:4], "Аналитик", nil},
+		{"an empty journal", nil, "Аналитик", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := (&journal.Journal{Changes: tc.changes}).LastBy(tc.by)
+
+			require.Equal(t, tc.want, got)
+		})
+	}
+}

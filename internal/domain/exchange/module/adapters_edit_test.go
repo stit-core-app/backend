@@ -125,6 +125,26 @@ func TestMapsAdapter_EditMap(t *testing.T) {
 	require.NoError(t, got.Save(pgkit.WithTestTx(context.Background())))
 }
 
+// Отмена через xpm.Trusted: элементы отменяемой правки — в типах xpm, ответ — обратные элементы.
+func TestMapsAdapter_EditMap_Undo(t *testing.T) {
+	t.Parallel()
+	repo := xpmmocks.NewMockMapRepository(t)
+	a := newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()}))
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: []byte(tiny)}, nil).Once()
+
+	got, err := a.EditMap(context.Background(), exchange.MapEditInput{
+		ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: json.RawMessage(`2`),
+		Undo: []exchange.ChangeItem{{
+			Ref: "xpm:point:clinic/1", Field: "name", Op: "изменение", Before: json.RawMessage(`"Звонок в клинику"`), After: json.RawMessage(`"Звонок"`),
+		}},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []exchange.ChangeItem{{
+		Ref: "xpm:point:clinic/1", Field: "name", Op: "изменение", Before: json.RawMessage(`"Звонок"`), After: json.RawMessage(`"Звонок в клинику"`),
+	}}, got.Items)
+}
+
 // Каждая ошибка EditMap и SaveMap — свой sentinel exchange; почему карта не по схеме и кто ссылается — в тексте для
 // лога; сбой — как есть.
 func TestMapsAdapter_EditErrors(t *testing.T) {
@@ -139,6 +159,8 @@ func TestMapsAdapter_EditErrors(t *testing.T) {
 		xpm.ErrIDTaken:               exchange.ErrIDTaken,
 		xpm.ErrNothingChanged:        exchange.ErrNothingChanged,
 		xpm.ErrMapStable:             exchange.ErrMapStable,
+		xpm.ErrLinkExists:            exchange.ErrLinkExists,
+		xpm.ErrElementChanged:        exchange.ErrElementChanged,
 	}
 	for _, method := range []string{"EditMap", "SaveMap"} {
 		for _, err := range xpm.TrustedErrors[method] {
@@ -162,8 +184,8 @@ func TestMapsAdapter_EditErrors(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 
-// Журнал на запись через journal.Trusted: элементы действующих правок и адреса журнала, правка по ключу запроса (нет —
-// nil) и записанные правки — в типах exchange, ответ — последняя.
+// Журнал на запись через journal.Trusted: элементы действующих правок, адреса журнала и своя последняя правка, правка
+// по ключу запроса (нет — nil) и записанные правки — в типах exchange, ответ — последняя.
 func TestJournalsAdapter_Write(t *testing.T) {
 	t.Parallel()
 	a, repo, codec := newJournalsPorts(t)
@@ -171,14 +193,20 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	stored := &journal.Journal{ID: "j1", ProjectID: "p1", Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{
 		{N: 1, At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{rename.Ref}, Items: []journal.Item{rename}},
 	}}
-	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Twice()
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Times(3)
 	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, nil).Once()
 	ctx := context.Background()
 
-	replay, err := a.Replay(ctx, "p1", "clinic")
+	others, err := a.Replay(ctx, "p1", "clinic", "Врач")
+	require.NoError(t, err)
+	require.Nil(t, others.Own, "no own edits")
+
+	replay, err := a.Replay(ctx, "p1", "clinic", "Аналитик")
 	require.NoError(t, err)
 	item := exchange.ChangeItem{Ref: rename.Ref, Field: "name", Op: "изменение", Before: rename.Before, After: rename.After}
-	require.Equal(t, &exchange.Replay{Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref}}, replay)
+	require.Equal(t, &exchange.Replay{
+		Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref}, Own: &exchange.OwnChange{N: 1, Items: []exchange.ChangeItem{item}},
+	}, replay)
 	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
 	require.NoError(t, err)
 	require.Equal(t, &exchange.EditMapOutput{N: 1, Items: []exchange.ChangeItem{item}, Version: 1, Replayed: true}, done)
@@ -232,7 +260,7 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 	repo.EXPECT().Get(mock.Anything, "p2", "clinic").Return(nil, failure).Once()
 	repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Once()
 	ctx := context.Background()
-	_, err := a.Replay(ctx, "p1", "clinic")
+	_, err := a.Replay(ctx, "p1", "clinic", "Аналитик")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
 	require.NoError(t, err)

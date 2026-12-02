@@ -162,6 +162,8 @@ func TestPlan_Refused(t *testing.T) {
 		want error
 	}{
 		{"unknown action", cur, xpm.Edit{Action: "rename", Ref: "xpm:point:clinic/1"}, xpm.ErrInvalidEdit},
+		{"unknown action on the map", cur, xpm.Edit{Action: "rename", Ref: "xpm:map:clinic"}, xpm.ErrInvalidEdit},
+		{"add a node not an object", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:lane:clinic", Value: raw(`"Медсестра"`)}, xpm.ErrInvalidEdit},
 		{"another map", cur, xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:point:atlas/1", Field: "name", Value: raw(`"a"`)}, xpm.ErrInvalidEdit},
 		{"another map whole", cur, xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:map:atlas", Field: "name", Value: raw(`"a"`)}, xpm.ErrInvalidEdit},
 		{"not an address", cur, xpm.Edit{Action: xpm.ActionEdit, Ref: "point 1", Field: "name", Value: raw(`"a"`)}, xpm.ErrInvalidEdit},
@@ -171,7 +173,6 @@ func TestPlan_Refused(t *testing.T) {
 		{"not JSON", cur, xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`{`)}, xpm.ErrInvalidEdit},
 		{"add the map", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:map:clinic", Value: raw(`{}`)}, xpm.ErrInvalidEdit},
 		{"add a field", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:point:clinic", Field: "name", Value: raw(point)}, xpm.ErrInvalidEdit},
-		{"add a lane without id", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:lane:clinic", Value: raw(`{"name":"x"}`)}, xpm.ErrInvalidEdit},
 		{"add a bad id", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:lane:clinic/a b", Value: raw(`{"name":"x"}`)}, xpm.ErrInvalidEdit},
 		{"add with id in the value", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:point:clinic", Value: raw(`{"id":"30"}`)}, xpm.ErrInvalidEdit},
 		{"add with another type", cur, xpm.Edit{Action: xpm.ActionAdd, Ref: "xpm:point:clinic", Value: raw(`{"type":"event"}`)}, xpm.ErrInvalidEdit},

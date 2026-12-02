@@ -67,9 +67,9 @@ func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) (
 	return t.d.Journals.Heads(ctx, projectID, slugs, []string{StateAssumed, StateCollision})
 }
 
-// Replay — журнал карты slug проекта для её сборки: элементы действующих правок по порядку и адреса всех элементов
-// журнала. Правки из базы без элементов берут их из файла правок журнала.
-func (t *Trusted) Replay(ctx context.Context, projectID, slug string) (*Replay, error) {
+// Replay — журнал карты slug проекта для её правки: элементы действующих правок по порядку, адреса всех элементов
+// журнала и последняя правка автора by. Правки из базы без элементов берут их из файла правок журнала.
+func (t *Trusted) Replay(ctx context.Context, projectID, slug, by string) (*Replay, error) {
 	j, err := t.d.Journals.Get(ctx, projectID, slug)
 	if err != nil {
 		return nil, err
@@ -77,7 +77,7 @@ func (t *Trusted) Replay(ctx context.Context, projectID, slug string) (*Replay, 
 	if err := withItems(j, t.d.Codec); err != nil {
 		return nil, err
 	}
-	return &Replay{Items: j.Effective(), Refs: j.Refs()}, nil
+	return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by)}, nil
 }
 
 // RecordInput — правки в журнал карты slug проекта по порядку: отложенный перенос, за ним правка. Expected — версия

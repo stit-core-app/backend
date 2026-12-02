@@ -115,12 +115,15 @@ var (
 	nothingChangedRule  = httpkit.ErrorRule{Err: exchange.ErrNothingChanged, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_NOTHING_CHANGED", Detail: "Правка ничего не меняет: значение то же или поля и так нет. Измените значение или не отправляйте правку."}
 	mapStableRule       = httpkit.ErrorRule{Err: exchange.ErrMapStable, Status: http.StatusConflict, Code: "EXCHANGE_MAP_STABLE", Detail: "Карта устойчивая, её не правят. Верните карту в работу и повторите правку."}
 	invalidResultRule   = httpkit.ErrorRule{Err: exchange.ErrInvalidResult, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_RESULT", Detail: "После правки карта была бы не по схеме слоя: поле или значение не той формы. Проверьте значение по схеме карты и повторите правку."}
+	linkExistsRule      = httpkit.ErrorRule{Err: exchange.ErrLinkExists, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_LINK_EXISTS", Detail: "Между этими узлами линия уже есть: между парой узлов линия одна. Измените ту линию или соедините другие узлы."}
+	elementChangedRule  = httpkit.ErrorRule{Err: exchange.ErrElementChanged, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_CHANGED", Detail: "Элемент изменили после вашей правки: отмена затёрла бы это изменение. Поправьте элемент новой правкой."}
+	undoRule            = httpkit.ErrorRule{Err: exchange.ErrUndoUnavailable, Status: http.StatusConflict, Code: "EXCHANGE_UNDO_UNAVAILABLE", Detail: "Отменить можно только свою последнюю правку на этой карте. Обновите карту и отмените её."}
 	brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, agentEditsRule, requestIDRule, noSignatureRule, staleVersionRule, elementLockedRule,
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
-		mapStableRule, invalidResultRule, brokenReferenceRule, authgate.ForbiddenRule)
+		mapStableRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule, authgate.ForbiddenRule)
 
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)

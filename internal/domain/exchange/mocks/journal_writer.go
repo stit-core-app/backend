@@ -187,8 +187,8 @@ func (_c *MockJournalWriter_Recorded_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // Replay provides a mock function for the type MockJournalWriter
-func (_mock *MockJournalWriter) Replay(ctx context.Context, projectID string, slug string) (*exchange.Replay, error) {
-	ret := _mock.Called(ctx, projectID, slug)
+func (_mock *MockJournalWriter) Replay(ctx context.Context, projectID string, slug string, by string) (*exchange.Replay, error) {
+	ret := _mock.Called(ctx, projectID, slug, by)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Replay")
@@ -196,18 +196,18 @@ func (_mock *MockJournalWriter) Replay(ctx context.Context, projectID string, sl
 
 	var r0 *exchange.Replay
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*exchange.Replay, error)); ok {
-		return returnFunc(ctx, projectID, slug)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*exchange.Replay, error)); ok {
+		return returnFunc(ctx, projectID, slug, by)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *exchange.Replay); ok {
-		r0 = returnFunc(ctx, projectID, slug)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *exchange.Replay); ok {
+		r0 = returnFunc(ctx, projectID, slug, by)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*exchange.Replay)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = returnFunc(ctx, projectID, slug)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, by)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -223,11 +223,12 @@ type MockJournalWriter_Replay_Call struct {
 //   - ctx context.Context
 //   - projectID string
 //   - slug string
-func (_e *MockJournalWriter_Expecter) Replay(ctx interface{}, projectID interface{}, slug interface{}) *MockJournalWriter_Replay_Call {
-	return &MockJournalWriter_Replay_Call{Call: _e.mock.On("Replay", ctx, projectID, slug)}
+//   - by string
+func (_e *MockJournalWriter_Expecter) Replay(ctx interface{}, projectID interface{}, slug interface{}, by interface{}) *MockJournalWriter_Replay_Call {
+	return &MockJournalWriter_Replay_Call{Call: _e.mock.On("Replay", ctx, projectID, slug, by)}
 }
 
-func (_c *MockJournalWriter_Replay_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockJournalWriter_Replay_Call {
+func (_c *MockJournalWriter_Replay_Call) Run(run func(ctx context.Context, projectID string, slug string, by string)) *MockJournalWriter_Replay_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -241,10 +242,15 @@ func (_c *MockJournalWriter_Replay_Call) Run(run func(ctx context.Context, proje
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -255,7 +261,7 @@ func (_c *MockJournalWriter_Replay_Call) Return(replay *exchange.Replay, err err
 	return _c
 }
 
-func (_c *MockJournalWriter_Replay_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*exchange.Replay, error)) *MockJournalWriter_Replay_Call {
+func (_c *MockJournalWriter_Replay_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, by string) (*exchange.Replay, error)) *MockJournalWriter_Replay_Call {
 	_c.Call.Return(run)
 	return _c
 }

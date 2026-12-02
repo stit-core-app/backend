@@ -171,8 +171,8 @@ func mapXPMErr(err error) error {
 // EditMap — правка карты в базе через xpm.Trusted: расчёт и проверки — сразу, запись карты — возвращённой Save.
 func (a *mapsAdapter) EditMap(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error) {
 	edited, err := a.maps.EditMap(ctx, xpm.EditMapInput{
-		ProjectID: in.ProjectID, Slug: in.Slug, Edit: xpm.Edit{Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value},
-		Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
+		ProjectID: in.ProjectID, Slug: in.Slug, Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
+		Edit: xpm.Edit{Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value, Undo: convert[xpm.Item](in.Undo)},
 	})
 	if err != nil {
 		return nil, mapEditErr(err)
@@ -205,6 +205,10 @@ func mapEditErr(err error) error {
 		return exchange.ErrNothingChanged
 	case errors.Is(err, xpm.ErrMapStable):
 		return exchange.ErrMapStable
+	case errors.Is(err, xpm.ErrLinkExists):
+		return exchange.ErrLinkExists
+	case errors.Is(err, xpm.ErrElementChanged):
+		return exchange.ErrElementChanged
 	}
 	return err
 }
@@ -276,13 +280,17 @@ func mapJournalErr(err error) error {
 	return err
 }
 
-// Replay — журнал карты для правки: элементы действующих правок и адреса всех элементов журнала.
-func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug string) (*exchange.Replay, error) {
-	r, err := a.journals.Replay(ctx, projectID, slug)
+// Replay — журнал карты для правки: элементы действующих правок, адреса всех элементов журнала и последняя правка by.
+func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug, by string) (*exchange.Replay, error) {
+	r, err := a.journals.Replay(ctx, projectID, slug, by)
 	if err != nil {
 		return nil, mapWriterErr(err)
 	}
-	return &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs}, nil
+	out := &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs}
+	if r.Own != nil {
+		out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
+	}
+	return out, nil
 }
 
 // Recorded — правка по ключу запроса; нет журнала или правки по ключу — nil: запрос не записан.
