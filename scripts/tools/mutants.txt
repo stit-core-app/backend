@@ -3343,15 +3343,15 @@ internal/domain/project/infra/postgres/queries/project.sql
 
 ## LT46 platform/layertool — Files: файла нет — пустой файл
 internal/platform/layertool/files.go
-- files = append(files, File{Name: name, Absent: true})
-+ files = append(files, File{Name: name})
+- files = append(files, Stamped{File: File{Name: name, Absent: true}})
++ files = append(files, Stamped{File: File{Name: name}})
 
 ## LT47 platform/layertool — Files: файл, который нельзя читать, пропускается
 internal/platform/layertool/files.go
-- files = append(files, File{Name: name, Absent: true})
+- files = append(files, Stamped{File: File{Name: name, Absent: true}})
 - case err != nil:
 - 	return nil, err
-+ files = append(files, File{Name: name, Absent: true})
++ files = append(files, Stamped{File: File{Name: name, Absent: true}})
 + case err != nil:
 + 	continue
 
@@ -7758,6 +7758,166 @@ internal/domain/xpm/infra/mapfile/mapfile.go
 internal/domain/xpm/infra/mapfile/mapfile.go
 - if n := wide(&doc); n != nil {
 + if n := wide(&doc); n != nil && false {
+
+## LT901 platform/layertool — Stamped: время изменения — не того файла
+internal/platform/layertool/files.go
+- files = append(files, Stamped{File: File{Name: name, Data: data}, ModTime: info.ModTime()})
++ files = append(files, Stamped{File: File{Name: name, Data: data}, ModTime: info.ModTime().Truncate(24 * time.Hour)})
+
+## LT902 platform/layertool — Files: содержимое теряется
+internal/platform/layertool/files.go
+- files[i] = s.File
++ files[i] = File{Name: s.Name, Absent: s.Absent}
+
+## project-901 strategyfork — ReadFolder: файлы карты без map.md
+internal/domain/project/infra/strategyfork/fork.go
+- files, err := f.tool.Stamped(strategy, project.FolderFiles(slug))
++ files, err := f.tool.Stamped(strategy, project.MapFiles(slug))
+
+## project-902 strategyfork — ReadFolder: время изменения теряется
+internal/domain/project/infra/strategyfork/fork.go
+- out[i] = project.FolderFile{MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime}
++ out[i] = project.FolderFile{MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime.Truncate(24 * time.Hour)}
+
+## project-903 map_folder — FolderFiles: map.md не после файла слоя
+internal/domain/project/map_folder.go
+- return slices.Insert(MapFiles(slug), 1, "docs/xpm/"+slug+"/map.md")
++ return slices.Insert(MapFiles(slug), 0, "docs/xpm/"+slug+"/map.md")
+
+## project-904 map_folder — Browse: у map.md есть отпечаток
+internal/domain/project/map_folder.go
+- out[i].SHA256, out[i].Tracked = fp.SHA256, slices.Contains(tracked, fp.Name)
++ out[i].SHA256, out[i].Tracked = fp.SHA256, slices.Contains(tracked, fp.Name) || true
+
+## project-905 map_folder — Browse: map.md сверяется с отпечатками папки
+internal/domain/project/map_folder.go
+- if out[i].Tracked {
++ if out[i].Tracked || true {
+
+## project-906 map_folder — Browse: изменённый файл не отмечен
+internal/domain/project/map_folder.go
+- out[i].Changed = slices.Contains(c.Changed, out[i].Name)
++ out[i].Changed = slices.Contains(c.Changed, out[i].Name) && false
+
+## project-907 map_folder — Browse: состояние папки — не по сверке
+internal/domain/project/map_folder.go
+- f.NoteDisk(c)
++ f.NoteDisk(Comparison{Changed: c.Changed[:0]})
+
+## project-908 map_folder — Browse: вход меняется
+internal/domain/project/map_folder.go
+- out := slices.Clone(files)
++ out := files
+
+## project-909 trusted — BrowseMapFolder: папка не та
+internal/domain/project/trusted.go
+- i := slices.IndexFunc(folders, func(f *MapFolder) bool { return f.Slug == slug })
++ i := slices.IndexFunc(folders, func(f *MapFolder) bool { return f.Slug != slug })
+
+## project-910 trusted — BrowseMapFolder: корень форка — путь встроенного проекта
+internal/domain/project/trusted.go
+- return &BrowsedFolder{Folder: folders[i], Root: owner.Root(), Files: folders[i].Browse(files)}, nil
++ return &BrowsedFolder{Folder: folders[i], Root: owner.Strategy, Files: folders[i].Browse(files)}, nil
+
+## project-911 entity — Root: у встроенного проекта есть корень
+internal/domain/project/entity.go
+- if p.Origin == OriginBuiltin {
++ if p.Origin != OriginBuiltin {
+
+## exchange-901 usecase — fileKinds: map.md пишет агент
+internal/domain/exchange/usecase_browse.go
+- "map.md":            {GroupMap, "map-text", WriterAppBuild},
++ "map.md":            {GroupMap, "map-text", WriterAgent},
+
+## exchange-902 usecase — fileKinds: файл правок пишет не кабинет
+internal/domain/exchange/usecase_browse.go
+- "map.changes.yaml":  {GroupMap, "changes", WriterApp},
++ "map.changes.yaml":  {GroupMap, "changes", WriterAgent},
+
+## exchange-903 usecase — fileKinds: подготовка — в папке карты
+internal/domain/exchange/usecase_browse.go
+- "prep.yaml":         {GroupPrep, "prep", WriterAgent},
++ "prep.yaml":         {GroupMap, "prep", WriterAgent},
+
+## exchange-904 usecase — ListMapFiles: одна папка на всё дерево
+internal/domain/exchange/usecase_browse.go
+- if n := len(out.Groups); n == 0 || out.Groups[n-1].ID != group {
++ if n := len(out.Groups); n == 0 || out.Groups[n-1].ID != group && false {
+
+## exchange-905 usecase — GetMapFile: имя не из папки — чтение
+internal/domain/exchange/usecase_browse.go
+- if _, ok := fileKinds[name]; !ok {
++ if _, ok := fileKinds[name]; !ok && false {
+
+## exchange-906 usecase — GetMapFile: файла нет — пустой текст
+internal/domain/exchange/usecase_browse.go
+- if i < 0 || ff.Files[i].Absent {
++ if i < 0 || ff.Files[i].Absent && false {
+
+## exchange-907 usecase — GetMapFile: не UTF-8 — текстом
+internal/domain/exchange/usecase_browse.go
+- if !utf8.Valid(ff.Files[i].Data) {
++ if !utf8.Valid(ff.Files[i].Data) && false {
+
+## exchange-908 usecase — browse: карты нет — чтение файлов
+internal/domain/exchange/usecase_browse.go
+- if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Slug == slug }) {
++ if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Slug != slug }) {
+
+## exchange-909 usecase — writeState: файла нет — не «нет»
+internal/domain/exchange/usecase_browse.go
+- case f.Absent:
++ case f.Absent && false:
+
+## exchange-910 usecase — writeState: без отпечатка — сверено
+internal/domain/exchange/usecase_browse.go
+- case !f.Tracked:
++ case !f.Tracked && false:
+
+## exchange-911 usecase — writeState: изменённый в обход — не замечен
+internal/domain/exchange/usecase_browse.go
+- case f.Changed:
++ case f.Changed && false:
+
+## exchange-912 usecase — writeState: файл агента — «записан»
+internal/domain/exchange/usecase_browse.go
+- case writer != WriterApp:
++ case writer != WriterApp && false:
+
+## exchange-913 usecase — writeState: база впереди — «записан»
+internal/domain/exchange/usecase_browse.go
+- case behind:
++ case behind && false:
+
+## exchange-914 adapters — Browse: файл не читается — файлы карты не по схеме
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, project.ErrUnreadableMapFile) {
++ if errors.Is(err, project.ErrUnreadableMapFile) && false {
+
+## exchange-915 adapters — Browse: база впереди не видна
+internal/domain/exchange/module/adapters.go
+- Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root,
++ Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind() && false, Root: browsed.Root,
+
+## exchange-916 adapters — Browse: корень форка теряется
+internal/domain/exchange/module/adapters.go
+- Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root,
++ Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root[:0],
+
+## exchange-917 http — FromInfo: у файла, которого нет, размер и время — нули, а не null
+internal/domain/exchange/delivery/http/dto.go
+- if f.Exists {
++ if f.Exists || true {
+
+## exchange-918 http — FromView: корень форка теряется
+internal/domain/exchange/delivery/http/dto.go
+- *v = ExchangeMapFilesView{Map: m.Slug, Name: m.Name, Root: m.Root, Sync: m.Folder.Sync, WrittenAt: m.Folder.WrittenAt}
++ *v = ExchangeMapFilesView{Map: m.Slug, Name: m.Name, Sync: m.Folder.Sync, WrittenAt: m.Folder.WrittenAt}
+
+## exchange-919 http — FromView: отметка загрузки теряется
+internal/domain/exchange/delivery/http/dto.go
+- if m.Folder.Loaded != nil {
++ if m.Folder.Loaded != nil && false {
 
 ## exchange-597 usecase — EditMap: кто ссылается — мимо лога
 internal/domain/exchange/usecase_edit.go

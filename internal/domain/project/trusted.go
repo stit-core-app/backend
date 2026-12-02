@@ -41,7 +41,8 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
 	},
-	"ListMapFolders": {ErrNotFound},
+	"ListMapFolders":  {ErrNotFound},
+	"BrowseMapFolder": {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
 	"BeginMapWrite": {
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrReadOnly, ErrFilesChanged, ErrStaleView,
@@ -85,6 +86,28 @@ func (t *Trusted) ReadMap(ctx context.Context, projectID, slug string) ([]MapFil
 		return nil, err
 	}
 	return t.d.Fork.ReadMap(ctx, p.Strategy, slug)
+}
+
+// BrowseMapFolder — папка карты slug проекта и её файлы для показа: содержимое, время изменения и сверка с отпечатками
+// папки; состояние папки — по этой сверке, в базу оно не пишется. Нет проекта или папки — ErrNotFound.
+func (t *Trusted) BrowseMapFolder(ctx context.Context, projectID, slug string) (*BrowsedFolder, error) {
+	owner, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	folders, err := t.d.Folders.List(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(folders, func(f *MapFolder) bool { return f.Slug == slug })
+	if i < 0 {
+		return nil, ErrNotFound
+	}
+	files, err := t.d.Fork.ReadFolder(ctx, owner.Strategy, slug)
+	if err != nil {
+		return nil, err
+	}
+	return &BrowsedFolder{Folder: folders[i], Root: owner.Root(), Files: folders[i].Browse(files)}, nil
 }
 
 // CheckMap — карта slug форка проекта проверена утилитой слоя после сверки формата схем форка: находки; ошибки среди

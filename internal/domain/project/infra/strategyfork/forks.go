@@ -214,6 +214,10 @@ func (f *Forks) ReadMap(ctx context.Context, strategy, slug string) ([]project.M
 	return f.fork(strategy).ReadMap(ctx, strategy, slug)
 }
 
+func (f *Forks) ReadFolder(ctx context.Context, strategy, slug string) ([]project.FolderFile, error) {
+	return f.fork(strategy).ReadFolder(ctx, strategy, slug)
+}
+
 func (f *Forks) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
 	return f.fork(strategy).Check(ctx, strategy, slug)
 }

@@ -31,6 +31,27 @@ func TestFiles(t *testing.T) {
 	}, files)
 }
 
+// Stamped — файлы, как у Files, и время изменения того же чтения; у файла, которого нет, времени нет.
+func TestStamped(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	at := time.Date(2026, 11, 29, 14, 5, 0, 0, time.UTC)
+	layer := filepath.Join(s.fork, "docs", "xpm", "clinic", "map.yaml")
+	require.NoError(t, os.Chtimes(layer, at, at))
+	names := []string{"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.marks.yaml"}
+
+	files, err := s.tool(t).Stamped(s.fork, names)
+
+	require.NoError(t, err)
+	require.Equal(t, []layertool.Stamped{
+		{File: layertool.File{Name: names[0], Data: []byte("xpm: 4\n")}, ModTime: files[0].ModTime},
+		{File: layertool.File{Name: names[1], Absent: true}},
+	}, files)
+	require.True(t, files[0].ModTime.Equal(at), "the time of the file, not of the read: %v", files[0].ModTime)
+	_, err = s.tool(t).Stamped(t.TempDir(), names)
+	require.ErrorIs(t, err, layertool.ErrOutsideProjects)
+}
+
 // Ссылку, папку и файл сверх предела Files не читает; форк вне папки проектов — отказ.
 func TestFiles_Refused(t *testing.T) {
 	t.Parallel()

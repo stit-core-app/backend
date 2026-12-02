@@ -4,6 +4,7 @@
 сервис пишет в неё файлы карт; загрузку и итог правки проверяет утилита слоя образа.
 """
 
+import hashlib
 import uuid
 from datetime import datetime
 
@@ -151,6 +152,44 @@ def test_overwrite_map(admin: Api) -> None:
     view = admin.expect("GET", f"/api/projects/{pid}/maps/clinic", expected=200).json()["data"]
     assert view["folder"]["sync"] == "ok"
     assert view["folder"]["written_at"]
+
+
+@pytest.mark.e2e
+def test_map_files(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic/files"
+
+    tree = admin.expect("GET", path, expected=200).json()["data"]
+    assert tree["root"] == "/projects/strategy"
+    assert [g["id"] for g in tree["groups"]] == ["map", "prep"]
+    files = {f["name"]: f for g in tree["groups"] for f in g["files"]}
+    layer = files["map.yaml"]
+    assert layer["path"] == "docs/xpm/clinic/map.yaml"
+    assert layer["writer"] == "app" and layer["state"] == "written"
+    assert files["map.md"]["writer"] == "app-build"
+    assert files["map.findings.yaml"] == {
+        "name": "map.findings.yaml",
+        "path": "docs/xpm/clinic/map.findings.yaml",
+        "role": "findings",
+        "writer": "agent",
+        "exists": False,
+        "size": None,
+        "modified_at": None,
+        "state": "missing",
+    }
+
+    one = admin.expect("GET", f"{path}/map.yaml", expected=200).json()["data"]
+    text = one["text"].encode()
+    assert "xpm: 4" in one["text"]
+    assert one["size"] == layer["size"] == len(text)
+    assert one["sha256"] == hashlib.sha256(text).hexdigest()
+    assert one["modified_at"] == layer["modified_at"]
+    absent = admin.expect("GET", f"{path}/map.findings.yaml", expected=404).json()
+    assert absent["code"] == "EXCHANGE_FILE_NOT_FOUND"
+    unknown = admin.expect("GET", f"{path}/notes.yaml", expected=404).json()
+    assert unknown["code"] == "EXCHANGE_FILE_NOT_FOUND"
+    assert admin.status("GET", f"{path}/Map.YAML") == 422
 
 
 @pytest.mark.e2e

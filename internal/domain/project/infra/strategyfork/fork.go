@@ -73,6 +73,23 @@ func (f *Fork) ReadMap(_ context.Context, strategy, slug string) ([]project.MapF
 	return mapFiles(files), nil
 }
 
+// ReadFolder — файлы папки карты slug форка для показа по порядку FolderFiles: содержимое и время изменения того же
+// чтения или файла нет.
+func (f *Fork) ReadFolder(_ context.Context, strategy, slug string) ([]project.FolderFile, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	files, err := f.tool.Stamped(strategy, project.FolderFiles(slug))
+	if err != nil {
+		return nil, forkErr(err)
+	}
+	out := make([]project.FolderFile, len(files))
+	for i, file := range files {
+		out[i] = project.FolderFile{MapFile: project.MapFile{Name: file.Name, Data: file.Data, Absent: file.Absent}, ModTime: file.ModTime}
+	}
+	return out, nil
+}
+
 // Check — карта slug форка проверена утилитой слоя: находки и файлы карты по порядку MapFiles из того же чтения, что
 // снимок утилиты; ошибки среди находок — ещё и ErrLayerCheckFailed.
 func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {

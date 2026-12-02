@@ -18,6 +18,8 @@ type Usecase interface {
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 	EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error)
 	OverwriteMapFiles(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)
+	ListMapFiles(ctx context.Context, projectID, slug string) (*exchange.MapFilesView, error)
+	GetMapFile(ctx context.Context, projectID, slug, name string) (*exchange.MapFileContent, error)
 	LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)
 }
 
@@ -118,6 +120,32 @@ func Register(api huma.API, h *Handler) {
 			"missing — 409 EXCHANGE_LOAD_NOT_ALLOWED, diverged — 409 EXCHANGE_JOURNALS_DIVERGED, остановка — 409 " +
 			"EXCHANGE_PENDING_ELEMENT_CHANGED или EXCHANGE_PENDING_ORDER_CHANGED.",
 	})), h.loadMapFolder)
+
+	huma.Register(api, listMapFilesErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "listMapFiles",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps/{map}/files",
+		Tags:        []string{"maps"},
+		Summary:     "Файлы карты в стратегии",
+		Description: "Дерево папки карты для экрана «Файлы»: группа map — файлы слоя и общего контекста в " +
+			"docs/xpm/<карта>/, prep — подготовка встреч в ветке state. У файла — путь от корня форка, роль, кто " +
+			"пишет (app — кабинет после каждой правки, app-build — map.md собирает утилита вместе с картой, agent — " +
+			"агент), размер и время изменения на диске и состояние записи: written — такой, каким кабинет его записал " +
+			"или загрузил, и база не впереди; behind — база впереди, файл ещё не записан; changed — изменён в обход " +
+			"кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем. sync папки — по " +
+			"той же сверке с диском. Только чтение.",
+	})), h.listMapFiles)
+
+	huma.Register(api, getMapFileErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "getMapFile",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps/{map}/files/{name}",
+		Tags:        []string{"maps"},
+		Summary:     "Файл карты текстом",
+		Description: "Файл папки карты по имени из дерева listMapFiles: сведения, как в дереве, sha256 и содержимое " +
+			"текстом UTF-8. Имени нет среди файлов папки или файла нет на диске — 404 EXCHANGE_FILE_NOT_FOUND; ссылка, " +
+			"не обычный файл, файл сверх предела или не UTF-8 — 422 EXCHANGE_UNREADABLE_FILE. Только чтение.",
+	})), h.getMapFile)
 }
 
 func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*ExchangeLoadOutput, error) {
@@ -172,6 +200,26 @@ func (h *Handler) loadMapFolder(ctx context.Context, in *ExchangeLoadMapInput) (
 	return out, nil
 }
 
+func (h *Handler) listMapFiles(ctx context.Context, in *ExchangeMapInput) (*ExchangeMapFilesOutput, error) {
+	view, err := h.uc.ListMapFiles(ctx, in.ID, in.Map)
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeMapFilesOutput{}
+	out.Body.Data.FromView(view)
+	return out, nil
+}
+
+func (h *Handler) getMapFile(ctx context.Context, in *ExchangeMapFileInput) (*ExchangeMapFileOutput, error) {
+	file, err := h.uc.GetMapFile(ctx, in.ID, in.Map, in.Name)
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeMapFileOutput{}
+	out.Body.Data.FromContent(file)
+	return out, nil
+}
+
 func (h *Handler) editMap(ctx context.Context, in *ExchangeEditMapInput) (*ExchangeEditMapOutput, error) {
 	edited, err := h.uc.EditMap(ctx, exchange.EditMapInput{
 		ProjectID: in.ID, Slug: in.Map, Action: in.Body.Action, Ref: in.Body.Target.Ref, Field: in.Body.Target.Field,
@@ -198,14 +246,16 @@ func (h *Handler) getMap(ctx context.Context, in *ExchangeMapInput) (*ExchangeMa
 // Правило каждой ошибки домена — одно. exchangeErrors переводит в хендлерах их все (ни одна не уходит 500 — archtest),
 // таблица операции объявляет в OpenAPI те, что отдаёт её usecase.
 var (
-	mapNotFoundRule   = httpkit.ErrorRule{Err: exchange.ErrMapNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_MAP_NOT_FOUND", Detail: "Карты нет в базе проекта. Загрузите карты проекта из файлов форка."}
-	notFoundRule      = httpkit.ErrorRule{Err: exchange.ErrNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_PROJECT_NOT_FOUND", Detail: "Проект не найден. Проверьте, что он подключён на этом устройстве."}
-	unavailableRule   = httpkit.ErrorRule{Err: exchange.ErrStrategyUnavailable, Status: http.StatusServiceUnavailable, Code: "EXCHANGE_STRATEGY_UNAVAILABLE", Detail: "Форк проекта не читается: папка проектов не задана, форк пропал или нет прав. Проверьте установку и подключите проект заново."}
-	formatRule        = httpkit.ErrorRule{Err: exchange.ErrFormatVersionMismatch, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_FORMAT_VERSION_MISMATCH", Detail: "Формат слоя в стратегии новее, чем знает приложение, или изменён. Обновите приложение или верните схемы слоя из шаблона стратегии."}
-	checkFailedRule   = httpkit.ErrorRule{Err: exchange.ErrLayerCheckFailed, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_LAYER_CHECK_FAILED", Detail: "Утилита слоя нашла в карте ошибки — карта в базу не попала. Проверьте карту скиллом слоя, исправьте ошибки и загрузите снова."}
-	utilityFailedRule = httpkit.ErrorRule{Err: exchange.ErrLayerUtilityFailed, Status: http.StatusBadGateway, Code: "EXCHANGE_LAYER_UTILITY_FAILED", Detail: "Утилита слоя не отработала. Повторите загрузку позже или проверьте образ приложения."}
-	invalidFilesRule  = httpkit.ErrorRule{Err: exchange.ErrInvalidMapFiles, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP_FILES", Detail: "Файлы карты не по схемам слоя или не читаются — карта в базу не попала. Проверьте карту скиллом слоя."}
-	filesChangedRule  = httpkit.ErrorRule{Err: exchange.ErrFilesChanged, Status: http.StatusConflict, Code: "EXCHANGE_FILES_CHANGED", Detail: "Файлы карты менялись во время загрузки или её загрузил другой запрос. Повторите загрузку."}
+	mapNotFoundRule    = httpkit.ErrorRule{Err: exchange.ErrMapNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_MAP_NOT_FOUND", Detail: "Карты нет в базе проекта. Загрузите карты проекта из файлов форка."}
+	notFoundRule       = httpkit.ErrorRule{Err: exchange.ErrNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_PROJECT_NOT_FOUND", Detail: "Проект не найден. Проверьте, что он подключён на этом устройстве."}
+	unavailableRule    = httpkit.ErrorRule{Err: exchange.ErrStrategyUnavailable, Status: http.StatusServiceUnavailable, Code: "EXCHANGE_STRATEGY_UNAVAILABLE", Detail: "Форк проекта не читается: папка проектов не задана, форк пропал или нет прав. Проверьте установку и подключите проект заново."}
+	formatRule         = httpkit.ErrorRule{Err: exchange.ErrFormatVersionMismatch, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_FORMAT_VERSION_MISMATCH", Detail: "Формат слоя в стратегии новее, чем знает приложение, или изменён. Обновите приложение или верните схемы слоя из шаблона стратегии."}
+	checkFailedRule    = httpkit.ErrorRule{Err: exchange.ErrLayerCheckFailed, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_LAYER_CHECK_FAILED", Detail: "Утилита слоя нашла в карте ошибки — карта в базу не попала. Проверьте карту скиллом слоя, исправьте ошибки и загрузите снова."}
+	utilityFailedRule  = httpkit.ErrorRule{Err: exchange.ErrLayerUtilityFailed, Status: http.StatusBadGateway, Code: "EXCHANGE_LAYER_UTILITY_FAILED", Detail: "Утилита слоя не отработала. Повторите загрузку позже или проверьте образ приложения."}
+	invalidFilesRule   = httpkit.ErrorRule{Err: exchange.ErrInvalidMapFiles, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP_FILES", Detail: "Файлы карты не по схемам слоя или не читаются — карта в базу не попала. Проверьте карту скиллом слоя."}
+	fileNotFoundRule   = httpkit.ErrorRule{Err: exchange.ErrFileNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_FILE_NOT_FOUND", Detail: "Такого файла у карты нет: имени нет среди файлов её папки или файла нет на диске. Обновите список файлов."}
+	unreadableFileRule = httpkit.ErrorRule{Err: exchange.ErrUnreadableFile, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_UNREADABLE_FILE", Detail: "Файл карты не прочесть текстом: это ссылка, не обычный файл, файл больше предела или не в UTF-8. Замените его обычным текстовым файлом."}
+	filesChangedRule   = httpkit.ErrorRule{Err: exchange.ErrFilesChanged, Status: http.StatusConflict, Code: "EXCHANGE_FILES_CHANGED", Detail: "Файлы карты менялись во время загрузки или её загрузил другой запрос. Повторите загрузку."}
 
 	agentEditsRule      = httpkit.ErrorRule{Err: exchange.ErrAgentEditsDisabled, Status: http.StatusForbidden, Code: "EXCHANGE_AGENT_EDITS_DISABLED", Detail: "Правки карты от агента кабинет пока не принимает: разобрать их ещё негде. Передайте правку человеку — он внесёт её в кабинете."}
 	requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
@@ -241,7 +291,7 @@ var (
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
 		overwriteDeniedRule, previewStaleRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule, loadStaleRule,
-		authgate.ForbiddenRule)
+		fileNotFoundRule, unreadableFileRule, authgate.ForbiddenRule)
 
 	loadMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, noSignatureRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule,
@@ -250,6 +300,10 @@ var (
 		invalidFilesRule, readOnlyRule, overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
+	listMapFilesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, unreadableFileRule,
+		authgate.ForbiddenRule)
+	getMapFileErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, fileNotFoundRule, unreadableFileRule,
+		authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	editMapErrors  = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,

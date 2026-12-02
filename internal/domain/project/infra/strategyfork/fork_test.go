@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -157,6 +158,34 @@ func TestMapsAndReadMap(t *testing.T) {
 	require.Equal(t, want, files[0].Data)
 }
 
+// Файлы папки для показа — по порядку FolderFiles: содержимое и время изменения с диска, у пропавших — ни того ни
+// другого.
+func TestReadFolder(t *testing.T) {
+	t.Parallel()
+	projects := projectsDir(t)
+	fork := filepath.Join(projects, "strategy")
+	at := time.Date(2026, 11, 29, 14, 5, 0, 0, time.UTC)
+	require.NoError(t, os.Chtimes(filepath.Join(fork, "docs", "xpm", "clinic", "map.md"), at, at))
+	f := newFork(t, projects)
+
+	files, err := f.ReadFolder(t.Context(), fork, "clinic")
+
+	require.NoError(t, err)
+	present := map[string]bool{
+		"docs/xpm/clinic/map.yaml": true, "docs/xpm/clinic/map.md": true, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml": true,
+	}
+	require.Len(t, files, len(project.FolderFiles("clinic")))
+	for i, file := range files {
+		require.Equal(t, project.FolderFiles("clinic")[i], file.Name)
+		require.Equal(t, !present[file.Name], file.Absent, file.Name)
+		require.Equal(t, file.Absent, file.ModTime.IsZero(), file.Name)
+	}
+	want, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "clinic", "map.md"))
+	require.NoError(t, err)
+	require.Equal(t, want, files[1].Data)
+	require.True(t, files[1].ModTime.Equal(at), "map.md: %v", files[1].ModTime)
+}
+
 // Отказы чтения файлов форка — свои sentinel домена; без папки проектов — «недоступна».
 func TestMapsAndReadMap_Refused(t *testing.T) {
 	t.Parallel()
@@ -187,6 +216,8 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 			t.Parallel()
 			_, err := f.ReadMap(t.Context(), tc.path, "clinic")
 			require.ErrorIs(t, err, tc.want)
+			_, err = f.ReadFolder(t.Context(), tc.path, "clinic")
+			require.ErrorIs(t, err, tc.want)
 			_, err = f.Maps(t.Context(), tc.path)
 			require.ErrorIs(t, err, tc.want)
 		})
@@ -197,6 +228,8 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 	_, err = none.Maps(t.Context(), fork)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	_, err = none.ReadMap(t.Context(), fork, "clinic")
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+	_, err = none.ReadFolder(t.Context(), fork, "clinic")
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }
 

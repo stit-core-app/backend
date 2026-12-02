@@ -102,6 +102,42 @@ func TestTrusted_ListMapFolders(t *testing.T) {
 	require.Equal(t, folders, got)
 }
 
+// Файлы папки для показа — чтение форка проекта и сверка с отпечатками своей папки из перечня папок проекта.
+func TestTrusted_BrowseMapFolder(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	mapFiles, folder := onDisk(t, "xpm: 4\n")
+	var files []project.FolderFile
+	for _, name := range project.FolderFiles("clinic") {
+		files = append(files, project.FolderFile{MapFile: project.MapFile{Name: name, Absent: true}})
+	}
+	files[0].MapFile = mapFiles[0]
+	other, err := project.NewMapFolder("p1", "other", project.AccessEditable, "")
+	require.NoError(t, err)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{other, folder}, nil).Once()
+	m.fork.EXPECT().ReadFolder(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+
+	got, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Same(t, folder, got.Folder)
+	require.Equal(t, resolved, got.Root)
+	require.Len(t, got.Files, len(files))
+	require.True(t, got.Files[0].Tracked)
+	require.Equal(t, project.Fingerprints(mapFiles)[0].SHA256, got.Files[0].SHA256)
+	require.Equal(t, project.SyncOK, got.Folder.Sync)
+
+	builtin := stored(resolved)
+	builtin.Origin = project.OriginBuiltin
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(builtin, nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{folder}, nil).Once()
+	m.fork.EXPECT().ReadFolder(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	got, err = tr.BrowseMapFolder(context.Background(), "p1", "clinic")
+	require.NoError(t, err)
+	require.Empty(t, got.Root, "the builtin project has no root on the person's computer")
+}
+
 // Новая папка — заводится в транзакции; загрузка — папка под замком получает отпечатки и отметку.
 func TestTrusted_RecordMapFolderSync(t *testing.T) {
 	t.Parallel()
@@ -364,6 +400,37 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		return err
 	}
 	calls := map[string][]path{
+		"BrowseMapFolder": {
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
+				return err
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.folders.EXPECT().List(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
+				return err
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{}, nil).Once()
+				_, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
+				return err
+			}},
+			{forkErrs, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				_, f := onDisk(t, "xpm: 4\n")
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{f}, nil).Once()
+				m.fork.EXPECT().ReadFolder(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
+				_, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
+				return err
+			}},
+		},
 		"BeginMapWrite": {
 			{nil, func(t *testing.T, _ error) error {
 				tr, _ := newTrusted(t)

@@ -267,6 +267,83 @@ type ExchangeOverwriteMapOutput struct {
 	}
 }
 
+type ExchangeMapFileInput struct {
+	ID   string `doc:"ID проекта"                                       maxLength:"64"  path:"id"`
+	Map  string `doc:"Папка карты в docs/xpm"                           maxLength:"100" path:"map"  pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+	Name string `doc:"Имя файла из дерева listMapFiles"                 maxLength:"40"  path:"name" pattern:"^[a-z][a-z.]*$"`
+}
+
+type ExchangeFileView struct {
+	Name       string     `json:"name"`
+	Path       string     `json:"path"        doc:"Путь от корня форка"`
+	Role       string     `json:"role"        enum:"map,map-text,comments,changes,marks,findings,prep,transcripts"`
+	Writer     string     `json:"writer"      doc:"Кто пишет файл"                                                                 enum:"app,app-build,agent"`
+	Exists     bool       `json:"exists"`
+	Size       *int64     `json:"size"        doc:"Размер в байтах; файла нет — null"                                              nullable:"true"`
+	ModifiedAt *time.Time `json:"modified_at" doc:"Когда файл изменён на диске; файла нет — null"                                  nullable:"true"`
+	State      string     `json:"state"       doc:"Состояние записи"                                                               enum:"written,behind,changed,missing,outside,unchecked"`
+}
+
+func (v *ExchangeFileView) FromInfo(f exchange.MapFileInfo) {
+	*v = ExchangeFileView{Name: f.Name, Path: f.Path, Role: f.Role, Writer: f.Writer, Exists: f.Exists, State: f.State}
+	if f.Exists {
+		size, at := f.Size, f.Modified
+		v.Size, v.ModifiedAt = &size, &at
+	}
+}
+
+type ExchangeFileGroupView struct {
+	ID    string             `json:"id"    doc:"Папка дерева: map — файлы слоя карты, prep — подготовка встреч"                                              enum:"map,prep"`
+	Files []ExchangeFileView `json:"files"`
+}
+
+type ExchangeMapFilesView struct {
+	Map       string                  `json:"map"`
+	Name      string                  `json:"name"`
+	Root      string                  `json:"root,omitempty"       doc:"Абсолютный путь корня форка, как его подключили: полный путь файла — root и path. У встроенного проекта поля нет: его папка — в данных приложения"`
+	Sync      string                  `json:"sync"                 doc:"Файлы карты против базы по сверке с диском"                                                                                                                                                                                                                       enum:"ok,behind,changed,missing"`
+	Loaded    *ExchangeStampView      `json:"loaded,omitempty"`
+	WrittenAt *time.Time              `json:"written_at,omitempty" doc:"Когда файлы карты последний раз записаны из базы; не записывались — поля нет"`
+	Groups    []ExchangeFileGroupView `json:"groups"`
+}
+
+func (v *ExchangeMapFilesView) FromView(m *exchange.MapFilesView) {
+	*v = ExchangeMapFilesView{Map: m.Slug, Name: m.Name, Root: m.Root, Sync: m.Folder.Sync, WrittenAt: m.Folder.WrittenAt}
+	if m.Folder.Loaded != nil {
+		v.Loaded = &ExchangeStampView{By: m.Folder.Loaded.By, At: m.Folder.Loaded.At}
+	}
+	v.Groups = make([]ExchangeFileGroupView, len(m.Groups))
+	for i, g := range m.Groups {
+		v.Groups[i] = ExchangeFileGroupView{ID: g.ID, Files: make([]ExchangeFileView, len(g.Files))}
+		for j, f := range g.Files {
+			v.Groups[i].Files[j].FromInfo(f)
+		}
+	}
+}
+
+type ExchangeMapFilesOutput struct {
+	Body struct {
+		Data ExchangeMapFilesView `json:"data"`
+	}
+}
+
+type ExchangeFileContentView struct {
+	ExchangeFileView
+	SHA256 string `json:"sha256" doc:"sha256 содержимого"`
+	Text   string `json:"text"   doc:"Содержимое текстом UTF-8"`
+}
+
+func (v *ExchangeFileContentView) FromContent(c *exchange.MapFileContent) {
+	v.FromInfo(c.MapFileInfo)
+	v.SHA256, v.Text = c.SHA256, c.Text
+}
+
+type ExchangeMapFileOutput struct {
+	Body struct {
+		Data ExchangeFileContentView `json:"data"`
+	}
+}
+
 type ExchangeLoadMapInput struct {
 	ID   string `doc:"ID проекта"                        maxLength:"64"  path:"id"`
 	Map  string `doc:"Папка карты в docs/xpm"            maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`

@@ -59,6 +59,10 @@ var (
 	ErrElementChanged = errors.New("exchange: element changed after the edit")
 	// ErrOverwriteNotAllowed — в файле правок карты есть правки, которых нет в журнале базы: перезапись их стёрла бы.
 	ErrOverwriteNotAllowed = errors.New("exchange: the files hold changes the base does not have")
+	// ErrFileNotFound — файла с таким именем нет среди файлов папки карты или его нет на диске.
+	ErrFileNotFound = errors.New("exchange: map file not found")
+	// ErrUnreadableFile — файл папки карты не прочесть текстом: ссылка, не обычный файл, сверх предела или не UTF-8.
+	ErrUnreadableFile = errors.New("exchange: map file is not readable as text")
 	// ErrPreviewStale — файлы карты изменились после показа перезаписи, или показа не было.
 	ErrPreviewStale = errors.New("exchange: map files changed since the overwrite preview")
 	// ErrUndoUnavailable — отменяют не свою последнюю правку на карте.

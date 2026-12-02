@@ -67,3 +67,14 @@ func TestNewBuiltinProject(t *testing.T) {
 	_, err = project.NewBuiltinProject("Stit", "Учебный проект", "/data/projects/stit-core")
 	require.ErrorIs(t, err, project.ErrInvalidOrg)
 }
+
+// Корень форка у человека — путь подключённого проекта; у встроенного его нет: папка — в данных приложения.
+func TestProject_Root(t *testing.T) {
+	t.Parallel()
+	connected, err := project.NewProject("acme", "Акме", "/projects/acme")
+	require.NoError(t, err)
+	require.Equal(t, "/projects/acme", connected.Root())
+	builtin, err := project.NewBuiltinProject("stit-core", "Учебный проект", "/data/projects/stit-core")
+	require.NoError(t, err)
+	require.Empty(t, builtin.Root())
+}

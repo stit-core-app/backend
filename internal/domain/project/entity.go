@@ -67,3 +67,12 @@ func NewBuiltinProject(org, name, strategy string) (*Project, error) {
 	p.Origin = OriginBuiltin
 	return p, nil
 }
+
+// Root — корень форка, по которому его читает приложение: в локальной установке папка проектов смонтирована по тому же
+// пути, что у человека. У встроенного проекта пусто: его папка — в данных приложения, у человека она по другому пути.
+func (p *Project) Root() string {
+	if p.Origin == OriginBuiltin {
+		return ""
+	}
+	return p.Strategy
+}

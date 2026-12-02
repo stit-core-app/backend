@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"time"
 )
 
 // File — файл форка по пути от его корня через «/»: содержимое или Absent — файла нет.
@@ -15,9 +16,28 @@ type File struct {
 	Absent bool
 }
 
+// Stamped — файл форка и время его изменения из того же чтения; у файла, которого нет, времени нет.
+type Stamped struct {
+	File
+	ModTime time.Time
+}
+
 // Files — файлы форка по путям от его корня, в том же порядке: обычный файл не больше предела файла снимка или его
 // нет. Ссылку, не файл и файл сверх предела не читает — ErrForkFile.
 func (t *Tool) Files(fork string, names []string) ([]File, error) {
+	stamped, err := t.Stamped(fork, names)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]File, len(stamped))
+	for i, s := range stamped {
+		files[i] = s.File
+	}
+	return files, nil
+}
+
+// Stamped — Files со временем изменения каждого файла: те же пределы и отказы.
+func (t *Tool) Stamped(fork string, names []string) ([]Stamped, error) {
 	r, err := t.openFork(fork)
 	if err != nil {
 		return nil, err
@@ -26,17 +46,17 @@ func (t *Tool) Files(fork string, names []string) ([]File, error) {
 	return files, errors.Join(err, r.Close())
 }
 
-func readFiles(r *os.Root, names []string, limit int64) ([]File, error) {
-	files := make([]File, 0, len(names))
+func readFiles(r *os.Root, names []string, limit int64) ([]Stamped, error) {
+	files := make([]Stamped, 0, len(names))
 	for _, name := range names {
-		data, err := readRegular(r, name, limit)
+		data, info, err := readStat(r, name, limit)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			files = append(files, File{Name: name, Absent: true})
+			files = append(files, Stamped{File: File{Name: name, Absent: true}})
 		case err != nil:
 			return nil, err
 		default:
-			files = append(files, File{Name: name, Data: data})
+			files = append(files, Stamped{File: File{Name: name, Data: data}, ModTime: info.ModTime()})
 		}
 	}
 	return files, nil

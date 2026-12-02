@@ -55,6 +55,24 @@ func (f *memoryFork) ReadMap(_ context.Context, _, slug string) ([]project.MapFi
 	return out, nil
 }
 
+// ReadFolder — файлы папки для показа: у файла в памяти время изменения — одно на все.
+func (f *memoryFork) ReadFolder(_ context.Context, _, slug string) ([]project.FolderFile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []project.FolderFile{}
+	for _, name := range project.FolderFiles(slug) {
+		file := project.FolderFile{MapFile: project.MapFile{Name: name, Absent: true}}
+		if data, ok := f.files[name]; ok {
+			file = project.FolderFile{MapFile: project.MapFile{Name: name, Data: data}, ModTime: memoryModTime}
+		}
+		out = append(out, file)
+	}
+	return out, nil
+}
+
+// memoryModTime — время изменения файлов форка в памяти.
+var memoryModTime = time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC)
+
 func (f *memoryFork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
 	files, err := f.ReadMap(ctx, strategy, slug)
 	return []project.Finding{}, files, err

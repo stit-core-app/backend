@@ -431,24 +431,30 @@ func (s *snapshot) copy(name string) error {
 // readRegular — обычный файл форка не больше limit байт. Ссылку и не файл не открывает, файл, подменённый между Lstat и
 // открытием, не принимает; O_NONBLOCK — FIFO, подставленный в этот миг, не держит открытие.
 func readRegular(r *os.Root, name string, limit int64) ([]byte, error) {
+	data, _, err := readStat(r, name, limit)
+	return data, err
+}
+
+// readStat — readRegular и сведения об открытом файле: время изменения — того же чтения, что и содержимое.
+func readStat(r *os.Root, name string, limit int64) ([]byte, fs.FileInfo, error) {
 	before, err := r.Lstat(name)
 	if err != nil {
-		return nil, forkFileErr(name, err)
+		return nil, nil, forkFileErr(name, err)
 	}
 	if !before.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %s is a link or not a regular file", ErrForkFile, name)
+		return nil, nil, fmt.Errorf("%w: %s is a link or not a regular file", ErrForkFile, name)
 	}
 	f, err := r.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, forkFileErr(name, err)
+		return nil, nil, forkFileErr(name, err)
 	}
 	after, statErr := f.Stat()
 	data, readErr := io.ReadAll(io.LimitReader(f, limit+1))
 	ioErr := errors.Join(statErr, readErr, f.Close())
 	if ioErr != nil || !os.SameFile(before, after) || int64(len(data)) > limit {
-		return nil, errors.Join(fmt.Errorf("%w: %s is over %d bytes or changed while read", ErrForkFile, name, limit), ioErr)
+		return nil, nil, errors.Join(fmt.Errorf("%w: %s is over %d bytes or changed while read", ErrForkFile, name, limit), ioErr)
 	}
-	return data, nil
+	return data, after, nil
 }
 
 // capped — вывод до предела: лишнее читается и отбрасывается, чтобы потомок не встал на полной трубе. Буфер — полем, а

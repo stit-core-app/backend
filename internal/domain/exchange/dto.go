@@ -90,6 +90,83 @@ type OverwriteFile struct {
 	State string
 }
 
+// Группы дерева экрана «Файлы»: папка слоя карты и папка подготовки встреч.
+const (
+	GroupMap  = "map"
+	GroupPrep = "prep"
+)
+
+// Кто пишет файл папки карты: кабинет после каждой правки, утилита слоя вместе с картой, агент.
+const (
+	WriterApp      = "app"
+	WriterAppBuild = "app-build"
+	WriterAgent    = "agent"
+)
+
+// Состояние записи файла папки карты.
+const (
+	FileWritten   = "written"   // такой, каким кабинет его записал или загрузил, и база не впереди
+	FileBehind    = "behind"    // база впереди: файл ещё не записан
+	FileChanged   = "changed"   // изменён в обход кабинета
+	FileMissing   = "missing"   // файла нет
+	FileOutside   = "outside"   // файл пишет не кабинет
+	FileUnchecked = "unchecked" // отпечатка у папки нет: сверить не с чем
+)
+
+// BrowseFile — файл папки карты на диске для показа: файл с отпечатком, время изменения и сверка с отпечатком папки:
+// Tracked — отпечаток у папки есть, Changed — на диске не то, что приложение записало или загрузило.
+type BrowseFile struct {
+	DiskFile
+	ModTime time.Time
+	Tracked bool
+	Changed bool
+}
+
+// FolderFiles — папка карты и файлы её папки для показа по порядку; Behind — в базе есть записи, которых нет в файлах,
+// Root — корень форка у человека (пусто — пути у человека нет).
+type FolderFiles struct {
+	Folder Folder
+	Behind bool
+	Root   string
+	Files  []BrowseFile
+}
+
+// MapFileInfo — файл карты на экране «Файлы»: имя, путь от корня форка, роль, кто пишет, есть ли, размер и время
+// изменения (файла нет — нули), sha256 и состояние записи.
+type MapFileInfo struct {
+	Name     string
+	Path     string
+	Role     string
+	Writer   string
+	Exists   bool
+	Size     int64
+	Modified time.Time
+	SHA256   string
+	State    string
+}
+
+// FileGroup — папка дерева экрана «Файлы» и её файлы по порядку.
+type FileGroup struct {
+	ID    string
+	Files []MapFileInfo
+}
+
+// MapFilesView — файлы карты в стратегии: адрес и имя карты, корень форка у человека (пусто — пути нет), папка карты с
+// состоянием файлов по сверке с диском и дерево.
+type MapFilesView struct {
+	Slug   string
+	Name   string
+	Root   string
+	Folder Folder
+	Groups []FileGroup
+}
+
+// MapFileContent — файл карты текстом: сведения и содержимое.
+type MapFileContent struct {
+	MapFileInfo
+	Text string
+}
+
 // OverwriteReport — показ перезаписи: Replaced — файлы, чьё содержимое пропадёт, Files — файлы папки по порядку,
 // Written — файлы уже заменены (подтверждение).
 type OverwriteReport struct {

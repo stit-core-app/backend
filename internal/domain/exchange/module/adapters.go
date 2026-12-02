@@ -179,6 +179,28 @@ func (a *projectAdapter) Files(ctx context.Context, projectID, slug string) ([]e
 	return out, nil
 }
 
+// Browse — папка карты и файлы её папки для показа со сверкой; файл не читается — ErrUnreadableFile.
+func (a *projectAdapter) Browse(ctx context.Context, projectID, slug string) (*exchange.FolderFiles, error) {
+	browsed, err := a.projects.BrowseMapFolder(ctx, projectID, slug)
+	if errors.Is(err, project.ErrUnreadableMapFile) {
+		return nil, exchange.ErrUnreadableFile
+	}
+	if err != nil {
+		return nil, mapWriteErr(err)
+	}
+	out := &exchange.FolderFiles{
+		Folder: folderOf(browsed.Folder), Behind: browsed.Folder.Behind(), Root: browsed.Root,
+		Files: make([]exchange.BrowseFile, len(browsed.Files)),
+	}
+	for i, f := range browsed.Files {
+		out.Files[i] = exchange.BrowseFile{
+			DiskFile: exchange.DiskFile{File: exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}, SHA256: f.SHA256},
+			ModTime:  f.ModTime, Tracked: f.Tracked, Changed: f.Changed,
+		}
+	}
+	return out, nil
+}
+
 // OverwriteFiles — файлы карты из базы на место файлов папки в транзакции вызывающего: диск не тот, что в показе, —
 // ErrPreviewStale.
 func (a *projectAdapter) OverwriteFiles(

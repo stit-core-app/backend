@@ -1,6 +1,9 @@
 package project_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +59,67 @@ func TestMapFiles(t *testing.T) {
 		"docs/xpm/clinic/map.marks.yaml", "docs/xpm/clinic/map.findings.yaml",
 		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml", ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml",
 	}, project.MapFiles("clinic"))
+}
+
+// Файлы для показа — файлы карты и map.md сразу после файла слоя; файлы карты от этого не меняются.
+func TestFolderFiles(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, []string{
+		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.md", "docs/xpm/clinic/map.comments.yaml",
+		"docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.marks.yaml", "docs/xpm/clinic/map.findings.yaml",
+		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml", ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml",
+	}, project.FolderFiles("clinic"))
+	require.Len(t, project.MapFiles("clinic"), 7)
+}
+
+// Файлы для показа сверены с отпечатками папки: у map.md отпечатка нет, файл, изменённый мимо приложения, — Changed, у
+// пропавшего — ни хэша, ни изменения; состояние папки — по сверке, вход не меняется.
+func TestMapFolder_Browse(t *testing.T) {
+	t.Parallel()
+	content := map[string]string{"map.yaml": "xpm: 4\n", "map.md": "# Карта\n", "prep.yaml": "prep: 1\n"}
+	var mapFiles []project.MapFile
+	for _, name := range project.MapFiles("clinic") {
+		data, ok := content[path.Base(name)]
+		mapFiles = append(mapFiles, project.MapFile{Name: name, Data: []byte(data), Absent: !ok})
+	}
+	f, err := project.NewMapFolder("p1", "clinic", project.AccessEditable, "")
+	require.NoError(t, err)
+	require.NoError(t, f.RecordLoaded(project.Fingerprints(mapFiles), stamp))
+	content["prep.yaml"] = "prep: 2\n"
+	var files []project.FolderFile
+	for _, name := range project.FolderFiles("clinic") {
+		data, ok := content[path.Base(name)]
+		files = append(files, project.FolderFile{MapFile: project.MapFile{Name: name, Data: []byte(data), Absent: !ok}})
+	}
+	sum := func(s string) string {
+		h := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(h[:])
+	}
+
+	got := f.Browse(files)
+
+	type check struct {
+		sha              string
+		tracked, changed bool
+	}
+	want := []check{
+		{sum("xpm: 4\n"), true, false},
+		{sum("# Карта\n"), false, false},
+		{"", true, false},
+		{"", true, false},
+		{"", true, false},
+		{"", true, false},
+		{sum("prep: 2\n"), true, true},
+		{"", true, false},
+	}
+	require.Len(t, got, len(want))
+	for i, g := range got {
+		require.Equal(t, files[i].MapFile, g.MapFile)
+		seen := check{g.SHA256, g.Tracked, g.Changed}
+		require.Equal(t, want[i], seen, g.Name)
+		require.Empty(t, files[i].SHA256, "the input stays as it is")
+	}
+	require.Equal(t, project.SyncChanged, f.Sync)
 }
 
 // Отпечаток — sha256 содержимого по порядку файлов; у файла, которого нет, хэша нет, у пустого файла — есть.

@@ -102,6 +102,29 @@ func MapFiles(slug string) []string {
 	}
 }
 
+// FolderFiles — файлы папки карты для показа: файлы карты по порядку MapFiles и читаемый map.md сразу после файла слоя.
+func FolderFiles(slug string) []string {
+	return slices.Insert(MapFiles(slug), 1, "docs/xpm/"+slug+"/map.md")
+}
+
+// BrowsedFolder — папка карты для показа: папка со сверкой с диском, корень форка у человека (Project.Root) и файлы
+// папки по порядку FolderFiles.
+type BrowsedFolder struct {
+	Folder *MapFolder
+	Root   string
+	Files  []FolderFile
+}
+
+// FolderFile — файл папки карты для показа: файл диска, время его изменения и sha256 содержимого. Tracked — у папки
+// есть отпечаток этого файла (у map.md его нет), Changed — на диске не то, что приложение записало или загрузило.
+type FolderFile struct {
+	MapFile
+	ModTime time.Time
+	SHA256  string
+	Tracked bool
+	Changed bool
+}
+
 // NewMapFolder — папка карты при первой загрузке: файлов ещё нет, счётчики — 0, состояние — в порядке. Причина есть ровно
 // у «только чтение».
 func NewMapFolder(projectID, slug string, access Access, reason string) (*MapFolder, error) {
@@ -140,6 +163,27 @@ func (f *MapFolder) Compare(actual []Fingerprint) Comparison {
 		}
 	}
 	return c
+}
+
+// Browse — файлы папки для показа со сверкой: sha256, есть ли у папки отпечаток файла и изменился ли файл против него.
+// Состояние папки — по сверке файлов карты, как перед записью; в базу его пишет не Browse.
+func (f *MapFolder) Browse(files []FolderFile) []FolderFile {
+	tracked := MapFiles(f.Slug)
+	out := slices.Clone(files)
+	prints := []Fingerprint{}
+	for i := range out {
+		fp := Fingerprints([]MapFile{out[i].MapFile})[0]
+		out[i].SHA256, out[i].Tracked = fp.SHA256, slices.Contains(tracked, fp.Name)
+		if out[i].Tracked {
+			prints = append(prints, fp)
+		}
+	}
+	c := f.Compare(prints)
+	for i := range out {
+		out[i].Changed = slices.Contains(c.Changed, out[i].Name)
+	}
+	f.NoteDisk(c)
+	return out
 }
 
 // NoteDisk отмечает итог сверки: нет файла слоя — нет файлов, есть изменения — изменены, иначе — отстают, если в базе
