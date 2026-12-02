@@ -66,10 +66,13 @@ func TestCheck(t *testing.T) {
 	t.Parallel()
 	f, fork := checkFork(t, utility{Stdout: "[" + fmt.Sprintf(finding, "warning") + "]"})
 
-	got, err := f.Check(t.Context(), fork, "clinic")
+	got, files, err := f.Check(t.Context(), fork, "clinic")
 
 	require.NoError(t, err)
 	require.Equal(t, []project.Finding{{Code: "XPM-E01", Severity: "warning", Message: "нет узла 9", File: "docs/xpm/clinic/map.yaml"}}, got)
+	want, err := f.ReadMap(t.Context(), fork, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, want, files, "the map files of the same read as the check, by MapFiles")
 }
 
 // Ошибки в карте — находки и ErrLayerCheckFailed; сбой утилиты, формат, папка карты и форк — свои sentinel домена.
@@ -107,14 +110,15 @@ func TestCheck_Refused(t *testing.T) {
 			if tc.arrange != nil {
 				path, slug = tc.arrange(t, fork)
 			}
-			got, err := f.Check(t.Context(), path, slug)
+			got, files, err := f.Check(t.Context(), path, slug)
 			require.ErrorIs(t, err, tc.want)
 			require.Len(t, got, tc.findings)
+			require.Nil(t, files)
 		})
 	}
 
 	none, err := strategyfork.New(layertool.Config{})
 	require.NoError(t, err)
-	_, err = none.Check(t.Context(), "/projects/strategy", "clinic")
+	_, _, err = none.Check(t.Context(), "/projects/strategy", "clinic")
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }

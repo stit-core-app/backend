@@ -61,12 +61,14 @@ func TestTrusted_CheckMap(t *testing.T) {
 	tr, m := newTrusted(t)
 	findings := []project.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
-	m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(findings, nil).Once()
+	files := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}}
+	m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(findings, files, nil).Once()
 
-	got, err := tr.CheckMap(context.Background(), "p1", "clinic")
+	got, read, err := tr.CheckMap(context.Background(), "p1", "clinic")
 
 	require.NoError(t, err)
 	require.Equal(t, findings, got)
+	require.Equal(t, files, read)
 }
 
 // Папки карт проекта — из базы, когда проект есть.
@@ -135,20 +137,20 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		"CheckMap": {
 			{nil, func(t *testing.T, _ error) error {
 				tr, _ := newTrusted(t)
-				_, err := tr.CheckMap(context.Background(), "p1", "../etc")
+				_, _, err := tr.CheckMap(context.Background(), "p1", "../etc")
 				return err
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
-				_, err := tr.CheckMap(context.Background(), "p1", "clinic")
+				_, _, err := tr.CheckMap(context.Background(), "p1", "clinic")
 				return err
 			}},
 			{checkErrs, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
-				m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
-				_, err := tr.CheckMap(context.Background(), "p1", "clinic")
+				m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(nil, nil, outcome).Once()
+				_, _, err := tr.CheckMap(context.Background(), "p1", "clinic")
 				return err
 			}},
 		},

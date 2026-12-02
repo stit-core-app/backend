@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -37,38 +38,49 @@ func (_m *MockMapRestorer) EXPECT() *MockMapRestorer_Expecter {
 	return &MockMapRestorer_Expecter{mock: &_m.Mock}
 }
 
-// RestoreMap provides a mock function for the type MockMapRestorer
-func (_mock *MockMapRestorer) RestoreMap(ctx context.Context, projectID string, slug string, source []byte) error {
+// PrepareMap provides a mock function for the type MockMapRestorer
+func (_mock *MockMapRestorer) PrepareMap(ctx context.Context, projectID string, slug string, source []byte) (exchange.Save, error) {
 	ret := _mock.Called(ctx, projectID, slug, source)
 
 	if len(ret) == 0 {
-		panic("no return value specified for RestoreMap")
+		panic("no return value specified for PrepareMap")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) error); ok {
+	var r0 exchange.Save
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) (exchange.Save, error)); ok {
+		return returnFunc(ctx, projectID, slug, source)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) exchange.Save); ok {
 		r0 = returnFunc(ctx, projectID, slug, source)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(exchange.Save)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, source)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
-// MockMapRestorer_RestoreMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreMap'
-type MockMapRestorer_RestoreMap_Call struct {
+// MockMapRestorer_PrepareMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PrepareMap'
+type MockMapRestorer_PrepareMap_Call struct {
 	*mock.Call
 }
 
-// RestoreMap is a helper method to define mock.On call
+// PrepareMap is a helper method to define mock.On call
 //   - ctx context.Context
 //   - projectID string
 //   - slug string
 //   - source []byte
-func (_e *MockMapRestorer_Expecter) RestoreMap(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockMapRestorer_RestoreMap_Call {
-	return &MockMapRestorer_RestoreMap_Call{Call: _e.mock.On("RestoreMap", ctx, projectID, slug, source)}
+func (_e *MockMapRestorer_Expecter) PrepareMap(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockMapRestorer_PrepareMap_Call {
+	return &MockMapRestorer_PrepareMap_Call{Call: _e.mock.On("PrepareMap", ctx, projectID, slug, source)}
 }
 
-func (_c *MockMapRestorer_RestoreMap_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockMapRestorer_RestoreMap_Call {
+func (_c *MockMapRestorer_PrepareMap_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockMapRestorer_PrepareMap_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -96,12 +108,12 @@ func (_c *MockMapRestorer_RestoreMap_Call) Run(run func(ctx context.Context, pro
 	return _c
 }
 
-func (_c *MockMapRestorer_RestoreMap_Call) Return(err error) *MockMapRestorer_RestoreMap_Call {
-	_c.Call.Return(err)
+func (_c *MockMapRestorer_PrepareMap_Call) Return(save exchange.Save, err error) *MockMapRestorer_PrepareMap_Call {
+	_c.Call.Return(save, err)
 	return _c
 }
 
-func (_c *MockMapRestorer_RestoreMap_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) error) *MockMapRestorer_RestoreMap_Call {
+func (_c *MockMapRestorer_PrepareMap_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) (exchange.Save, error)) *MockMapRestorer_PrepareMap_Call {
 	_c.Call.Return(run)
 	return _c
 }

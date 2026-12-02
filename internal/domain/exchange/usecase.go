@@ -1,7 +1,6 @@
 package exchange
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"slices"
@@ -18,12 +17,12 @@ import (
 // loader — кто загрузил карту, когда её грузит агент или «сборка»: отметка загрузки по схеме обмена.
 const loader = "агент"
 
-// Strategy — форк проекта: перечень карт, файлы карты и проверка утилитой слоя.
+// Strategy — форк проекта: перечень карт и проверка карты утилитой слоя.
 type Strategy interface {
 	Maps(ctx context.Context, projectID string) ([]string, error)
-	Files(ctx context.Context, projectID, slug string) ([]File, error)
-	// Check — находки утилиты слоя; ошибки среди них — ещё и ErrLayerCheckFailed.
-	Check(ctx context.Context, projectID, slug string) ([]Finding, error)
+	// Check — находки утилиты слоя и файлы карты того же чтения, что видела утилита; ошибки среди находок — ещё и
+	// ErrLayerCheckFailed.
+	Check(ctx context.Context, projectID, slug string) ([]Finding, []File, error)
 }
 
 // Folders — папки карт проекта в базе.
@@ -36,14 +35,18 @@ type Folders interface {
 	List(ctx context.Context, projectID string) ([]Folder, error)
 }
 
-// MapRestorer — карта slug проекта из файла map.yaml в базе.
+// Save — запись, подготовленная заранее: её зовут в транзакции загрузки.
+type Save func(ctx context.Context) error
+
+// MapRestorer — карта slug проекта из файла map.yaml: разбор и проверки — сразу, запись в базу — возвращённой Save.
 type MapRestorer interface {
-	RestoreMap(ctx context.Context, projectID, slug string, source []byte) error
+	PrepareMap(ctx context.Context, projectID, slug string, source []byte) (Save, error)
 }
 
-// JournalRestorer — журнал правок карты slug проекта из файла map.changes.yaml в базе; nil — файла нет.
+// JournalRestorer — журнал правок карты slug проекта из файла map.changes.yaml (nil — файла нет): разбор и проверки —
+// сразу, запись в базу — возвращённой Save.
 type JournalRestorer interface {
-	RestoreJournal(ctx context.Context, projectID, slug string, source []byte) error
+	PrepareJournal(ctx context.Context, projectID, slug string, source []byte) (Save, error)
 }
 
 // MapReader — карта slug проекта из базы.
@@ -87,7 +90,7 @@ func NewUsecase(d UsecaseDeps) *Usecase {
 
 // LoadProject — «сборка»: карты форка, которых нет в базе, загружаются из файлов после проверки утилитой слоя, каждая
 // своей транзакцией — журнал, карта, папка; карты в базе не меняются. Ошибка карты останавливает загрузку: карты до неё
-// уже в базе, следующие ждут повтора.
+// уже в базе, следующие ждут повтора; карта и причина отказа — в логе.
 func (uc *Usecase) LoadProject(ctx context.Context, projectID string) (*LoadReport, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
@@ -184,42 +187,34 @@ func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapVi
 	}, nil
 }
 
-// load — карта slug из файлов: файлы, проверка утилитой, те же файлы ещё раз, затем одна транзакция.
+// load — карта slug из файлов: проверка утилитой отдаёт файлы того же чтения, что видела, — они и лягут в базу. Разбор и
+// проверки журнала и карты — до транзакции, в транзакции — только запись журнала, карты и папки.
 func (uc *Usecase) load(ctx context.Context, projectID, slug string) ([]Finding, error) {
-	files, err := uc.d.Strategy.Files(ctx, projectID, slug)
+	findings, files, err := uc.d.Strategy.Check(ctx, projectID, slug)
+	if err != nil {
+		uc.d.Log.Warn(ctx, "layer check refused the map", "project_id", projectID, "map", slug, "findings", len(findings),
+			"error", err.Error())
+		return nil, err
+	}
+	layer := "docs/xpm/" + slug + "/"
+	saveJournal, err := uc.d.Journals.PrepareJournal(ctx, projectID, slug, data(files, layer+"map.changes.yaml"))
 	if err != nil {
 		return nil, err
 	}
-	findings, err := uc.d.Strategy.Check(ctx, projectID, slug)
-	if err != nil {
-		uc.d.Log.Warn(ctx, "layer check refused the map", "project_id", projectID, "map", slug, "findings", len(findings))
-		return nil, err
-	}
-	again, err := uc.d.Strategy.Files(ctx, projectID, slug)
+	saveMap, err := uc.d.Maps.PrepareMap(ctx, projectID, slug, data(files, layer+"map.yaml"))
 	if err != nil {
 		return nil, err
-	}
-	if !sameFiles(files, again) {
-		return nil, ErrFilesChanged
 	}
 	stamp := Stamp{By: loader, At: uc.d.Clock.Now()}
 	return findings, uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
-		layer := "docs/xpm/" + slug + "/"
-		err := uc.d.Journals.RestoreJournal(txCtx, projectID, slug, data(files, layer+"map.changes.yaml"))
+		err := saveJournal(txCtx)
 		if err == nil {
-			err = uc.d.Maps.RestoreMap(txCtx, projectID, slug, data(files, layer+"map.yaml"))
+			err = saveMap(txCtx)
 		}
 		if err == nil {
 			err = uc.d.Folders.Record(txCtx, projectID, slug, files, stamp)
 		}
 		return err
-	})
-}
-
-// sameFiles — те же файлы с тем же содержимым: проверка утилитой видела то, что ляжет в базу.
-func sameFiles(a, b []File) bool {
-	return slices.EqualFunc(a, b, func(x, y File) bool {
-		return x.Name == y.Name && x.Absent == y.Absent && bytes.Equal(x.Data, y.Data)
 	})
 }
 

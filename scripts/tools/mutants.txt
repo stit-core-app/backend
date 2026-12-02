@@ -2301,8 +2301,8 @@ internal/platform/layertool/layertool.go
 
 ## LT40 platform/layertool — check: снимок остаётся после проверки
 internal/platform/layertool/layertool.go
-- return findings, errors.Join(err, os.RemoveAll(dir))
-+ return findings, errors.Join(err, os.RemoveAll(dir+"-none"))
+- return findings, files, errors.Join(err, os.RemoveAll(dir))
++ return findings, files, errors.Join(err, os.RemoveAll(dir+"-none"))
 
 ## LT41 platform/layertool — Check: потомок с трубой вывода держит возврат
 internal/platform/layertool/layertool.go
@@ -2796,8 +2796,10 @@ internal/platform/layertool/files.go
 
 ## LT47 platform/layertool — Files: файл, который нельзя читать, пропускается
 internal/platform/layertool/files.go
+- files = append(files, File{Name: name, Absent: true})
 - case err != nil:
 - 	return nil, err
++ files = append(files, File{Name: name, Absent: true})
 + case err != nil:
 + 	continue
 
@@ -3043,16 +3045,17 @@ internal/domain/xpm/document.go
 - ":" + slug + "/" + id})
 + ":" + slug + ":" + id})
 
-## xpm-44 trusted — RestoreMap: отказ разбора не доходит до вызывающего
+## xpm-44 trusted — PrepareMap: отказ разбора не доходит до вызывающего
 internal/domain/xpm/trusted.go
 - doc, err := t.d.Codec.Parse(source)
 + doc, err := t.d.Codec.Parse(source)
 + err = nil
 
-## xpm-45 trusted — RestoreMap: сбой записи глотается
+## xpm-45 trusted — SaveMap: сбой записи глотается
 internal/domain/xpm/trusted.go
-- if err := t.d.Maps.Save(ctx, m); err != nil {
-+ if err := t.d.Maps.Save(ctx, m); err != nil && false {
+- return t.d.Maps.Save(ctx, m)
++ _ = t.d.Maps.Save(ctx, m)
++ return nil
 
 ## xpm-46 mapfile — Parse: лишние ключи пропускаются
 internal/domain/xpm/infra/mapfile/mapfile.go
@@ -3337,12 +3340,12 @@ internal/domain/journal/entity.go
 - for _, c := range j.Pending() {
 + for _, c := range j.Changes {
 
-## journal-31 trusted — RestoreJournal: файл не разбирается
+## journal-31 trusted — PrepareJournal: файл не разбирается
 internal/domain/journal/trusted.go
 - if source != nil {
 + if source != nil && false {
 
-## journal-32 trusted — RestoreJournal: ошибка разбора пропущена
+## journal-32 trusted — PrepareJournal: ошибка разбора пропущена
 internal/domain/journal/trusted.go
 - if doc, err = t.d.Codec.Parse(source); err != nil {
 - 	return nil, err
@@ -3350,26 +3353,21 @@ internal/domain/journal/trusted.go
 + doc, err = t.d.Codec.Parse(source)
 + _ = err
 
-## journal-33 trusted — RestoreJournal: журнал не по схеме сохраняется
+## journal-33 trusted — PrepareJournal: журнал не по схеме принят
 internal/domain/journal/trusted.go
-- j, err := NewJournal(projectID, slug, doc, source)
-- if err != nil {
-- 	return nil, err
-- }
-+ j, err := NewJournal(projectID, slug, doc, source)
-+ if err != nil {
-+ 	j = &Journal{ProjectID: projectID, Slug: slug}
-+ }
+- return NewJournal(projectID, slug, doc, source)
++ j, _ := NewJournal(projectID, slug, doc, source)
++ return j, nil
 
-## journal-34 trusted — RestoreJournal: запись мимо транзакции
+## journal-34 trusted — SaveJournal: запись мимо транзакции
 internal/domain/journal/trusted.go
-- if err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Journals.Save(txCtx, j) }); err != nil {
-+ if err := t.d.Journals.Save(ctx, j); err != nil {
+- return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Journals.Save(txCtx, j) })
++ return t.d.Journals.Save(ctx, j)
 
-## journal-35 trusted — RestoreJournal: сбой записи пропущен
+## journal-35 trusted — SaveJournal: сбой записи пропущен
 internal/domain/journal/trusted.go
-- return t.d.Journals.Save(txCtx, j) }); err != nil {
-+ return t.d.Journals.Save(txCtx, j) }); err != nil && false {
+- return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Journals.Save(txCtx, j) })
++ return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { _ = t.d.Journals.Save(txCtx, j); return nil })
 
 ## journal-36 changesfile — strict: второй документ принят
 internal/domain/journal/infra/changesfile/changesfile.go
@@ -3592,19 +3590,20 @@ internal/domain/exchange/usecase.go
 
 ## exchange-04 usecase — load: отказ утилиты слоя пропущен
 internal/domain/exchange/usecase.go
-- uc.d.Log.Warn(ctx, "layer check refused the map", "project_id", projectID, "map", slug, "findings", len(findings))
+- "error", err.Error())
 - return nil, err
-+ uc.d.Log.Warn(ctx, "layer check refused the map", "project_id", projectID, "map", slug, "findings", len(findings))
++ "error", err.Error())
 
-## exchange-05 usecase — load: файлы после проверки не сверяются
+## exchange-05 usecase — load: в папку — не файлы, которые проверила утилита
 internal/domain/exchange/usecase.go
-- if !sameFiles(files, again) {
-+ if !sameFiles(files, again) && false {
+- err = uc.d.Folders.Record(txCtx, projectID, slug, files, stamp)
++ err = uc.d.Folders.Record(txCtx, projectID, slug, files[:0], stamp)
 
-## exchange-06 usecase — sameFiles: содержимое файлов не сравнивается
+## exchange-06 usecase — load: журнал не записывается
 internal/domain/exchange/usecase.go
-- && bytes.Equal(x.Data, y.Data)
-+ && len(x.Data) >= 0 && len(y.Data) >= 0 && bytes.Equal(nil, nil)
+- err := saveJournal(txCtx)
++ err := error(nil)
++ _ = saveJournal
 
 ## exchange-08 usecase — load: отметка загрузки не агента
 internal/domain/exchange/usecase.go
@@ -3617,15 +3616,15 @@ internal/domain/exchange/usecase.go
 + stamp := Stamp{By: loader}
 + _ = uc.d.Clock
 
-## exchange-10 usecase — load: журнал не восстанавливается
+## exchange-10 usecase — load: журнал не разбирается
 internal/domain/exchange/usecase.go
-- err := uc.d.Journals.RestoreJournal(txCtx, projectID, slug, data(files, layer+"map.changes.yaml"))
-+ var err error
+- saveJournal, err := uc.d.Journals.PrepareJournal(ctx, projectID, slug, data(files, layer+"map.changes.yaml"))
++ saveJournal, err := Save(func(context.Context) error { return nil }), error(nil)
 
-## exchange-11 usecase — load: сбой карты пропущен
+## exchange-11 usecase — load: сбой записи карты пропущен
 internal/domain/exchange/usecase.go
-- err = uc.d.Maps.RestoreMap(txCtx, projectID, slug, data(files, layer+"map.yaml"))
-+ _ = uc.d.Maps.RestoreMap(txCtx, projectID, slug, data(files, layer+"map.yaml"))
+- err = saveMap(txCtx)
++ _ = saveMap(txCtx)
 
 ## exchange-12 usecase — load: карта из файла правок
 internal/domain/exchange/usecase.go
@@ -3707,8 +3706,8 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-26 adapters — Files: пропавший файл — пустой
 internal/domain/exchange/module/adapters.go
-- out[i] = exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}
-+ out[i] = exchange.File{Name: f.Name, Data: f.Data}
+- read[i] = exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}
++ read[i] = exchange.File{Name: f.Name, Data: f.Data}
 
 ## exchange-27 adapters — Loaded: папка — по ID, а не slug
 internal/domain/exchange/module/adapters.go
@@ -3780,9 +3779,9 @@ internal/domain/exchange/delivery/http/dto.go
 
 ## project-89 trusted — CheckMap: папка не по образцу идёт к утилите
 internal/domain/project/trusted.go
-- func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, error) {
+- func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, []MapFile, error) {
 - 	if !slugPattern.MatchString(slug) {
-+ func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, error) {
++ func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, []MapFile, error) {
 + 	if !slugPattern.MatchString(slug) && false {
 
 ## project-90 trusted — CheckMap: проверка по ID вместо пути форка
@@ -3802,18 +3801,18 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-93 strategyfork — Check: находки отказа потеряны
 internal/domain/project/infra/strategyfork/fork.go
-- return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
-+ return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+- return out, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
++ return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
 
 ## project-94 strategyfork — Check: сбой утилиты — находки
 internal/domain/project/infra/strategyfork/fork.go
-- return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
-+ return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+- return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
++ return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
 
 ## project-95 strategyfork — Check: формат — сбой
 internal/domain/project/infra/strategyfork/fork.go
 - case errors.Is(err, layertool.ErrFormatVersionMismatch):
-- 	return nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
+- 	return nil, nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
 - case errors.Is(err, layertool.ErrInvalidSlug):
 + case errors.Is(err, layertool.ErrInvalidSlug):
 
@@ -3824,9 +3823,9 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-97 strategyfork — Check: без папки проектов — паника
 internal/domain/project/infra/strategyfork/fork.go
-- func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, error) {
+- func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
 - 	if f.tool == nil {
-+ func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, error) {
++ func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
 + 	if f.tool == nil && false {
 
 ## project-98 repository — List: битый id проекта — сбой (500), а не «нет такого»
@@ -4070,3 +4069,38 @@ internal/platform/layertool/layertool.go
 internal/platform/layertool/layertool.go
 - for _, root := range []string{filepath.Clean(t.cfg.ProjectsDir), t.projects} {
 + for _, root := range []string{t.projects} {
+
+## LT60 platform/layertool — snapshot: файлы проверки — не те байты, что в снимке
+internal/platform/layertool/layertool.go
+- s.read[name] = data
++ s.read[name] = append([]byte{}, data...)[:0]
+
+## LT61 platform/layertool — files: файла нет — «есть», и наоборот
+internal/platform/layertool/layertool.go
+- out = append(out, File{Name: name, Data: data, Absent: !ok})
++ out = append(out, File{Name: name, Data: data, Absent: ok})
+
+## LT62 platform/layertool — files: файл вне снимка не дочитывается
+internal/platform/layertool/layertool.go
+- if _, ok := s.read[name]; !ok {
++ if _, ok := s.read[name]; !ok && false {
+
+## LT63 platform/layertool — reason: причина сбоя без предела длины
+internal/platform/layertool/layertool.go
+- if len(last) > maxReason {
++ if len(last) > maxReason && false {
+
+## LT64 platform/layertool — reason: в ошибке вся трассировка
+internal/platform/layertool/layertool.go
+- last := lines[len(lines)-1]
++ last := strings.Join(lines, "\n")
+
+## project-102 strategyfork — Check: файлы проверки не доходят до домена
+internal/domain/project/infra/strategyfork/fork.go
+- return out, mapFiles(files), nil
++ return out, mapFiles(files)[:0], nil
+
+## exchange-66 adapters — mapProjectErr: причина сбоя утилиты не доходит до лога
+internal/domain/exchange/module/adapters.go
+- return fmt.Errorf("%w: %s", exchange.ErrLayerUtilityFailed, err.Error())
++ return fmt.Errorf("%w", exchange.ErrLayerUtilityFailed)

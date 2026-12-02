@@ -46,8 +46,9 @@ func (f *memoryFork) ReadMap(_ context.Context, _, slug string) ([]project.MapFi
 	return out, nil
 }
 
-func (f *memoryFork) Check(context.Context, string, string) ([]project.Finding, error) {
-	return []project.Finding{}, nil
+func (f *memoryFork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
+	files, err := f.ReadMap(ctx, strategy, slug)
+	return []project.Finding{}, files, err
 }
 
 const changes = `context: 1
@@ -89,7 +90,7 @@ func TestLoadProject_Database(t *testing.T) {
 	})
 
 	_, err = uc.LoadProject(ctx, acme.ID)
-	require.ErrorIs(t, err, exchange.ErrInvalidMapFiles, "the map is not by the schema after the journal is written")
+	require.ErrorIs(t, err, exchange.ErrInvalidMapFiles, "the map is not by the schema: refused before the transaction")
 	_, err = journals.Get(context.Background(), acme.ID, "clinic")
 	require.ErrorIs(t, err, journal.ErrNotFound, "the folder transaction leaves no journal")
 	none, err := folders.List(context.Background(), acme.ID)

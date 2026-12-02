@@ -61,13 +61,13 @@ func (t *Trusted) ReadMap(ctx context.Context, projectID, slug string) ([]MapFil
 
 // CheckMap — карта slug форка проекта проверена утилитой слоя после сверки формата схем форка: находки; ошибки среди
 // них — ещё и ErrLayerCheckFailed.
-func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, error) {
+func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Finding, []MapFile, error) {
 	if !slugPattern.MatchString(slug) {
-		return nil, ErrInvalidMapFolder
+		return nil, nil, ErrInvalidMapFolder
 	}
 	p, err := t.d.Projects.GetByID(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return t.d.Fork.Check(ctx, p.Strategy, slug)
 }

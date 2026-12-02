@@ -121,38 +121,43 @@ func (t *Tool) Tag() string { return t.manifest.Tag }
 // Config — конфигурация с подставленными значениями образа.
 func (t *Tool) Config() Config { return t.cfg }
 
-// Check — check --json утилиты по карте docs/xpm/<slug>/map.yaml форка, после сверки схем форка (VerifyFork). Код 1
-// утилиты — находки вместе с ErrLayerCheckFailed.
-func (t *Tool) Check(ctx context.Context, fork, slug string) ([]Finding, error) {
+// Check — check --json утилиты по карте docs/xpm/<slug>/map.yaml форка, после сверки схем форка (VerifyFork), и файлы
+// names форка того же чтения, что снимок утилиты: вернулось ровно то, что она проверила. Код 1 утилиты — находки вместе
+// с ErrLayerCheckFailed, без файлов.
+func (t *Tool) Check(ctx context.Context, fork, slug string, names []string) ([]Finding, []File, error) {
 	if !validSlug(slug) {
-		return nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
+		return nil, nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
 	}
 	r, err := t.openFork(fork)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	findings, err := t.check(ctx, r, slug)
-	return findings, errors.Join(err, r.Close())
+	findings, files, err := t.check(ctx, r, slug, names)
+	return findings, files, errors.Join(err, r.Close())
 }
 
 // check — утилита на снимке: она идёт по ссылкам и читает файлы рядом с картой, а в снимке — только обычные файлы
 // форка, которые никто не подменит, пока она работает.
-func (t *Tool) check(ctx context.Context, r *os.Root, slug string) ([]Finding, error) {
+func (t *Tool) check(ctx context.Context, r *os.Root, slug string, names []string) ([]Finding, []File, error) {
 	if err := t.verify(ctx, r); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	dir, err := os.MkdirTemp(t.cfg.TempDir, "layertool-")
 	if err != nil {
-		return nil, fmt.Errorf("layertool: snapshot: %w", err)
+		return nil, nil, fmt.Errorf("layertool: snapshot: %w", err)
 	}
-	findings, err := t.run(ctx, r, dir, slug)
-	return findings, errors.Join(err, os.RemoveAll(dir))
+	findings, files, err := t.run(ctx, r, dir, slug, names)
+	return findings, files, errors.Join(err, os.RemoveAll(dir))
 }
 
-func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string) ([]Finding, error) {
-	s := &snapshot{fork: r, dir: dir, maxFile: t.cfg.MaxFile, room: t.cfg.MaxSnapshot}
+func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string, names []string) ([]Finding, []File, error) {
+	s := &snapshot{fork: r, dir: dir, maxFile: t.cfg.MaxFile, room: t.cfg.MaxSnapshot, read: map[string][]byte{}}
 	if err := s.take(slug); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	files, err := s.files(names)
+	if err != nil {
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, t.cfg.Timeout)
 	defer cancel()
@@ -164,29 +169,42 @@ func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string) ([]Finding
 	runErr := cmd.Run()
 	switch {
 	case stdout.over || stderr.over:
-		return nil, fmt.Errorf("%w: output over the limit", ErrLayerUtilityFailed)
+		return nil, nil, fmt.Errorf("%w: output over the limit", ErrLayerUtilityFailed)
 	case ctx.Err() != nil:
-		return nil, fmt.Errorf("%w: %w", ErrLayerUtilityFailed, ctx.Err())
+		return nil, nil, fmt.Errorf("%w: %w", ErrLayerUtilityFailed, ctx.Err())
 	}
 	code := 0
 	if runErr != nil {
 		var exit *exec.ExitError
 		if !errors.As(runErr, &exit) {
-			return nil, fmt.Errorf("%w: %w", ErrLayerUtilityFailed, runErr)
+			return nil, nil, fmt.Errorf("%w: %w", ErrLayerUtilityFailed, runErr)
 		}
 		code = exit.ExitCode()
 	}
 	if code != 0 && code != 1 {
-		return nil, fmt.Errorf("%w: exit %d: %s", ErrLayerUtilityFailed, code, strings.TrimSpace(stderr.buf.String()))
+		return nil, nil, fmt.Errorf("%w: exit %d: %s", ErrLayerUtilityFailed, code, reason(stderr.buf.String()))
 	}
 	findings, err := parseFindings(stdout.buf.Bytes(), slug)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if code == 1 {
-		return findings, fmt.Errorf("%w: %s", ErrLayerCheckFailed, slug)
+		return findings, nil, fmt.Errorf("%w: %s", ErrLayerCheckFailed, slug)
 	}
-	return findings, nil
+	return findings, files, nil
+}
+
+// maxReason — сколько байт причины сбоя утилиты идёт в ошибку и лог.
+const maxReason = 300
+
+// reason — последняя непустая строка stderr утилиты (у трассировки Python — само исключение), не длиннее maxReason байт.
+func reason(stderr string) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	last := lines[len(lines)-1]
+	if len(last) > maxReason {
+		last = strings.ToValidUTF8(last[:maxReason], "")
+	}
+	return last
 }
 
 // parseFindings — строго: один список находок этой карты без лишних полей, с правилом, текстом и файлом, тяжесть — из
@@ -290,6 +308,7 @@ type snapshot struct {
 	fork          *os.Root
 	dir           string
 	maxFile, room int64
+	read          map[string][]byte // файлы снимка по пути от корня форка — те самые байты, что видит утилита
 }
 
 func (s *snapshot) take(slug string) error {
@@ -334,6 +353,21 @@ func (s *snapshot) folder(name string) error {
 	return nil
 }
 
+// files — файлы names из снимка; чего в нём нет, снимок дочитывает к себе. Файла нет — Absent.
+func (s *snapshot) files(names []string) ([]File, error) {
+	out := make([]File, 0, len(names))
+	for _, name := range names {
+		if _, ok := s.read[name]; !ok {
+			if err := s.copyIfExists(name); err != nil {
+				return nil, err
+			}
+		}
+		data, ok := s.read[name]
+		out = append(out, File{Name: name, Data: data, Absent: !ok})
+	}
+	return out, nil
+}
+
 func (s *snapshot) copyIfExists(name string) error {
 	if _, err := s.fork.Lstat(name); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -345,6 +379,7 @@ func (s *snapshot) copy(name string) error {
 	data, err := readRegular(s.fork, name, min(s.maxFile, s.room))
 	if err == nil {
 		s.room -= int64(len(data))
+		s.read[name] = data
 		dst := filepath.Join(s.dir, filepath.FromSlash(name))
 		err = errors.Join(os.MkdirAll(filepath.Dir(dst), 0o700), os.WriteFile(dst, data, 0o600))
 	}

@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -37,38 +38,49 @@ func (_m *MockJournalRestorer) EXPECT() *MockJournalRestorer_Expecter {
 	return &MockJournalRestorer_Expecter{mock: &_m.Mock}
 }
 
-// RestoreJournal provides a mock function for the type MockJournalRestorer
-func (_mock *MockJournalRestorer) RestoreJournal(ctx context.Context, projectID string, slug string, source []byte) error {
+// PrepareJournal provides a mock function for the type MockJournalRestorer
+func (_mock *MockJournalRestorer) PrepareJournal(ctx context.Context, projectID string, slug string, source []byte) (exchange.Save, error) {
 	ret := _mock.Called(ctx, projectID, slug, source)
 
 	if len(ret) == 0 {
-		panic("no return value specified for RestoreJournal")
+		panic("no return value specified for PrepareJournal")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) error); ok {
+	var r0 exchange.Save
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) (exchange.Save, error)); ok {
+		return returnFunc(ctx, projectID, slug, source)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte) exchange.Save); ok {
 		r0 = returnFunc(ctx, projectID, slug, source)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(exchange.Save)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, source)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
-// MockJournalRestorer_RestoreJournal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreJournal'
-type MockJournalRestorer_RestoreJournal_Call struct {
+// MockJournalRestorer_PrepareJournal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PrepareJournal'
+type MockJournalRestorer_PrepareJournal_Call struct {
 	*mock.Call
 }
 
-// RestoreJournal is a helper method to define mock.On call
+// PrepareJournal is a helper method to define mock.On call
 //   - ctx context.Context
 //   - projectID string
 //   - slug string
 //   - source []byte
-func (_e *MockJournalRestorer_Expecter) RestoreJournal(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockJournalRestorer_RestoreJournal_Call {
-	return &MockJournalRestorer_RestoreJournal_Call{Call: _e.mock.On("RestoreJournal", ctx, projectID, slug, source)}
+func (_e *MockJournalRestorer_Expecter) PrepareJournal(ctx interface{}, projectID interface{}, slug interface{}, source interface{}) *MockJournalRestorer_PrepareJournal_Call {
+	return &MockJournalRestorer_PrepareJournal_Call{Call: _e.mock.On("PrepareJournal", ctx, projectID, slug, source)}
 }
 
-func (_c *MockJournalRestorer_RestoreJournal_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockJournalRestorer_RestoreJournal_Call {
+func (_c *MockJournalRestorer_PrepareJournal_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte)) *MockJournalRestorer_PrepareJournal_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -96,12 +108,12 @@ func (_c *MockJournalRestorer_RestoreJournal_Call) Run(run func(ctx context.Cont
 	return _c
 }
 
-func (_c *MockJournalRestorer_RestoreJournal_Call) Return(err error) *MockJournalRestorer_RestoreJournal_Call {
-	_c.Call.Return(err)
+func (_c *MockJournalRestorer_PrepareJournal_Call) Return(save exchange.Save, err error) *MockJournalRestorer_PrepareJournal_Call {
+	_c.Call.Return(save, err)
 	return _c
 }
 
-func (_c *MockJournalRestorer_RestoreJournal_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) error) *MockJournalRestorer_RestoreJournal_Call {
+func (_c *MockJournalRestorer_PrepareJournal_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte) (exchange.Save, error)) *MockJournalRestorer_PrepareJournal_Call {
 	_c.Call.Return(run)
 	return _c
 }

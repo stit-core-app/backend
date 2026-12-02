@@ -5,6 +5,7 @@ package module
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -41,13 +42,12 @@ var acme = &project.Project{ID: "p1", Org: "acme", Strategy: "/projects/acme"}
 func TestProjectAdapter_Reads(t *testing.T) {
 	t.Parallel()
 	a, m := newProjectPorts(t)
-	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Times(4)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Times(3)
 	m.fork.EXPECT().Maps(mock.Anything, "/projects/acme").Return([]string{"clinic"}, nil).Once()
-	m.fork.EXPECT().ReadMap(mock.Anything, "/projects/acme", "clinic").Return([]project.MapFile{
-		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
-	}, nil).Once()
 	m.fork.EXPECT().Check(mock.Anything, "/projects/acme", "clinic").Return([]project.Finding{
 		{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"},
+	}, []project.MapFile{
+		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
 	}, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{{Slug: "atlas"}, {Slug: "clinic"}}, nil).Once()
 	ctx := context.Background()
@@ -55,14 +55,12 @@ func TestProjectAdapter_Reads(t *testing.T) {
 	slugs, err := a.Maps(ctx, "p1")
 	require.NoError(t, err)
 	require.Equal(t, []string{"clinic"}, slugs)
-	files, err := a.Files(ctx, "p1", "clinic")
+	findings, files, err := a.Check(ctx, "p1", "clinic")
 	require.NoError(t, err)
+	require.Equal(t, []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}, findings)
 	require.Equal(t, []exchange.File{
 		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
 	}, files)
-	findings, err := a.Check(ctx, "p1", "clinic")
-	require.NoError(t, err)
-	require.Equal(t, []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}, findings)
 	loaded, err := a.Loaded(ctx, "p1")
 	require.NoError(t, err)
 	require.Equal(t, []string{"atlas", "clinic"}, loaded)
@@ -116,17 +114,18 @@ func TestProjectAdapter_MapsProjectErrors(t *testing.T) {
 	}
 	failure := errors.New("db down")
 	require.Equal(t, failure, mapProjectErr(failure))
+	utility := mapProjectErr(fmt.Errorf("%w: exit 2: ValueError: no map", project.ErrLayerUtilityFailed))
+	require.ErrorContains(t, utility, "exit 2: ValueError: no map", "the utility failure keeps its reason for the log")
 
 	a, m := newProjectPorts(t)
-	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrNotFound).Times(4)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrNotFound).Times(3)
 	m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(project.ErrConcurrentUpdate).Once()
 	ctx := context.Background()
 	_, err := a.Maps(ctx, "p1")
 	require.ErrorIs(t, err, exchange.ErrNotFound)
-	_, err = a.Files(ctx, "p1", "clinic")
+	_, files, err := a.Check(ctx, "p1", "clinic")
 	require.ErrorIs(t, err, exchange.ErrNotFound)
-	_, err = a.Check(ctx, "p1", "clinic")
-	require.ErrorIs(t, err, exchange.ErrNotFound)
+	require.Nil(t, files)
 	_, err = a.Loaded(ctx, "p1")
 	require.ErrorIs(t, err, exchange.ErrNotFound)
 	require.ErrorIs(t, a.Record(ctx, "p1", "clinic", nil, exchange.Stamp{}), exchange.ErrFilesChanged)
@@ -140,13 +139,22 @@ func newMapsPorts(t *testing.T) (*mapsAdapter, *xpmmocks.MockMapRepository, *xpm
 
 var lane = xpm.MapDocument{Name: "Запись к врачу", Status: "draft", Lanes: []xpm.Lane{{ID: "patient"}}}
 
-// Карта из файла ложится в базу через xpm.Trusted; каждая ошибка RestoreMap — свой sentinel exchange.
+// restoreMap — разбор карты и её запись, как в загрузке.
+func restoreMap(a *mapsAdapter, source []byte) error {
+	save, err := a.PrepareMap(context.Background(), "p1", "clinic", source)
+	if err != nil {
+		return err
+	}
+	return save(context.Background())
+}
+
+// Карта из файла ложится в базу через xpm.Trusted; каждая ошибка разбора и записи — свой sentinel exchange.
 func TestMapsAdapter(t *testing.T) {
 	t.Parallel()
 	a, repo, codec := newMapsPorts(t)
 	codec.EXPECT().Parse([]byte("xpm: 4\n")).Return(lane, nil).Once()
 	repo.EXPECT().Save(mock.Anything, mock.MatchedBy(func(m *xpm.Map) bool { return m.ProjectID == "p1" && m.Slug == "clinic" })).Return(nil).Once()
-	require.NoError(t, a.RestoreMap(context.Background(), "p1", "clinic", []byte("xpm: 4\n")))
+	require.NoError(t, restoreMap(a, []byte("xpm: 4\n")))
 
 	broken := lane
 	broken.Links = []xpm.Link{{From: "1", To: "2"}}
@@ -179,7 +187,7 @@ func TestMapsAdapter(t *testing.T) {
 			t.Parallel()
 			a, repo, codec := newMapsPorts(t)
 			tc.arrange(repo, codec)
-			require.ErrorIs(t, a.RestoreMap(context.Background(), "p1", "clinic", []byte("xpm: 4\n")), tc.want)
+			require.ErrorIs(t, restoreMap(a, []byte("xpm: 4\n")), tc.want)
 		})
 	}
 }
@@ -190,12 +198,21 @@ func newJournalsPorts(t *testing.T) (*journalsAdapter, *journalmocks.MockJournal
 	return newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: repo, Codec: codec, Tx: pgtest.Identity{}})), repo, codec
 }
 
-// Журнал из файла ложится в базу через journal.Trusted; каждая ошибка RestoreJournal — свой sentinel exchange.
+// restoreJournal — разбор журнала и его запись, как в загрузке.
+func restoreJournal(a *journalsAdapter, source []byte) error {
+	save, err := a.PrepareJournal(context.Background(), "p1", "clinic", source)
+	if err != nil {
+		return err
+	}
+	return save(context.Background())
+}
+
+// Журнал из файла ложится в базу через journal.Trusted; каждая ошибка разбора и записи — свой sentinel exchange.
 func TestJournalsAdapter(t *testing.T) {
 	t.Parallel()
 	a, repo, _ := newJournalsPorts(t)
 	repo.EXPECT().Save(mock.Anything, &journal.Journal{ProjectID: "p1", Slug: "clinic", Changes: []journal.Change{}}).Return(nil).Once()
-	require.NoError(t, a.RestoreJournal(context.Background(), "p1", "clinic", nil))
+	require.NoError(t, restoreJournal(a, nil))
 
 	failure := errors.New("db down")
 	tests := []struct {
@@ -223,7 +240,7 @@ func TestJournalsAdapter(t *testing.T) {
 			t.Parallel()
 			a, repo, codec := newJournalsPorts(t)
 			tc.arrange(repo, codec)
-			require.ErrorIs(t, a.RestoreJournal(context.Background(), "p1", "clinic", []byte("context: 1\n")), tc.want)
+			require.ErrorIs(t, restoreJournal(a, []byte("context: 1\n")), tc.want)
 		})
 	}
 }

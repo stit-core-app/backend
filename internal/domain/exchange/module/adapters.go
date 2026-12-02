@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
@@ -25,25 +26,20 @@ func (a *projectAdapter) Maps(ctx context.Context, projectID string) ([]string, 
 	return slugs, nil
 }
 
-func (a *projectAdapter) Files(ctx context.Context, projectID, slug string) ([]exchange.File, error) {
-	files, err := a.projects.ReadMap(ctx, projectID, slug)
-	if err != nil {
-		return nil, mapProjectErr(err)
-	}
-	out := make([]exchange.File, len(files))
-	for i, f := range files {
-		out[i] = exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}
-	}
-	return out, nil
-}
-
-func (a *projectAdapter) Check(ctx context.Context, projectID, slug string) ([]exchange.Finding, error) {
-	found, err := a.projects.CheckMap(ctx, projectID, slug)
+func (a *projectAdapter) Check(ctx context.Context, projectID, slug string) ([]exchange.Finding, []exchange.File, error) {
+	found, files, err := a.projects.CheckMap(ctx, projectID, slug)
 	out := make([]exchange.Finding, len(found))
 	for i, f := range found {
 		out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
 	}
-	return out, mapProjectErr(err)
+	if err != nil {
+		return out, nil, mapProjectErr(err)
+	}
+	read := make([]exchange.File, len(files))
+	for i, f := range files {
+		read[i] = exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}
+	}
+	return out, read, nil
 }
 
 func (a *projectAdapter) Loaded(ctx context.Context, projectID string) ([]string, error) {
@@ -104,7 +100,8 @@ func mapProjectErr(err error) error {
 	case errors.Is(err, project.ErrLayerCheckFailed):
 		return exchange.ErrLayerCheckFailed
 	case errors.Is(err, project.ErrLayerUtilityFailed):
-		return exchange.ErrLayerUtilityFailed
+		// Причина сбоя утилиты (код выхода и строка stderr с пределом длины) — текстом для лога, без sentinel'ов project.
+		return fmt.Errorf("%w: %s", exchange.ErrLayerUtilityFailed, err.Error())
 	case errors.Is(err, project.ErrUnreadableMapFile), errors.Is(err, project.ErrInvalidMapFolder):
 		return exchange.ErrInvalidMapFiles
 	case errors.Is(err, project.ErrConcurrentUpdate):
@@ -120,8 +117,16 @@ type mapsAdapter struct {
 
 func newMapsAdapter(m *xpm.Trusted) *mapsAdapter { return &mapsAdapter{maps: m} }
 
-func (a *mapsAdapter) RestoreMap(ctx context.Context, projectID, slug string, source []byte) error {
-	_, err := a.maps.RestoreMap(ctx, projectID, slug, source)
+func (a *mapsAdapter) PrepareMap(ctx context.Context, projectID, slug string, source []byte) (exchange.Save, error) {
+	m, err := a.maps.PrepareMap(ctx, projectID, slug, source)
+	if err != nil {
+		return nil, mapXPMErr(err)
+	}
+	return func(ctx context.Context) error { return mapXPMErr(a.maps.SaveMap(ctx, m)) }, nil
+}
+
+// mapXPMErr переводит ошибки xpm.Trusted в ошибки exchange; nil и сбой инфраструктуры — как есть.
+func mapXPMErr(err error) error {
 	switch {
 	case errors.Is(err, xpm.ErrInvalidMap), errors.Is(err, xpm.ErrBrokenReference):
 		return exchange.ErrInvalidMapFiles
@@ -153,8 +158,16 @@ type journalsAdapter struct {
 
 func newJournalsAdapter(j *journal.Trusted) *journalsAdapter { return &journalsAdapter{journals: j} }
 
-func (a *journalsAdapter) RestoreJournal(ctx context.Context, projectID, slug string, source []byte) error {
-	_, err := a.journals.RestoreJournal(ctx, projectID, slug, source)
+func (a *journalsAdapter) PrepareJournal(ctx context.Context, projectID, slug string, source []byte) (exchange.Save, error) {
+	j, err := a.journals.PrepareJournal(ctx, projectID, slug, source)
+	if err != nil {
+		return nil, mapJournalErr(err)
+	}
+	return func(ctx context.Context) error { return mapJournalErr(a.journals.SaveJournal(ctx, j)) }, nil
+}
+
+// mapJournalErr переводит ошибки journal.Trusted в ошибки exchange; nil и сбой инфраструктуры — как есть.
+func mapJournalErr(err error) error {
 	switch {
 	case errors.Is(err, journal.ErrInvalidJournal):
 		return exchange.ErrInvalidMapFiles

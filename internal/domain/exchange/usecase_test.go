@@ -57,18 +57,29 @@ func clinicFiles(changes bool) []exchange.File {
 	return files
 }
 
-// «Сборка»: карта в базе не трогается; новая — файлы, проверка утилитой, те же файлы, затем журнал, карта и папка с
-// отметкой агента в одной транзакции.
+// saveIn — запись, которую зовут только в транзакции; inTx — сколько раз позвали.
+func saveIn(t *testing.T, inTx *int) exchange.Save {
+	t.Helper()
+	return func(ctx context.Context) error {
+		require.True(t, pgkit.InTx(ctx), "the save runs in the load transaction")
+		*inTx++
+		return nil
+	}
+}
+
+// «Сборка»: карта в базе не трогается; новая — проверка утилитой с файлами того же чтения, разбор журнала и карты вне
+// транзакции, затем их запись и папка с отметкой агента в одной транзакции.
 func TestLoadProject(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
 	warning := []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}
+	saved := 0
 	m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"atlas", "clinic"}, nil).Once()
 	m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{"atlas"}, nil).Once()
-	m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(clinicFiles(true), nil).Twice()
-	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return(warning, nil).Once()
-	m.journals.EXPECT().RestoreJournal(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []byte("context: 1\n")).Return(nil).Once()
-	m.maps.EXPECT().RestoreMap(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []byte("xpm: 4\n")).Return(nil).Once()
+	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return(warning, clinicFiles(true), nil).Once()
+	notInTx := mock.MatchedBy(func(ctx context.Context) bool { return !pgkit.InTx(ctx) })
+	m.journals.EXPECT().PrepareJournal(notInTx, "p1", "clinic", []byte("context: 1\n")).Return(saveIn(t, &saved), nil).Once()
+	m.maps.EXPECT().PrepareMap(notInTx, "p1", "clinic", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 	m.folders.EXPECT().Record(mock.MatchedBy(pgkit.InTx), "p1", "clinic", clinicFiles(true), exchange.Stamp{By: "агент", At: now}).
 		Return(nil).Once()
 
@@ -79,6 +90,7 @@ func TestLoadProject(t *testing.T) {
 		{Slug: "atlas", Outcome: exchange.OutcomeInBase, Findings: []exchange.Finding{}},
 		{Slug: "clinic", Outcome: exchange.OutcomeLoaded, Findings: warning},
 	}}, report)
+	require.Equal(t, 2, saved, "the journal and the map are written")
 }
 
 // Нет файла правок — журнал восстанавливается пустым.
@@ -87,10 +99,10 @@ func TestLoadProject_NoChangesFile(t *testing.T) {
 	uc, m := newUC(t)
 	m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
 	m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{}, nil).Once()
-	m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(clinicFiles(false), nil).Twice()
-	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{}, nil).Once()
-	m.journals.EXPECT().RestoreJournal(mock.Anything, "p1", "clinic", []byte(nil)).Return(nil).Once()
-	m.maps.EXPECT().RestoreMap(mock.Anything, "p1", "clinic", []byte("xpm: 4\n")).Return(nil).Once()
+	saved := 0
+	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{}, clinicFiles(false), nil).Once()
+	m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+	m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 	m.folders.EXPECT().Record(mock.Anything, "p1", "clinic", clinicFiles(false), exchange.Stamp{By: "агент", At: now}).Return(nil).Once()
 
 	report, err := uc.LoadProject(identitytest.Admin("a1"), "p1")
@@ -99,12 +111,10 @@ func TestLoadProject_NoChangesFile(t *testing.T) {
 	require.Equal(t, []exchange.MapLoad{{Slug: "clinic", Outcome: exchange.OutcomeLoaded, Findings: []exchange.Finding{}}}, report.Maps)
 }
 
-// Отказ проверки утилитой, файлы, изменённые за время загрузки, и сбой любого шага останавливают загрузку с ошибкой.
+// Отказ проверки утилитой и сбой любого шага останавливают загрузку с ошибкой, в тексте которой — карта.
 func TestLoadProject_Refused(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
-	changed := clinicFiles(true)
-	changed[0].Data = []byte("xpm: 4\nmap: {}\n")
 	tests := []struct {
 		name    string
 		arrange func(m ucMocks)
@@ -117,45 +127,37 @@ func TestLoadProject_Refused(t *testing.T) {
 			m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
 			m.folders.EXPECT().Loaded(mock.Anything, "p1").Return(nil, exchange.ErrNotFound).Once()
 		}, exchange.ErrNotFound},
-		{"files", func(m ucMocks) {
-			m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
-			m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{}, nil).Once()
-			m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrInvalidMapFiles).Once()
-		}, exchange.ErrInvalidMapFiles},
 		{"layer check", func(m ucMocks) {
 			m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
 			m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{}, nil).Once()
-			m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(clinicFiles(true), nil).Once()
 			m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").
-				Return([]exchange.Finding{{Code: "XPM-E01", Severity: "error"}}, exchange.ErrLayerCheckFailed).Once()
+				Return([]exchange.Finding{{Code: "XPM-E01", Severity: "error"}}, nil, exchange.ErrLayerCheckFailed).Once()
 		}, exchange.ErrLayerCheckFailed},
-		{"files again", func(m ucMocks) {
-			m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
-			m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{}, nil).Once()
-			m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(clinicFiles(true), nil).Once()
-			m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{}, nil).Once()
-			m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrStrategyUnavailable).Once()
-		}, exchange.ErrStrategyUnavailable},
-		{"files changed while loading", func(m ucMocks) {
-			m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
-			m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{}, nil).Once()
-			m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(clinicFiles(true), nil).Once()
-			m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{}, nil).Once()
-			m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(changed, nil).Once()
-		}, exchange.ErrFilesChanged},
 		{"journal", func(m ucMocks) {
 			loadable(m)
-			m.journals.EXPECT().RestoreJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(exchange.ErrInvalidMapFiles).Once()
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(nil, exchange.ErrInvalidMapFiles).Once()
 		}, exchange.ErrInvalidMapFiles},
 		{"map", func(m ucMocks) {
 			loadable(m)
-			m.journals.EXPECT().RestoreJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(nil).Once()
-			m.maps.EXPECT().RestoreMap(mock.Anything, "p1", "clinic", mock.Anything).Return(exchange.ErrFormatVersionMismatch).Once()
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(nil, exchange.ErrFormatVersionMismatch).Once()
 		}, exchange.ErrFormatVersionMismatch},
+		{"journal write", func(m ucMocks) {
+			loadable(m)
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).
+				Return(func(context.Context) error { return exchange.ErrNotFound }, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+		}, exchange.ErrNotFound},
+		{"map write", func(m ucMocks) {
+			loadable(m)
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).
+				Return(func(context.Context) error { return failure }, nil).Once()
+		}, failure},
 		{"folder", func(m ucMocks) {
 			loadable(m)
-			m.journals.EXPECT().RestoreJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(nil).Once()
-			m.maps.EXPECT().RestoreMap(mock.Anything, "p1", "clinic", mock.Anything).Return(nil).Once()
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.folders.EXPECT().Record(mock.Anything, "p1", "clinic", mock.Anything, mock.Anything).Return(failure).Once()
 		}, failure},
 	}
@@ -169,16 +171,20 @@ func TestLoadProject_Refused(t *testing.T) {
 
 			require.ErrorIs(t, err, tc.want)
 			require.Nil(t, report)
+			if !errors.Is(tc.want, exchange.ErrStrategyUnavailable) && !errors.Is(tc.want, exchange.ErrNotFound) {
+				require.ErrorContains(t, err, "map clinic: ")
+			}
 		})
 	}
 }
 
-// loadable — карта clinic новая, файлы те же до и после проверки, проверка без ошибок.
+func noSave(context.Context) error { return nil }
+
+// loadable — карта clinic новая, проверка без ошибок отдаёт файлы карты.
 func loadable(m ucMocks) {
 	m.strategy.EXPECT().Maps(mock.Anything, "p1").Return([]string{"clinic"}, nil).Once()
 	m.folders.EXPECT().Loaded(mock.Anything, "p1").Return([]string{}, nil).Once()
-	m.strategy.EXPECT().Files(mock.Anything, "p1", "clinic").Return(clinicFiles(true), nil).Twice()
-	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{}, nil).Once()
+	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{}, clinicFiles(true), nil).Once()
 }
 
 // Загрузку зовёт только админ: клиент и запрос без личности — отказ до портов.

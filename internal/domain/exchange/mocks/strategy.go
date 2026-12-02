@@ -39,7 +39,7 @@ func (_m *MockStrategy) EXPECT() *MockStrategy_Expecter {
 }
 
 // Check provides a mock function for the type MockStrategy
-func (_mock *MockStrategy) Check(ctx context.Context, projectID string, slug string) ([]exchange.Finding, error) {
+func (_mock *MockStrategy) Check(ctx context.Context, projectID string, slug string) ([]exchange.Finding, []exchange.File, error) {
 	ret := _mock.Called(ctx, projectID, slug)
 
 	if len(ret) == 0 {
@@ -47,8 +47,9 @@ func (_mock *MockStrategy) Check(ctx context.Context, projectID string, slug str
 	}
 
 	var r0 []exchange.Finding
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]exchange.Finding, error)); ok {
+	var r1 []exchange.File
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]exchange.Finding, []exchange.File, error)); ok {
 		return returnFunc(ctx, projectID, slug)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []exchange.Finding); ok {
@@ -58,12 +59,19 @@ func (_mock *MockStrategy) Check(ctx context.Context, projectID string, slug str
 			r0 = ret.Get(0).([]exchange.Finding)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) []exchange.File); ok {
 		r1 = returnFunc(ctx, projectID, slug)
 	} else {
-		r1 = ret.Error(1)
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).([]exchange.File)
+		}
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+		r2 = returnFunc(ctx, projectID, slug)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // MockStrategy_Check_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Check'
@@ -102,86 +110,12 @@ func (_c *MockStrategy_Check_Call) Run(run func(ctx context.Context, projectID s
 	return _c
 }
 
-func (_c *MockStrategy_Check_Call) Return(findings []exchange.Finding, err error) *MockStrategy_Check_Call {
-	_c.Call.Return(findings, err)
+func (_c *MockStrategy_Check_Call) Return(findings []exchange.Finding, files []exchange.File, err error) *MockStrategy_Check_Call {
+	_c.Call.Return(findings, files, err)
 	return _c
 }
 
-func (_c *MockStrategy_Check_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) ([]exchange.Finding, error)) *MockStrategy_Check_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Files provides a mock function for the type MockStrategy
-func (_mock *MockStrategy) Files(ctx context.Context, projectID string, slug string) ([]exchange.File, error) {
-	ret := _mock.Called(ctx, projectID, slug)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Files")
-	}
-
-	var r0 []exchange.File
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]exchange.File, error)); ok {
-		return returnFunc(ctx, projectID, slug)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []exchange.File); ok {
-		r0 = returnFunc(ctx, projectID, slug)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]exchange.File)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = returnFunc(ctx, projectID, slug)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockStrategy_Files_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Files'
-type MockStrategy_Files_Call struct {
-	*mock.Call
-}
-
-// Files is a helper method to define mock.On call
-//   - ctx context.Context
-//   - projectID string
-//   - slug string
-func (_e *MockStrategy_Expecter) Files(ctx interface{}, projectID interface{}, slug interface{}) *MockStrategy_Files_Call {
-	return &MockStrategy_Files_Call{Call: _e.mock.On("Files", ctx, projectID, slug)}
-}
-
-func (_c *MockStrategy_Files_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockStrategy_Files_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockStrategy_Files_Call) Return(files []exchange.File, err error) *MockStrategy_Files_Call {
-	_c.Call.Return(files, err)
-	return _c
-}
-
-func (_c *MockStrategy_Files_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) ([]exchange.File, error)) *MockStrategy_Files_Call {
+func (_c *MockStrategy_Check_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) ([]exchange.Finding, []exchange.File, error)) *MockStrategy_Check_Call {
 	_c.Call.Return(run)
 	return _c
 }

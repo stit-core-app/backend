@@ -127,7 +127,7 @@ func TestMaps_BadLayerFolder(t *testing.T) {
 			go func() {
 				_, err := tool.Maps(s.fork)
 				done <- err
-				_, err = tool.Check(t.Context(), s.fork, "clinic")
+				_, _, err = tool.Check(t.Context(), s.fork, "clinic", nil)
 				done <- err
 			}()
 			for range 2 {
@@ -155,6 +155,6 @@ func TestMaps_LongSlug(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, []string{limit, "clinic"}, slugs)
-	_, err = tool.Check(t.Context(), s.fork, long)
+	_, _, err = tool.Check(t.Context(), s.fork, long, nil)
 	require.ErrorIs(t, err, layertool.ErrInvalidSlug)
 }

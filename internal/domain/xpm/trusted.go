@@ -22,27 +22,26 @@ type Trusted struct {
 // TrustedErrors — ошибки каждого метода Trusted, кроме сбоев инфраструктуры: адаптер потребителя переводит ошибки
 // методов, которые зовёт; перечень держат тест Trusted и archtest.
 var TrustedErrors = map[string][]error{
-	"RestoreMap": {ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrNotFound},
+	"PrepareMap": {ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch},
+	"SaveMap":    {ErrNotFound},
 	"Map":        {ErrNotFound},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
 
-// RestoreMap — карта slug проекта из файла map.yaml как есть: строгий разбор, ссылки внутри карты и порядок списков
-// файла; карта заменяет прежнюю в транзакции вызывающего. Нет проекта — ErrNotFound.
-func (t *Trusted) RestoreMap(ctx context.Context, projectID, slug string, source []byte) (*Map, error) {
+// PrepareMap — карта slug проекта из файла map.yaml как есть: строгий разбор, ссылки внутри карты и порядок списков
+// файла. Только разбор и проверки, без базы: в базу карту кладёт SaveMap.
+func (t *Trusted) PrepareMap(_ context.Context, projectID, slug string, source []byte) (*Map, error) {
 	doc, err := t.d.Codec.Parse(source)
 	if err != nil {
 		return nil, err
 	}
-	m, err := NewMap(projectID, slug, doc, source)
-	if err != nil {
-		return nil, err
-	}
-	if err := t.d.Maps.Save(ctx, m); err != nil {
-		return nil, err
-	}
-	return m, nil
+	return NewMap(projectID, slug, doc, source)
+}
+
+// SaveMap — карта заменяет прежнюю карту папки в транзакции вызывающего. Нет проекта — ErrNotFound.
+func (t *Trusted) SaveMap(ctx context.Context, m *Map) error {
+	return t.d.Maps.Save(ctx, m)
 }
 
 // Map — карта slug проекта из базы: снимок файла, имя, статус и порядок списков.

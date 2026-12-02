@@ -24,37 +24,40 @@ func newTrusted(t *testing.T) (*journal.Trusted, *mocks.MockJournalRepository, *
 	return journal.NewTrusted(journal.TrustedDeps{Journals: repo, Codec: codec, Tx: pgtest.Identity{}}), repo, codec
 }
 
-// Журнал из файла сохраняется в транзакции с файлом и правками как есть.
-func TestTrusted_RestoreJournal(t *testing.T) {
+// Журнал из файла разобран и проверен без базы: файл и правки как есть.
+func TestTrusted_PrepareJournal(t *testing.T) {
 	t.Parallel()
-	tr, repo, codec := newTrusted(t)
+	tr, _, codec := newTrusted(t)
 	source := []byte("context: 1\n")
 	want, err := journal.NewJournal("p1", "clinic", sample(), source)
 	require.NoError(t, err)
 	codec.EXPECT().Parse(source).Return(sample(), nil).Once()
-	repo.EXPECT().Save(mock.MatchedBy(pgkit.InTx), want).RunAndReturn(func(_ context.Context, j *journal.Journal) error {
-		j.ID = "j1"
-		return nil
-	}).Once()
 
-	got, err := tr.RestoreJournal(context.Background(), "p1", "clinic", source)
+	got, err := tr.PrepareJournal(context.Background(), "p1", "clinic", source)
 
 	require.NoError(t, err)
-	want.ID = "j1"
 	require.Equal(t, want, got)
 }
 
-// Файла правок нет — сохраняется пустой журнал, разбирать нечего.
-func TestTrusted_RestoreJournal_NoFile(t *testing.T) {
+// Файла правок нет — журнал пуст, разбирать нечего.
+func TestTrusted_PrepareJournal_NoFile(t *testing.T) {
 	t.Parallel()
-	tr, repo, _ := newTrusted(t)
-	want := &journal.Journal{ProjectID: "p1", Slug: "clinic", Changes: []journal.Change{}}
-	repo.EXPECT().Save(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
+	tr, _, _ := newTrusted(t)
 
-	got, err := tr.RestoreJournal(context.Background(), "p1", "clinic", nil)
+	got, err := tr.PrepareJournal(context.Background(), "p1", "clinic", nil)
 
 	require.NoError(t, err)
-	require.Equal(t, want, got)
+	require.Equal(t, &journal.Journal{ProjectID: "p1", Slug: "clinic", Changes: []journal.Change{}}, got)
+}
+
+// Журнал ложится в базу в транзакции.
+func TestTrusted_SaveJournal(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	j := &journal.Journal{ProjectID: "p1", Slug: "clinic", Changes: []journal.Change{}}
+	repo.EXPECT().Save(mock.MatchedBy(pgkit.InTx), j).Return(nil).Once()
+
+	require.NoError(t, tr.SaveJournal(context.Background(), j))
 }
 
 // Журнал карты — из хранилища как есть.
@@ -82,23 +85,22 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		outcomes []error
 		call     func(t *testing.T, outcome error) error
 	}{
-		{"RestoreJournal", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
+		{"PrepareJournal", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
 			tr, _, codec := newTrusted(t)
 			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{}, outcome).Once()
-			_, err := tr.RestoreJournal(context.Background(), "p1", "clinic", []byte{})
+			_, err := tr.PrepareJournal(context.Background(), "p1", "clinic", []byte{})
 			return err
 		}},
-		{"RestoreJournal", []error{nil}, func(t *testing.T, _ error) error {
+		{"PrepareJournal", []error{nil}, func(t *testing.T, _ error) error {
 			tr, _, codec := newTrusted(t)
 			codec.EXPECT().Parse(mock.Anything).Return(other, nil).Once()
-			_, err := tr.RestoreJournal(context.Background(), "p1", "clinic", []byte{})
+			_, err := tr.PrepareJournal(context.Background(), "p1", "clinic", []byte{})
 			return err
 		}},
-		{"RestoreJournal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+		{"SaveJournal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
-			_, err := tr.RestoreJournal(context.Background(), "p1", "clinic", nil)
-			return err
+			return tr.SaveJournal(context.Background(), &journal.Journal{})
 		}},
 		{"Journal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)

@@ -44,8 +44,9 @@ type StrategyFork interface {
 	Maps(ctx context.Context, strategy string) ([]string, error)
 	// ReadMap — файлы карты slug форка по порядку MapFiles: содержимое или его нет.
 	ReadMap(ctx context.Context, strategy, slug string) ([]MapFile, error)
-	// Check — карта slug форка проверена утилитой слоя: находки; ошибки среди них — ещё и ErrLayerCheckFailed.
-	Check(ctx context.Context, strategy, slug string) ([]Finding, error)
+	// Check — карта slug форка проверена утилитой слоя: находки и файлы карты по порядку MapFiles — те, что видела
+	// утилита; ошибки среди находок — ещё и ErrLayerCheckFailed.
+	Check(ctx context.Context, strategy, slug string) ([]Finding, []MapFile, error)
 }
 
 type Authorizer interface {

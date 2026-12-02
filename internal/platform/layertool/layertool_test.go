@@ -191,13 +191,24 @@ func TestCheck_RunsUtility(t *testing.T) {
 		"docs/xpm/clinic/map.md", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/drafts/old.yaml",
 		"docs/xpm/other/map.yaml", "docs/xpm/other/map.md", "docs/xpm/README.md", "docs/xpm/empty/notes.md",
 		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml", ".claude/skills/entrypoint/state/xpm/other/prep.yaml",
-		"docs/business/material.md",
+		".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml", "docs/business/material.md",
 	} {
 		writeFile(t, filepath.Join(s.fork, filepath.FromSlash(name)), name+"\n")
 	}
 
-	findings, err := s.tool(t).Check(t.Context(), s.fork, "clinic")
+	names := []string{
+		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml",
+		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml", ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml",
+	}
+	findings, files, err := s.tool(t).Check(t.Context(), s.fork, "clinic", names)
 	require.NoError(t, err)
+	require.Equal(t, []layertool.File{
+		{Name: names[0], Data: []byte("xpm: 4\n")},
+		{Name: names[1], Data: []byte(names[1] + "\n")},
+		{Name: names[2], Absent: true},
+		{Name: names[3], Data: []byte(names[3] + "\n")},
+		{Name: names[4], Data: []byte(names[4] + "\n")},
+	}, files, "the files of the snapshot read")
 	require.Len(t, findings, 8)
 	require.Equal(t, "XPM-C06", findings[0].Code)
 	require.Equal(t, "warning", findings[0].Severity)
@@ -222,7 +233,7 @@ func TestCheck_RunsUtility(t *testing.T) {
 	}, got.Args)
 	require.Equal(t, []string{"HOME=/tmp", "LANG=C.UTF-8", "XPM_NOVENV=1", "CONTEXT_NOVENV=1"}, got.Env)
 	require.Equal(t, []string{
-		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml",
+		".claude/skills/entrypoint/state/xpm/clinic/prep.yaml", ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml",
 		"docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.md", "docs/xpm/clinic/map.yaml",
 		"docs/xpm/other/map.yaml",
 	}, got.Files)
@@ -238,10 +249,12 @@ func TestCheck_ReadsSnapshot(t *testing.T) {
 	folder := filepath.Join(s.fork, "docs", "xpm", "clinic")
 	writeFile(t, filepath.Join(s.tools, "xpm-deep-dive", "scripts", "xpm.py"), spec(t, fake{Echo: true, Swap: []string{folder, secret}}))
 
-	findings, err := s.tool(t).Check(t.Context(), s.fork, "clinic")
+	findings, files, err := s.tool(t).Check(t.Context(), s.fork, "clinic", []string{"docs/xpm/clinic/map.yaml"})
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
 	require.Equal(t, "xpm: 4\n", findings[0].Message)
+	require.Equal(t, []layertool.File{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}}, files,
+		"the checked bytes go back, not the file swapped in after the snapshot")
 	target, err := os.Readlink(folder)
 	require.NoError(t, err)
 	require.Equal(t, secret, target, "the folder was swapped while the utility ran")
@@ -297,7 +310,7 @@ func TestCheck_Outcomes(t *testing.T) {
 				tc.cfg(&s.cfg)
 			}
 			started := time.Now()
-			findings, err := s.tool(t).Check(t.Context(), s.fork, "clinic")
+			findings, _, err := s.tool(t).Check(t.Context(), s.fork, "clinic", nil)
 			require.Less(t, time.Since(started), cmp.Or(tc.within, 10*time.Second), "a timeout stops the utility, not waits for it")
 			require.Len(t, findings, tc.findings)
 			require.Empty(t, s.snapshots(t))
@@ -315,6 +328,9 @@ func TestCheck_Outcomes(t *testing.T) {
 }
 
 // Форк — только внутри папки проектов; в снимок идут только обычные файлы в пределах на файл и на сумму: ссылка,
+// transcripts — файл карты вне снимка утилиты: Check дочитывает его тем же чтением.
+const transcripts = ".claude/skills/entrypoint/state/xpm/clinic/transcripts.yaml"
+
 // FIFO и файл сверх предела — ErrForkFile; схемы форка не те — ErrFormatVersionMismatch. Утилиту ни один не зовёт, и
 // снимка после отказа нет.
 func TestCheck_Refused(t *testing.T) {
@@ -381,6 +397,12 @@ func TestCheck_Refused(t *testing.T) {
 			symlink(t, outside, filepath.Join(s.fork, "docs", "xpm", "other"))
 			return s.fork, "clinic"
 		}, err: layertool.ErrForkFile},
+		{name: "transcripts link outside", arrange: func(t *testing.T, s sandbox) (string, string) {
+			secret := filepath.Join(t.TempDir(), "transcripts.yaml")
+			writeFile(t, secret, "token\n")
+			symlink(t, secret, filepath.Join(s.fork, filepath.FromSlash(transcripts)))
+			return s.fork, "clinic"
+		}, err: layertool.ErrForkFile},
 		{name: "context file is a fifo", arrange: func(t *testing.T, s sandbox) (string, string) {
 			require.NoError(t, syscall.Mkfifo(filepath.Join(s.fork, "docs", "xpm", "clinic", "map.edits.yaml"), 0o644))
 			return s.fork, "clinic"
@@ -438,7 +460,8 @@ func TestCheck_Refused(t *testing.T) {
 			if tc.cfg != nil {
 				tc.cfg(&s.cfg)
 			}
-			findings, err := s.tool(t).Check(t.Context(), fork, slug)
+			findings, files, err := s.tool(t).Check(t.Context(), fork, slug, []string{"docs/xpm/clinic/map.yaml", transcripts})
+			require.Nil(t, files)
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
 			}

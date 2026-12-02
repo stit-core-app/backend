@@ -39,7 +39,7 @@ func (_m *MockStrategyFork) EXPECT() *MockStrategyFork_Expecter {
 }
 
 // Check provides a mock function for the type MockStrategyFork
-func (_mock *MockStrategyFork) Check(ctx context.Context, strategy string, slug string) ([]project.Finding, error) {
+func (_mock *MockStrategyFork) Check(ctx context.Context, strategy string, slug string) ([]project.Finding, []project.MapFile, error) {
 	ret := _mock.Called(ctx, strategy, slug)
 
 	if len(ret) == 0 {
@@ -47,8 +47,9 @@ func (_mock *MockStrategyFork) Check(ctx context.Context, strategy string, slug 
 	}
 
 	var r0 []project.Finding
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]project.Finding, error)); ok {
+	var r1 []project.MapFile
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]project.Finding, []project.MapFile, error)); ok {
 		return returnFunc(ctx, strategy, slug)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []project.Finding); ok {
@@ -58,12 +59,19 @@ func (_mock *MockStrategyFork) Check(ctx context.Context, strategy string, slug 
 			r0 = ret.Get(0).([]project.Finding)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) []project.MapFile); ok {
 		r1 = returnFunc(ctx, strategy, slug)
 	} else {
-		r1 = ret.Error(1)
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).([]project.MapFile)
+		}
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+		r2 = returnFunc(ctx, strategy, slug)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // MockStrategyFork_Check_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Check'
@@ -102,12 +110,12 @@ func (_c *MockStrategyFork_Check_Call) Run(run func(ctx context.Context, strateg
 	return _c
 }
 
-func (_c *MockStrategyFork_Check_Call) Return(findings []project.Finding, err error) *MockStrategyFork_Check_Call {
-	_c.Call.Return(findings, err)
+func (_c *MockStrategyFork_Check_Call) Return(findings []project.Finding, mapFiles []project.MapFile, err error) *MockStrategyFork_Check_Call {
+	_c.Call.Return(findings, mapFiles, err)
 	return _c
 }
 
-func (_c *MockStrategyFork_Check_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string) ([]project.Finding, error)) *MockStrategyFork_Check_Call {
+func (_c *MockStrategyFork_Check_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string) ([]project.Finding, []project.MapFile, error)) *MockStrategyFork_Check_Call {
 	_c.Call.Return(run)
 	return _c
 }
