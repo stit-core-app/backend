@@ -8,19 +8,40 @@ RETURNING id, created_at, updated_at;
 DELETE FROM journal_changes WHERE journal_id = $1;
 
 -- name: InsertJournalChange :exec
-INSERT INTO journal_changes (journal_id, n, changed_at, author, action, refs, state, decided_n, decided_by, decided_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO journal_changes (journal_id, n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: GetJournal :one
 SELECT id, project_id, map_ref, source, created_at, updated_at
 FROM journals
 WHERE project_id = $1 AND map_ref = $2;
 
+-- name: GetJournalForUpdate :one
+SELECT id, project_id, map_ref, source, created_at, updated_at
+FROM journals
+WHERE project_id = $1 AND map_ref = $2
+FOR UPDATE;
+
+-- name: UpdateJournalSource :one
+UPDATE journals
+SET source = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING updated_at;
+
 -- name: ListJournalChanges :many
-SELECT n, changed_at, author, action, refs, state, decided_n, decided_by, decided_at
+SELECT n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at
 FROM journal_changes
 WHERE journal_id = $1
 ORDER BY n;
+
+-- name: InsertJournalRequest :exec
+INSERT INTO journal_requests (journal_id, request_id, n)
+VALUES ($1, $2, $3);
+
+-- name: GetJournalRequest :one
+SELECT n
+FROM journal_requests
+WHERE journal_id = $1 AND request_id = $2;
 
 -- name: ListJournalHeads :many
 SELECT j.map_ref,

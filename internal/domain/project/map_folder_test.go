@@ -199,3 +199,54 @@ func TestMapFolder_RecordLoaded_InvalidStamp(t *testing.T) {
 	f := loadedFolder(t)
 	require.NoError(t, f.RecordLoaded(disk(nil), project.LoadStamp{By: strings.Repeat("я", 200), At: stamp.At}))
 }
+
+// Запись проходит в карту на запись, когда файлы не изменены мимо приложения и вид открыт после последней загрузки:
+// отметка вида — та же, что у папки, а папке без загрузок вид без отметки.
+func TestMapFolder_GateWrite(t *testing.T) {
+	t.Parallel()
+	seen, earlier := stamp.At, stamp.At.Add(-time.Second)
+	tests := []struct {
+		name   string
+		folder func(f *project.MapFolder)
+		seen   *time.Time
+		want   error
+	}{
+		{"view after the last load", func(*project.MapFolder) {}, &seen, nil},
+		{"files behind the base", func(f *project.MapFolder) { f.Sync = project.SyncBehind }, &seen, nil},
+		{"never loaded, view without a load", func(f *project.MapFolder) { f.Loaded = nil }, nil, nil},
+		{"read-only", func(f *project.MapFolder) { f.Access, f.Sync = project.AccessReadOnly, project.SyncChanged }, &seen, project.ErrReadOnly},
+		{"files changed", func(f *project.MapFolder) { f.Sync = project.SyncChanged }, &earlier, project.ErrFilesChanged},
+		{"files missing", func(f *project.MapFolder) { f.Sync = project.SyncMissing }, &seen, project.ErrFilesChanged},
+		{"view before the last load", func(*project.MapFolder) {}, &earlier, project.ErrStaleView},
+		{"view without the load", func(*project.MapFolder) {}, nil, project.ErrStaleView},
+		{"view of a load the folder does not have", func(f *project.MapFolder) { f.Loaded = nil }, &seen, project.ErrStaleView},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := loadedFolder(t)
+			tc.folder(f)
+			before := *f
+
+			err := f.GateWrite(tc.seen)
+
+			require.ErrorIs(t, err, tc.want)
+			require.Equal(t, &before, f, "the gate does not change the folder")
+		})
+	}
+	same := stamp.At.In(time.FixedZone("MSK", 3*3600))
+	require.NoError(t, loadedFolder(t).GateWrite(&same), "the same instant in another zone is the same load")
+}
+
+// Запись в карту: счётчик записей растёт, файлы отстают от базы до следующей записи файлов.
+func TestMapFolder_NoteWrite(t *testing.T) {
+	t.Parallel()
+	f := loadedFolder(t)
+	f.Revision, f.WrittenRevision = 2, 2
+
+	f.NoteWrite()
+
+	require.Equal(t, 3, f.Revision)
+	require.Equal(t, 2, f.WrittenRevision)
+	require.Equal(t, project.SyncBehind, f.Sync)
+}

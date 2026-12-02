@@ -4,9 +4,11 @@ package postgres_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
@@ -29,14 +31,23 @@ func TestRepository(t *testing.T) {
 		return tx.WithTx(ctx, func(txCtx context.Context) error { return repo.Save(txCtx, j) })
 	}
 
+	request, other := "0193a5c2-7d4e-7c1a-9f00-000000000001", "0193a5c2-7d4e-7c1a-9f00-000000000002"
+	rename := []journal.Item{{
+		Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"Записаться"`),
+		After: json.RawMessage(`"Записаться к врачу"`),
+	}}
 	clinic := &journal.Journal{ProjectID: projectID, Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{
-		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик студии", Action: "rename", Refs: []string{"xpm:point:clinic/1"}},
+		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик студии", Action: "rename", Refs: []string{"xpm:point:clinic/1"}, Items: rename},
 		{
 			N: 2, At: "2026-11-29T14:06:30.250+03:00", By: "агент", Action: "add-node", Refs: []string{"xpm:point:clinic/2", "xpm:point:clinic/1"},
+			Items: []journal.Item{
+				{Ref: "xpm:point:clinic/2", Op: journal.OpAdd, After: json.RawMessage(`{"id": "2", "name": "Прийти"}`)},
+				{Ref: "xpm:point:clinic/1", Op: journal.OpMove, Before: json.RawMessage(`null`), After: json.RawMessage(`"2"`)},
+			},
 			State: journal.StateConfirmed, Decided: &journal.Decision{N: 3, By: "аналитик студии", At: "2026-11-29T15:00:00Z"},
 		},
-		{N: 3, At: "2026-11-29T15:00:00Z", By: "аналитик студии", Action: "confirm", Refs: []string{"xpm:point:clinic/2"}},
-		{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}, State: journal.StateAssumed},
+		{N: 3, At: "2026-11-29T15:00:00Z", By: "аналитик студии", Action: "confirm", Refs: []string{"xpm:point:clinic/2"}, Items: []journal.Item{}},
+		{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}, Items: rename, State: journal.StateAssumed},
 	}}
 	require.NoError(t, save(clinic))
 	require.NotEmpty(t, clinic.ID)
@@ -67,6 +78,75 @@ func TestRepository(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	})
 
+	t.Run("append writes the changes, the file and the request key under the row lock", func(t *testing.T) {
+		var j *journal.Journal
+		next := journal.Change{N: 5, At: "2026-12-02T12:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{"xpm:point:clinic/1"}, Items: rename}
+		require.NoError(t, tx.WithTx(ctx, func(txCtx context.Context) error {
+			var err error
+			if j, err = repo.GetForUpdate(txCtx, projectID, "clinic"); err != nil {
+				return err
+			}
+			writer, err := pg.Pool(t).Begin(ctx)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, writer.Rollback(ctx)) }()
+			_, err = writer.Exec(ctx, `SET LOCAL lock_timeout = '100ms'`)
+			require.NoError(t, err)
+			_, err = writer.Exec(ctx, `UPDATE journals SET source = source WHERE id = $1`, j.ID)
+			var pgErr *pgconn.PgError
+			require.ErrorAs(t, err, &pgErr)
+			require.Equal(t, "55P03", pgErr.Code, "a write into the locked journal waits for the locking transaction")
+			j.Source = []byte("context: 1\nchanges: []\n")
+			j.Changes = append(j.Changes, next)
+			return repo.Append(txCtx, j, []journal.Change{next}, request)
+		}))
+		got, err := repo.Get(ctx, projectID, "clinic")
+		require.NoError(t, err)
+		require.Equal(t, j, got)
+		n, err := repo.Request(ctx, j.ID, request)
+		require.NoError(t, err)
+		require.Equal(t, 5, n)
+		for _, key := range [][2]string{{j.ID, other}, {j.ID, "not-a-uuid"}, {"not-a-uuid", request}} {
+			_, err = repo.Request(ctx, key[0], key[1])
+			require.ErrorIs(t, err, journal.ErrNotFound, "journal %s, request %s", key[0], key[1])
+		}
+		atlas, err := repo.Get(ctx, projectID, "atlas")
+		require.NoError(t, err)
+		_, err = repo.Request(ctx, atlas.ID, request)
+		require.ErrorIs(t, err, journal.ErrNotFound, "the key belongs to its journal")
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		_, err = repo.Request(canceled, j.ID, request)
+		require.ErrorIs(t, err, context.Canceled)
+		require.NotErrorIs(t, err, journal.ErrNotFound)
+		appendTx := func(j *journal.Journal, changes []journal.Change, key string) error {
+			return tx.WithTx(ctx, func(txCtx context.Context) error { return repo.Append(txCtx, j, changes, key) })
+		}
+		require.NoError(t, appendTx(j, []journal.Change{}, ""), "no changes and no key — only the file")
+		require.ErrorContains(t, appendTx(j, []journal.Change{next}, other), "duplicate", "the change number is taken")
+		require.Error(t, appendTx(&journal.Journal{ID: "not-a-uuid"}, nil, ""))
+		bad := next
+		bad.N, bad.Items = 6, []journal.Item{{Ref: "xpm:point:clinic/1", Op: journal.OpAdd, After: json.RawMessage(`{`)}}
+		require.Error(t, appendTx(j, []journal.Change{bad}, ""), "items not JSON")
+		bad.Items = rename
+		require.ErrorContains(t, appendTx(j, []journal.Change{bad}, "not-a-uuid"), "request id")
+		require.ErrorContains(t, appendTx(j, []journal.Change{bad}, request), "journal_requests_key", "one change per request key")
+		after, err := repo.Get(ctx, projectID, "clinic")
+		require.NoError(t, err)
+		require.Equal(t, got.Changes, after.Changes, "a failed append leaves the journal as it was")
+		_, err = repo.Request(ctx, j.ID, other)
+		require.ErrorIs(t, err, journal.ErrNotFound, "a failed append leaves no request key")
+		clinic = got
+	})
+
+	t.Run("items the column cannot give back fail the read", func(t *testing.T) {
+		_, err := pg.DB(t).Exec(ctx, `UPDATE journal_changes SET items = '{"ref": 1}' WHERE n = 3`)
+		require.NoError(t, err)
+		_, err = repo.Get(ctx, projectID, "clinic")
+		require.ErrorContains(t, err, "change 3 items")
+		_, err = pg.DB(t).Exec(ctx, `UPDATE journal_changes SET items = '[]' WHERE n = 3`)
+		require.NoError(t, err)
+	})
+
 	t.Run("save again replaces the journal", func(t *testing.T) {
 		again := &journal.Journal{ProjectID: projectID, Slug: "clinic", Changes: []journal.Change{clinic.Changes[0]}}
 		require.NoError(t, save(again))
@@ -77,6 +157,8 @@ func TestRepository(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, again, stored)
 		require.Nil(t, stored.Source, "no changes file")
+		_, err = repo.Request(ctx, again.ID, request)
+		require.ErrorIs(t, err, journal.ErrNotFound, "the request keys of the replaced journal go with its changes")
 	})
 
 	t.Run("a change against the table rules fails the save", func(t *testing.T) {

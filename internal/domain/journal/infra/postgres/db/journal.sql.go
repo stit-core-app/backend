@@ -45,9 +45,53 @@ func (q *Queries) GetJournal(ctx context.Context, arg GetJournalParams) (Journal
 	return i, err
 }
 
+const getJournalForUpdate = `-- name: GetJournalForUpdate :one
+SELECT id, project_id, map_ref, source, created_at, updated_at
+FROM journals
+WHERE project_id = $1 AND map_ref = $2
+FOR UPDATE
+`
+
+type GetJournalForUpdateParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+func (q *Queries) GetJournalForUpdate(ctx context.Context, arg GetJournalForUpdateParams) (Journal, error) {
+	row := q.db.QueryRow(ctx, getJournalForUpdate, arg.ProjectID, arg.MapRef)
+	var i Journal
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.MapRef,
+		&i.Source,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getJournalRequest = `-- name: GetJournalRequest :one
+SELECT n
+FROM journal_requests
+WHERE journal_id = $1 AND request_id = $2
+`
+
+type GetJournalRequestParams struct {
+	JournalID pgtype.UUID
+	RequestID pgtype.UUID
+}
+
+func (q *Queries) GetJournalRequest(ctx context.Context, arg GetJournalRequestParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getJournalRequest, arg.JournalID, arg.RequestID)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
 const insertJournalChange = `-- name: InsertJournalChange :exec
-INSERT INTO journal_changes (journal_id, n, changed_at, author, action, refs, state, decided_n, decided_by, decided_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO journal_changes (journal_id, n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertJournalChangeParams struct {
@@ -57,6 +101,7 @@ type InsertJournalChangeParams struct {
 	Author    string
 	Action    string
 	Refs      []string
+	Items     []byte
 	State     *string
 	DecidedN  *int32
 	DecidedBy *string
@@ -71,6 +116,7 @@ func (q *Queries) InsertJournalChange(ctx context.Context, arg InsertJournalChan
 		arg.Author,
 		arg.Action,
 		arg.Refs,
+		arg.Items,
 		arg.State,
 		arg.DecidedN,
 		arg.DecidedBy,
@@ -79,8 +125,24 @@ func (q *Queries) InsertJournalChange(ctx context.Context, arg InsertJournalChan
 	return err
 }
 
+const insertJournalRequest = `-- name: InsertJournalRequest :exec
+INSERT INTO journal_requests (journal_id, request_id, n)
+VALUES ($1, $2, $3)
+`
+
+type InsertJournalRequestParams struct {
+	JournalID pgtype.UUID
+	RequestID pgtype.UUID
+	N         int32
+}
+
+func (q *Queries) InsertJournalRequest(ctx context.Context, arg InsertJournalRequestParams) error {
+	_, err := q.db.Exec(ctx, insertJournalRequest, arg.JournalID, arg.RequestID, arg.N)
+	return err
+}
+
 const listJournalChanges = `-- name: ListJournalChanges :many
-SELECT n, changed_at, author, action, refs, state, decided_n, decided_by, decided_at
+SELECT n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at
 FROM journal_changes
 WHERE journal_id = $1
 ORDER BY n
@@ -92,6 +154,7 @@ type ListJournalChangesRow struct {
 	Author    string
 	Action    string
 	Refs      []string
+	Items     []byte
 	State     *string
 	DecidedN  *int32
 	DecidedBy *string
@@ -113,6 +176,7 @@ func (q *Queries) ListJournalChanges(ctx context.Context, journalID pgtype.UUID)
 			&i.Author,
 			&i.Action,
 			&i.Refs,
+			&i.Items,
 			&i.State,
 			&i.DecidedN,
 			&i.DecidedBy,
@@ -211,4 +275,23 @@ func (q *Queries) SaveJournal(ctx context.Context, arg SaveJournalParams) (SaveJ
 	var i SaveJournalRow
 	err := row.Scan(&i.ID, &i.CreatedAt, &i.UpdatedAt)
 	return i, err
+}
+
+const updateJournalSource = `-- name: UpdateJournalSource :one
+UPDATE journals
+SET source = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING updated_at
+`
+
+type UpdateJournalSourceParams struct {
+	ID     pgtype.UUID
+	Source []byte
+}
+
+func (q *Queries) UpdateJournalSource(ctx context.Context, arg UpdateJournalSourceParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, updateJournalSource, arg.ID, arg.Source)
+	var updated_at pgtype.Timestamptz
+	err := row.Scan(&updated_at)
+	return updated_at, err
 }

@@ -3490,8 +3490,8 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## journal-64 repository — Save: правки не пишутся
 internal/domain/journal/infra/postgres/repository.go
-- for i := 0; err == nil && i < len(j.Changes); i++ {
-+ for i := 0; err == nil && i < min(len(j.Changes), 0); i++ {
+- err = r.insertChanges(ctx, row.ID, j.Changes)
++ err = r.insertChanges(ctx, row.ID, j.Changes[:0])
 
 ## journal-65 repository — Save: сбой записи правки пропущен
 internal/domain/journal/infra/postgres/repository.go
@@ -3524,13 +3524,13 @@ internal/domain/journal/infra/postgres/repository.go
 - ch.Decided = &journal.Decision{N: int(*c.DecidedN), By: *c.DecidedBy, At: *c.DecidedAt}
 + ch.Decided = nil
 
-## journal-71 repository — Get: битый id проекта — сбой (500), а не «нет такого»
+## journal-71 repository — get: битый id проекта — сбой (500), а не «нет такого»
 internal/domain/journal/infra/postgres/repository.go
-- func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
+- func (r *Repository) get(ctx context.Context, projectID, slug string, lock bool) (*journal.Journal, error) {
 - 	id, err := pgkit.ParseUUID(projectID)
 - 	if err != nil {
 - 		return nil, journal.ErrNotFound
-+ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
++ func (r *Repository) get(ctx context.Context, projectID, slug string, lock bool) (*journal.Journal, error) {
 + 	id, err := pgkit.ParseUUID(projectID)
 + 	if err != nil {
 + 		return nil, err
@@ -4087,6 +4087,297 @@ internal/domain/journal/infra/postgres/queries/journal.sql
 internal/domain/journal/infra/postgres/queries/journal.sql
 - WHERE p.journal_id = j.id AND p.state = ANY(sqlc.arg(pending)::text[]))::integer AS pending
 + WHERE p.state = ANY(sqlc.arg(pending)::text[]))::integer AS pending
+
+## journal-200 policy — validItem: поле не по образцу проходит
+internal/domain/journal/policy.go
+- if it.Field != "" && !fieldPattern.MatchString(it.Field) ||
++ if it.Field != "" && !fieldPattern.MatchString(it.Field) && false ||
+
+## journal-201 policy — validItem: значение до не JSON проходит
+internal/domain/journal/policy.go
+- before && !json.Valid(it.Before) || after && !json.Valid(it.After) {
++ before && !json.Valid(it.Before) && false || after && !json.Valid(it.After) {
+
+## journal-202 policy — validItem: значение после не JSON проходит
+internal/domain/journal/policy.go
+- before && !json.Valid(it.Before) || after && !json.Valid(it.After) {
++ before && !json.Valid(it.Before) || after && !json.Valid(it.After) && false {
+
+## journal-203 policy — validItem: добавление со значением до
+internal/domain/journal/policy.go
+- return !before && after
++ return after
+
+## journal-204 policy — validItem: удаление со значением после
+internal/domain/journal/policy.go
+- return before && !after
++ return before
+
+## journal-205 policy — validItem: изменение без значения до
+internal/domain/journal/policy.go
+- return before && after
++ return after
+
+## journal-206 policy — validItem: перестановка без соседа до
+internal/domain/journal/policy.go
+- return neighbour(it.Before) && neighbour(it.After)
++ return neighbour(it.After)
+
+## journal-207 policy — validItem: перестановка без соседа после
+internal/domain/journal/policy.go
+- return neighbour(it.Before) && neighbour(it.After)
++ return neighbour(it.Before)
+
+## journal-208 policy — validItem: неизвестный вид элемента проходит
+internal/domain/journal/policy.go
+- return neighbour(it.Before) && neighbour(it.After)
+- }
+- return false
++ return neighbour(it.Before) && neighbour(it.After)
++ }
++ return true
+
+## journal-209 policy — neighbour: пустой id соседа проходит
+internal/domain/journal/policy.go
+- return json.Unmarshal(v, &id) == nil && (id == nil || *id != "")
++ return json.Unmarshal(v, &id) == nil && (id == nil || *id != "" || true)
+
+## journal-210 record — Record: номер правки не следующий
+internal/domain/journal/record.go
+- c := Change{N: j.Version() + 1, At: d.At, By: d.By, Action: d.Action, Refs: []string{}, Items: slices.Clone(d.Items)}
++ c := Change{N: j.Version() + 2, At: d.At, By: d.By, Action: d.Action, Refs: []string{}, Items: slices.Clone(d.Items)}
+
+## journal-211 record — Record: журнал делит элементы с черновиком
+internal/domain/journal/record.go
+- c := Change{N: j.Version() + 1, At: d.At, By: d.By, Action: d.Action, Refs: []string{}, Items: slices.Clone(d.Items)}
++ c := Change{N: j.Version() + 1, At: d.At, By: d.By, Action: d.Action, Refs: []string{}, Items: d.Items}
+
+## journal-212 record — Record: элемент не по схеме проходит
+internal/domain/journal/record.go
+- if !validItem(it) {
++ if !validItem(it) && false {
+
+## journal-213 record — Record: адреса правки не собираются
+internal/domain/journal/record.go
+- c.Refs = append(c.Refs, it.Ref)
+
+## journal-214 record — Record: время, подпись и действие не сверяются
+internal/domain/journal/record.go
+- if bad := invalid(c, c.N, append(slices.Clone(j.Changes), c)); bad != "" {
++ if bad := invalid(c, c.N, append(slices.Clone(j.Changes), c)); bad != "" && false {
+
+## journal-215 record — Record: элемент неразобранной правки меняется
+internal/domain/journal/record.go
+- if slices.ContainsFunc(c.Refs, func(r string) bool { return slices.Contains(locked, r) }) {
++ if slices.ContainsFunc(c.Refs, func(r string) bool { return slices.Contains(locked, r) }) && false {
+
+## journal-216 record — Record: правка не ложится в журнал
+internal/domain/journal/record.go
+- j.Changes = append(j.Changes, c)
+
+## journal-217 trusted — Record: правка без черновиков идёт в базу
+internal/domain/journal/trusted.go
+- if len(in.Drafts) == 0 {
++ if len(in.Drafts) < 0 {
+
+## journal-218 trusted — Record: повтор ключа запроса пишет вторую правку
+internal/domain/journal/trusted.go
+- if in.RequestID != "" {
++ if in.RequestID != "" && false {
+
+## journal-219 trusted — Record: повтор отдаёт не ту правку
+internal/domain/journal/trusted.go
+- return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
++ return &Recorded{Changes: []Change{j.Changes[n]}, Version: j.Version(), Replayed: true}, nil
+
+## journal-220 trusted — Record: сбой поиска ключа запроса глотается
+internal/domain/journal/trusted.go
+- if !errors.Is(err, ErrNotFound) {
++ if !errors.Is(err, ErrNotFound) && false {
+
+## journal-221 trusted — Record: устаревшая версия проходит
+internal/domain/journal/trusted.go
+- if in.Expected != j.Version() {
++ if in.Expected != j.Version() && false {
+
+## journal-222 trusted — Record: файл правок не дописывается
+internal/domain/journal/trusted.go
+- if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
++ if _, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+
+## journal-223 trusted — Record: ключ запроса не сохраняется
+internal/domain/journal/trusted.go
+- if err := d.Journals.Append(ctx, j, changes, in.RequestID); err != nil {
++ if err := d.Journals.Append(ctx, j, changes, ""); err != nil {
+
+## journal-224 trusted — Record: запись вне транзакции
+internal/domain/journal/trusted.go
+- out, err = record(txCtx, t.d, in)
++ out, err = record(ctx, t.d, in)
+
+## journal-225 trusted — Record: версия после записи — та, что видел автор
+internal/domain/journal/trusted.go
+- return &Recorded{Changes: changes, Version: j.Version()}, nil
++ return &Recorded{Changes: changes, Version: in.Expected}, nil
+
+## journal-226 repository — get: журнал на запись без замка строки
+internal/domain/journal/infra/postgres/repository.go
+- if lock {
++ if lock && false {
+
+## journal-227 sql — GetJournalForUpdate: без FOR UPDATE
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE project_id = $1 AND map_ref = $2
+- FOR UPDATE;
++ WHERE project_id = $1 AND map_ref = $2;
+
+## journal-228 repository — get: элементы правок не читаются
+internal/domain/journal/infra/postgres/repository.go
+- if ch.Items, err = itemsOf(c.Items); err != nil {
++ if _, err = itemsOf(c.Items); err != nil {
+
+## journal-229 repository — itemsColumn: элементы правок не пишутся
+internal/domain/journal/infra/postgres/repository.go
+- rows = append(rows, itemRow(it))
++ _ = it
+
+## journal-230 repository — itemsOf: элементы правок теряются при чтении
+internal/domain/journal/infra/postgres/repository.go
+- items = append(items, journal.Item(row))
++ _ = row
+
+## journal-231 repository — Request: ключ запроса ведёт не к той правке
+internal/domain/journal/infra/postgres/repository.go
+- return int(n), nil
++ return int(n) + 1, nil
+
+## journal-232 repository — Request: битый ключ запроса — сбой (500), а не «нет такого»
+internal/domain/journal/infra/postgres/repository.go
+- request, err := pgkit.ParseUUID(requestID)
+- if err != nil {
+- return 0, journal.ErrNotFound
++ request, err := pgkit.ParseUUID(requestID)
++ if err != nil {
++ return 0, err
+
+## journal-233 repository — Append: файл правок не обновляется
+internal/domain/journal/infra/postgres/repository.go
+- updated, err := r.q.UpdateJournalSource(ctx, db.UpdateJournalSourceParams{ID: id, Source: j.Source})
++ updated, err := r.q.UpdateJournalSource(ctx, db.UpdateJournalSourceParams{ID: id, Source: nil})
+
+## journal-234 repository — Append: ключ запроса не сохраняется
+internal/domain/journal/infra/postgres/repository.go
+- if err == nil && requestID != "" {
++ if err == nil && requestID != "" && false {
+
+## journal-235 repository — insertRequest: ключ — не у последней правки запроса
+internal/domain/journal/infra/postgres/repository.go
+- return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n)})
++ return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n - 1)})
+
+## journal-236 repository — Append: время журнала не обновляется
+internal/domain/journal/infra/postgres/repository.go
+- j.UpdatedAt = updated.Time
++ _ = updated
+
+## journal-237 sql — UpdateJournalSource: файл правок остаётся прежним
+internal/domain/journal/infra/postgres/queries/journal.sql
+- SET source = $2, updated_at = NOW()
++ SET source = COALESCE(source, $2), updated_at = NOW()
+
+## journal-238 sql — GetJournalRequest: ключ запроса чужого журнала
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE journal_id = $1 AND request_id = $2;
++ WHERE (journal_id = $1 OR TRUE) AND request_id = $2;
+
+## journal-239 sql — ListJournalChanges: элементы правок не читаются
+internal/domain/journal/infra/postgres/queries/journal.sql
+- SELECT n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at
++ SELECT n, changed_at, author, action, refs, '[]'::jsonb AS items, state, decided_n, decided_by, decided_at
+
+## project-200 map_folder — GateWrite: карта только для чтения принимает запись
+internal/domain/project/map_folder.go
+- case f.Access == AccessReadOnly:
++ case f.Access == AccessReadOnly && false:
+
+## project-201 map_folder — GateWrite: изменённые мимо приложения файлы не держат запись
+internal/domain/project/map_folder.go
+- case f.Sync == SyncChanged || f.Sync == SyncMissing:
++ case f.Sync == SyncMissing:
+
+## project-202 map_folder — GateWrite: пропавшие файлы не держат запись
+internal/domain/project/map_folder.go
+- case f.Sync == SyncChanged || f.Sync == SyncMissing:
++ case f.Sync == SyncChanged:
+
+## project-203 map_folder — GateWrite: вид до последней загрузки принимает запись
+internal/domain/project/map_folder.go
+- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
++ case (f.Loaded == nil) != (seen == nil):
+
+## project-204 map_folder — GateWrite: вид без отметки у загруженной карты принимает запись
+internal/domain/project/map_folder.go
+- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
++ case f.Loaded != nil && seen != nil && !f.Loaded.At.Equal(*seen):
+
+## project-205 map_folder — GateWrite: та же загрузка в другом поясе — устаревший вид
+internal/domain/project/map_folder.go
+- case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
++ case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && f.Loaded.At != *seen:
+
+## project-206 map_folder — NoteWrite: счётчик записей не растёт
+internal/domain/project/map_folder.go
+- f.Revision++
+
+## project-207 map_folder — NoteWrite: файлы не отстают от базы
+internal/domain/project/map_folder.go
+- f.Revision++
+- f.Sync = SyncBehind
++ f.Revision++
+
+## project-208 trusted — BeginMapWrite: slug не по образцу идёт в базу
+internal/domain/project/trusted.go
+- func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*MapFolder, error) {
+- if !slugPattern.MatchString(slug) {
++ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*MapFolder, error) {
++ if !slugPattern.MatchString(slug) && false {
+
+## project-209 trusted — BeginMapWrite: файлы на диске не сверяются
+internal/domain/project/trusted.go
+- f.NoteDisk(f.Compare(Fingerprints(files)))
++ f.NoteDisk(f.Compare(Fingerprints(files[:0])))
+
+## project-210 trusted — BeginMapWrite: запись мимо проверок папки
+internal/domain/project/trusted.go
+- if err := f.GateWrite(seen); err != nil {
++ if err := f.GateWrite(seen); err != nil && false {
+
+## project-211 trusted — BeginMapWrite: счётчик записей не растёт
+internal/domain/project/trusted.go
+- f.NoteWrite()
+
+## project-212 trusted — BeginMapWrite: папка не сохраняется
+internal/domain/project/trusted.go
+- return t.d.Folders.Update(txCtx, f)
++ return nil
+
+## project-213 trusted — BeginMapWrite: файлы читаются до замка папки
+internal/domain/project/trusted.go
+- f, err := t.d.Folders.GetForUpdate(txCtx, projectID, slug)
+- if err != nil {
+- return err
+- }
+- files, err := t.ReadMap(txCtx, projectID, slug)
++ files, err := t.ReadMap(txCtx, projectID, slug)
++ if err != nil {
++ return err
++ }
++ f, err := t.d.Folders.GetForUpdate(txCtx, projectID, slug)
+
+## project-214 trusted — BeginMapWrite: файлы читаются вне транзакции
+internal/domain/project/trusted.go
+- files, err := t.ReadMap(txCtx, projectID, slug)
++ files, err := t.ReadMap(ctx, projectID, slug)
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go

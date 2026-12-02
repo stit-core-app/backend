@@ -2,6 +2,7 @@ package journal
 
 import (
 	"context"
+	"errors"
 
 	"go.uber.org/fx"
 
@@ -29,6 +30,7 @@ var TrustedErrors = map[string][]error{
 	"SaveJournal":    {ErrNotFound},
 	"Journal":        {ErrNotFound},
 	"Heads":          {ErrNotFound},
+	"Record":         {ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -61,4 +63,76 @@ func (t *Trusted) Journal(ctx context.Context, projectID, slug string) (*Journal
 // у Journal.Pending; журналов, которых нет в базе, в ответе нет.
 func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) (map[string]Head, error) {
 	return t.d.Journals.Heads(ctx, projectID, slugs, []string{StateAssumed, StateCollision})
+}
+
+// RecordInput — правки в журнал карты slug проекта по порядку: отложенный перенос, за ним правка. Expected — версия
+// журнала, которую видел автор; RequestID — ключ запроса, пусто — без ключа.
+type RecordInput struct {
+	ProjectID string
+	Slug      string
+	Expected  int
+	RequestID string
+	Drafts    []Draft
+}
+
+// Recorded — записанные правки и версия журнала после них; Replayed — ключ запроса уже был: правка — записанная по нему,
+// новой записи нет.
+type Recorded struct {
+	Changes  []Change
+	Version  int
+	Replayed bool
+}
+
+// Record дописывает правки в журнал карты в транзакции вызывающего: журнал — под замком строки до её конца, файл правок
+// — дозаписью в конец. Повтор ключа запроса отдаёт правку, записанную по нему; версия не та, что видел автор, —
+// ErrStale.
+func (t *Trusted) Record(ctx context.Context, in RecordInput) (*Recorded, error) {
+	var out *Recorded
+	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		var err error
+		out, err = record(txCtx, t.d, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// record — правки in в журнал под замком строки: повтор ключа, сверка версии, правки по порядку, дозапись файла.
+func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, error) {
+	if len(in.Drafts) == 0 {
+		return nil, ErrInvalidChange
+	}
+	j, err := d.Journals.GetForUpdate(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	if in.RequestID != "" {
+		n, err := d.Journals.Request(ctx, j.ID, in.RequestID)
+		if err == nil {
+			return &Recorded{Changes: []Change{j.Changes[n-1]}, Version: j.Version(), Replayed: true}, nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+	}
+	if in.Expected != j.Version() {
+		return nil, ErrStale
+	}
+	changes := make([]Change, 0, len(in.Drafts))
+	for _, draft := range in.Drafts {
+		c, err := j.Record(draft)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, c)
+	}
+	if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+		return nil, err
+	}
+	if err := d.Journals.Append(ctx, j, changes, in.RequestID); err != nil {
+		return nil, err
+	}
+	return &Recorded{Changes: changes, Version: j.Version()}, nil
 }

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -36,8 +37,8 @@ func (r *Repository) Save(ctx context.Context, j *journal.Journal) error {
 		return fmt.Errorf("journal repo: save: %w", err)
 	}
 	err = r.q.DeleteJournalChanges(ctx, row.ID)
-	for i := 0; err == nil && i < len(j.Changes); i++ {
-		err = r.q.InsertJournalChange(ctx, changeParams(row.ID, j.Changes[i]))
+	if err == nil {
+		err = r.insertChanges(ctx, row.ID, j.Changes)
 	}
 	if err != nil {
 		return fmt.Errorf("journal repo: save changes: %w", err)
@@ -47,9 +48,23 @@ func (r *Repository) Save(ctx context.Context, j *journal.Journal) error {
 	return nil
 }
 
-func changeParams(journalID pgtype.UUID, c journal.Change) db.InsertJournalChangeParams {
+func (r *Repository) insertChanges(ctx context.Context, journalID pgtype.UUID, changes []journal.Change) error {
+	for _, c := range changes {
+		p, err := changeParams(journalID, c)
+		if err == nil {
+			err = r.q.InsertJournalChange(ctx, p)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func changeParams(journalID pgtype.UUID, c journal.Change) (db.InsertJournalChangeParams, error) {
+	items, err := itemsColumn(c.Items)
 	p := db.InsertJournalChangeParams{
-		JournalID: journalID, N: int32(c.N), ChangedAt: c.At, Author: c.By, Action: c.Action, Refs: c.Refs,
+		JournalID: journalID, N: int32(c.N), ChangedAt: c.At, Author: c.By, Action: c.Action, Refs: c.Refs, Items: items,
 	}
 	if c.State != "" {
 		p.State = &c.State
@@ -58,15 +73,29 @@ func changeParams(journalID pgtype.UUID, c journal.Change) db.InsertJournalChang
 		n := int32(c.Decided.N)
 		p.DecidedN, p.DecidedBy, p.DecidedAt = &n, &c.Decided.By, &c.Decided.At
 	}
-	return p
+	return p, err
 }
 
 func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
+	return r.get(ctx, projectID, slug, false)
+}
+
+func (r *Repository) GetForUpdate(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
+	return r.get(ctx, projectID, slug, true)
+}
+
+func (r *Repository) get(ctx context.Context, projectID, slug string, lock bool) (*journal.Journal, error) {
 	id, err := pgkit.ParseUUID(projectID)
 	if err != nil {
 		return nil, journal.ErrNotFound
 	}
-	row, err := r.q.GetJournal(ctx, db.GetJournalParams{ProjectID: id, MapRef: mapRefPrefix + slug})
+	key := db.GetJournalParams{ProjectID: id, MapRef: mapRefPrefix + slug}
+	var row db.Journal
+	if lock {
+		row, err = r.q.GetJournalForUpdate(ctx, db.GetJournalForUpdateParams(key))
+	} else {
+		row, err = r.q.GetJournal(ctx, key)
+	}
 	var rows []db.ListJournalChangesRow
 	if err == nil {
 		rows, err = r.q.ListJournalChanges(ctx, row.ID)
@@ -83,6 +112,9 @@ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.
 	}
 	for _, c := range rows {
 		ch := journal.Change{N: int(c.N), At: c.ChangedAt, By: c.Author, Action: c.Action, Refs: c.Refs}
+		if ch.Items, err = itemsOf(c.Items); err != nil {
+			return nil, fmt.Errorf("journal repo: change %d items: %w", c.N, err)
+		}
 		if c.State != nil {
 			ch.State = *c.State
 		}
@@ -92,6 +124,82 @@ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.
 		j.Changes = append(j.Changes, ch)
 	}
 	return j, nil
+}
+
+func (r *Repository) Request(ctx context.Context, journalID, requestID string) (int, error) {
+	id, err := pgkit.ParseUUID(journalID)
+	if err != nil {
+		return 0, journal.ErrNotFound
+	}
+	request, err := pgkit.ParseUUID(requestID)
+	if err != nil {
+		return 0, journal.ErrNotFound
+	}
+	n, err := r.q.GetJournalRequest(ctx, db.GetJournalRequestParams{JournalID: id, RequestID: request})
+	if pgkit.IsNoRows(err) {
+		return 0, journal.ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("journal repo: request: %w", err)
+	}
+	return int(n), nil
+}
+
+func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string) error {
+	id, err := pgkit.ParseUUID(j.ID)
+	if err != nil {
+		return fmt.Errorf("journal repo: append: journal id: %w", err)
+	}
+	updated, err := r.q.UpdateJournalSource(ctx, db.UpdateJournalSourceParams{ID: id, Source: j.Source})
+	if err == nil {
+		err = r.insertChanges(ctx, id, changes)
+	}
+	if err == nil && requestID != "" {
+		err = r.insertRequest(ctx, id, requestID, changes[len(changes)-1].N)
+	}
+	if err != nil {
+		return fmt.Errorf("journal repo: append: %w", err)
+	}
+	j.UpdatedAt = updated.Time
+	return nil
+}
+
+func (r *Repository) insertRequest(ctx context.Context, journalID pgtype.UUID, requestID string, n int) error {
+	request, err := pgkit.ParseUUID(requestID)
+	if err != nil {
+		return fmt.Errorf("request id: %w", err)
+	}
+	return r.q.InsertJournalRequest(ctx, db.InsertJournalRequestParams{JournalID: journalID, RequestID: request, N: int32(n)})
+}
+
+// itemRow — элемент правки в колонке items: ключи — контракт хранения; before и after — JSON значения, нет ключа — нет
+// значения.
+type itemRow struct {
+	Ref    string          `json:"ref"`
+	Field  string          `json:"field,omitempty"`
+	Op     string          `json:"op"`
+	Before json.RawMessage `json:"before,omitempty"`
+	After  json.RawMessage `json:"after,omitempty"`
+}
+
+func itemsColumn(items []journal.Item) ([]byte, error) {
+	rows := make([]itemRow, 0, len(items))
+	for _, it := range items {
+		rows = append(rows, itemRow(it))
+	}
+	return json.Marshal(rows)
+}
+
+func itemsOf(column []byte) ([]journal.Item, error) {
+	var rows []itemRow
+	if err := json.Unmarshal(column, &rows); err != nil {
+		return nil, err
+	}
+	items := make([]journal.Item, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, journal.Item(row))
+	}
+	return items, nil
 }
 
 func (r *Repository) Heads(ctx context.Context, projectID string, slugs, pending []string) (map[string]journal.Head, error) {

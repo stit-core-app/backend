@@ -7,6 +7,13 @@ type JournalRepository interface {
 	// ему ID и время.
 	Save(ctx context.Context, j *Journal) error
 	Get(ctx context.Context, projectID, slug string) (*Journal, error)
+	// GetForUpdate — журнал карты под замком строки до конца транзакции вызывающего.
+	GetForUpdate(ctx context.Context, projectID, slug string) (*Journal, error)
+	// Request — номер правки, записанной по ключу запроса requestID в журнал journalID; нет такого — ErrNotFound.
+	Request(ctx context.Context, journalID, requestID string) (int, error)
+	// Append дописывает правки changes и файл правок журнала в транзакции вызывающего; requestID — ключ запроса
+	// последней из них, пусто — без ключа.
+	Append(ctx context.Context, j *Journal, changes []Change, requestID string) error
 	// Heads — журналы карт slugs проекта без правок по slug; неразобранные — правки в состояниях pending. Журналов,
 	// которых нет в базе, в ответе нет.
 	Heads(ctx context.Context, projectID string, slugs, pending []string) (map[string]Head, error)

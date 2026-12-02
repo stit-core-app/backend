@@ -27,4 +27,10 @@ var (
 	ErrLayerCheckFailed = errors.New("project: layer check found errors in the map")
 	// ErrLayerUtilityFailed — утилита слоя не отработала: сбой, таймаут или вывод не по контракту.
 	ErrLayerUtilityFailed = errors.New("project: layer utility failed")
+	// ErrReadOnly — карта только для чтения: в неё не пишут.
+	ErrReadOnly = errors.New("project: map is read-only")
+	// ErrFilesChanged — файлы карты изменились или пропали мимо приложения: запись ждёт загрузки или перезаписи.
+	ErrFilesChanged = errors.New("project: map files changed outside the application")
+	// ErrStaleView — вид карты открыт до её последней загрузки.
+	ErrStaleView = errors.New("project: map view older than the last load")
 )

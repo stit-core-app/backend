@@ -38,6 +38,75 @@ func (_m *MockJournalRepository) EXPECT() *MockJournalRepository_Expecter {
 	return &MockJournalRepository_Expecter{mock: &_m.Mock}
 }
 
+// Append provides a mock function for the type MockJournalRepository
+func (_mock *MockJournalRepository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string) error {
+	ret := _mock.Called(ctx, j, changes, requestID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Append")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *journal.Journal, []journal.Change, string) error); ok {
+		r0 = returnFunc(ctx, j, changes, requestID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockJournalRepository_Append_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Append'
+type MockJournalRepository_Append_Call struct {
+	*mock.Call
+}
+
+// Append is a helper method to define mock.On call
+//   - ctx context.Context
+//   - j *journal.Journal
+//   - changes []journal.Change
+//   - requestID string
+func (_e *MockJournalRepository_Expecter) Append(ctx interface{}, j interface{}, changes interface{}, requestID interface{}) *MockJournalRepository_Append_Call {
+	return &MockJournalRepository_Append_Call{Call: _e.mock.On("Append", ctx, j, changes, requestID)}
+}
+
+func (_c *MockJournalRepository_Append_Call) Run(run func(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string)) *MockJournalRepository_Append_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *journal.Journal
+		if args[1] != nil {
+			arg1 = args[1].(*journal.Journal)
+		}
+		var arg2 []journal.Change
+		if args[2] != nil {
+			arg2 = args[2].([]journal.Change)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalRepository_Append_Call) Return(err error) *MockJournalRepository_Append_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockJournalRepository_Append_Call) RunAndReturn(run func(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID string) error) *MockJournalRepository_Append_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type MockJournalRepository
 func (_mock *MockJournalRepository) Get(ctx context.Context, projectID string, slug string) (*journal.Journal, error) {
 	ret := _mock.Called(ctx, projectID, slug)
@@ -108,6 +177,80 @@ func (_c *MockJournalRepository_Get_Call) Return(journal1 *journal.Journal, err 
 }
 
 func (_c *MockJournalRepository_Get_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*journal.Journal, error)) *MockJournalRepository_Get_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetForUpdate provides a mock function for the type MockJournalRepository
+func (_mock *MockJournalRepository) GetForUpdate(ctx context.Context, projectID string, slug string) (*journal.Journal, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetForUpdate")
+	}
+
+	var r0 *journal.Journal
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*journal.Journal, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *journal.Journal); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*journal.Journal)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalRepository_GetForUpdate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetForUpdate'
+type MockJournalRepository_GetForUpdate_Call struct {
+	*mock.Call
+}
+
+// GetForUpdate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockJournalRepository_Expecter) GetForUpdate(ctx interface{}, projectID interface{}, slug interface{}) *MockJournalRepository_GetForUpdate_Call {
+	return &MockJournalRepository_GetForUpdate_Call{Call: _e.mock.On("GetForUpdate", ctx, projectID, slug)}
+}
+
+func (_c *MockJournalRepository_GetForUpdate_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockJournalRepository_GetForUpdate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalRepository_GetForUpdate_Call) Return(journal1 *journal.Journal, err error) *MockJournalRepository_GetForUpdate_Call {
+	_c.Call.Return(journal1, err)
+	return _c
+}
+
+func (_c *MockJournalRepository_GetForUpdate_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*journal.Journal, error)) *MockJournalRepository_GetForUpdate_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -188,6 +331,78 @@ func (_c *MockJournalRepository_Heads_Call) Return(stringToHead map[string]journ
 }
 
 func (_c *MockJournalRepository_Heads_Call) RunAndReturn(run func(ctx context.Context, projectID string, slugs []string, pending []string) (map[string]journal.Head, error)) *MockJournalRepository_Heads_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Request provides a mock function for the type MockJournalRepository
+func (_mock *MockJournalRepository) Request(ctx context.Context, journalID string, requestID string) (int, error) {
+	ret := _mock.Called(ctx, journalID, requestID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Request")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (int, error)); ok {
+		return returnFunc(ctx, journalID, requestID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) int); ok {
+		r0 = returnFunc(ctx, journalID, requestID)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, journalID, requestID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalRepository_Request_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Request'
+type MockJournalRepository_Request_Call struct {
+	*mock.Call
+}
+
+// Request is a helper method to define mock.On call
+//   - ctx context.Context
+//   - journalID string
+//   - requestID string
+func (_e *MockJournalRepository_Expecter) Request(ctx interface{}, journalID interface{}, requestID interface{}) *MockJournalRepository_Request_Call {
+	return &MockJournalRepository_Request_Call{Call: _e.mock.On("Request", ctx, journalID, requestID)}
+}
+
+func (_c *MockJournalRepository_Request_Call) Run(run func(ctx context.Context, journalID string, requestID string)) *MockJournalRepository_Request_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalRepository_Request_Call) Return(n int, err error) *MockJournalRepository_Request_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockJournalRepository_Request_Call) RunAndReturn(run func(ctx context.Context, journalID string, requestID string) (int, error)) *MockJournalRepository_Request_Call {
 	_c.Call.Return(run)
 	return _c
 }

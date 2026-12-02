@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"time"
 
 	"go.uber.org/fx"
 
@@ -34,6 +35,10 @@ var TrustedErrors = map[string][]error{
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
 	},
 	"ListMapFolders": {ErrNotFound},
+	"BeginMapWrite": {
+		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
+		ErrReadOnly, ErrFilesChanged, ErrStaleView,
+	},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -115,4 +120,36 @@ func syncFolder(ctx context.Context, folders MapFolderRepository, in RecordMapFo
 		return f, folders.Update(ctx, f)
 	}
 	return nil, ErrInvalidMapFolder
+}
+
+// BeginMapWrite открывает запись в карту slug проекта с вида, открытого после загрузки seen (nil — загрузки не было), в
+// транзакции вызывающего: папка — под замком строки до её конца, файлы карты на диске сверены с записанными под этим
+// замком, проверки GateWrite пройдены, счётчик записей вырос. Папка — с отметкой загрузки: из неё подпись и время
+// отложенного переноса.
+func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time) (*MapFolder, error) {
+	if !slugPattern.MatchString(slug) {
+		return nil, ErrInvalidMapFolder
+	}
+	var folder *MapFolder
+	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		f, err := t.d.Folders.GetForUpdate(txCtx, projectID, slug)
+		if err != nil {
+			return err
+		}
+		files, err := t.ReadMap(txCtx, projectID, slug)
+		if err != nil {
+			return err
+		}
+		f.NoteDisk(f.Compare(Fingerprints(files)))
+		if err := f.GateWrite(seen); err != nil {
+			return err
+		}
+		f.NoteWrite()
+		folder = f
+		return t.d.Folders.Update(txCtx, f)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return folder, nil
 }

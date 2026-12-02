@@ -168,3 +168,23 @@ func (f *MapFolder) RecordLoaded(files []Fingerprint, stamp LoadStamp) error {
 	f.Sync = SyncOK
 	return nil
 }
+
+// GateWrite — можно ли писать в карту с вида, открытого после загрузки seen (nil — загрузки не было): только для чтения
+// — ErrReadOnly, файлы изменились или пропали — ErrFilesChanged, вид открыт до последней загрузки — ErrStaleView.
+func (f *MapFolder) GateWrite(seen *time.Time) error {
+	switch {
+	case f.Access == AccessReadOnly:
+		return ErrReadOnly
+	case f.Sync == SyncChanged || f.Sync == SyncMissing:
+		return ErrFilesChanged
+	case (f.Loaded == nil) != (seen == nil) || f.Loaded != nil && !f.Loaded.At.Equal(*seen):
+		return ErrStaleView
+	}
+	return nil
+}
+
+// NoteWrite — в карту записали: счётчик записей растёт, файлы отстают от базы.
+func (f *MapFolder) NoteWrite() {
+	f.Revision++
+	f.Sync = SyncBehind
+}

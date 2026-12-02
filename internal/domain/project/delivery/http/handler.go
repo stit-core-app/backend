@@ -87,10 +87,14 @@ var (
 	checkFailedRule     = httpkit.ErrorRule{Err: project.ErrLayerCheckFailed, Status: http.StatusUnprocessableEntity, Code: "PROJECT_LAYER_CHECK_FAILED", Detail: "Утилита слоя нашла в карте ошибки. Проверьте карту скиллом слоя и исправьте их."}
 	utilityFailedRule   = httpkit.ErrorRule{Err: project.ErrLayerUtilityFailed, Status: http.StatusBadGateway, Code: "PROJECT_LAYER_UTILITY_FAILED", Detail: "Утилита слоя не отработала. Повторите позже или проверьте образ приложения."}
 	concurrentRule      = httpkit.ErrorRule{Err: project.ErrConcurrentUpdate, Status: http.StatusConflict, Code: "PROJECT_CONCURRENT_UPDATE", Detail: "Проект в эту же минуту подключили или перенесли другим запросом. Повторите подключение."}
+	readOnlyRule        = httpkit.ErrorRule{Err: project.ErrReadOnly, Status: http.StatusConflict, Code: "PROJECT_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
+	filesChangedRule    = httpkit.ErrorRule{Err: project.ErrFilesChanged, Status: http.StatusConflict, Code: "PROJECT_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
+	staleViewRule       = httpkit.ErrorRule{Err: project.ErrStaleView, Status: http.StatusConflict, Code: "PROJECT_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
 
 	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,
-		checkFailedRule, utilityFailedRule, concurrentRule, authgate.ForbiddenRule)
+		checkFailedRule, utilityFailedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule,
+		authgate.ForbiddenRule)
 
 	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, authgate.ForbiddenRule)
