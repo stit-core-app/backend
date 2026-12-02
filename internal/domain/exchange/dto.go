@@ -228,6 +228,53 @@ type Change struct {
 	Refs   []string
 }
 
+// ChangeFilter — отбор листа правок карты: статусы (пусто — все правки), адрес элемента (пусто — любой) и порядок — с
+// последних (Desc) или с первых.
+type ChangeFilter struct {
+	States []string
+	Ref    string
+	Desc   bool
+}
+
+// MapChanges — лист правок карты: версия журнала, правки всего журнала по статусам и правки страницы.
+type MapChanges struct {
+	Version int
+	Counts  ChangeCounts
+	Changes []ListedChange
+}
+
+// ChangeCounts — правки журнала по статусам: Pending — неразобранные, Matched — под отбором без учёта страницы.
+type ChangeCounts struct {
+	Pending    int
+	Assumed    int
+	Collisions int
+	Confirmed  int
+	Rejected   int
+	Matched    int
+}
+
+// ListedChange — правка листа: номер, время строкой как в файле, автор, действие, статус (пусто — нет), элементы,
+// разбор (nil — не разобрана) и номера правок, которые она разобрала.
+type ListedChange struct {
+	N       int
+	At      string
+	By      string
+	Action  string
+	State   string
+	Items   []ChangeItem
+	Decided *ChangeDecision
+	Decides []int
+}
+
+// ChangeDecision — разбор правки: номер правки confirm или reject, кто и когда; From — какой правка была до разбора,
+// допущением или столкновением.
+type ChangeDecision struct {
+	N    int
+	By   string
+	At   string
+	From string
+}
+
 // MapHead — имя и статус карты из паспорта, без снимка файла.
 type MapHead struct {
 	Name     string

@@ -11,6 +11,7 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 	"git.stit.tech/stit-core-app/backend/internal/domain/user"
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 )
 
 // projectAdapter — порты exchange к домену project (Strategy, Folders).
@@ -413,6 +414,35 @@ func (a *journalsAdapter) Changes(ctx context.Context, projectID, slug string) (
 		return nil, err
 	}
 	return changesOf(j.Changes), nil
+}
+
+// List — правки журнала карты страницей по отбору: нет журнала — нет карты в базе.
+func (a *journalsAdapter) List(
+	ctx context.Context, projectID, slug string, filter exchange.ChangeFilter, page paging.Page,
+) (*exchange.MapChanges, error) {
+	l, err := a.journals.ListChanges(ctx, projectID, slug, journal.Selection{
+		States: filter.States, Ref: filter.Ref, Desc: filter.Desc, Page: page,
+	})
+	if errors.Is(err, journal.ErrNotFound) {
+		return nil, exchange.ErrMapNotFound
+	}
+	if err != nil {
+		return nil, mapJournalErr(err)
+	}
+	out := &exchange.MapChanges{Version: l.Version, Counts: exchange.ChangeCounts{
+		Pending: l.Counts.Pending(), Assumed: l.Counts.Assumed, Collisions: l.Counts.Collisions,
+		Confirmed: l.Counts.Confirmed, Rejected: l.Counts.Rejected, Matched: l.Matched,
+	}, Changes: make([]exchange.ListedChange, len(l.Changes))}
+	for i, e := range l.Changes {
+		out.Changes[i] = exchange.ListedChange{
+			N: e.N, At: e.At, By: e.By, Action: e.Action, State: e.State, Items: convert[exchange.ChangeItem](e.Items),
+			Decides: e.Decides,
+		}
+		if e.Decided != nil {
+			out.Changes[i].Decided = &exchange.ChangeDecision{N: e.Decided.N, By: e.Decided.By, At: e.Decided.At, From: e.From}
+		}
+	}
+	return out, nil
 }
 
 // FileJournal — журнал из файла правок карты: правки по порядку, элементы действующих и неразобранных правок; файл не

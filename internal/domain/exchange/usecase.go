@@ -91,6 +91,9 @@ type JournalReader interface {
 	Journal(ctx context.Context, projectID, slug string) (*Journal, error)
 	// Changes — правки журнала карты в базе по порядку.
 	Changes(ctx context.Context, projectID, slug string) ([]Change, error)
+	// List — правки журнала карты по отбору filter страницей page, со счётчиками всего журнала; журнала нет —
+	// ErrMapNotFound.
+	List(ctx context.Context, projectID, slug string, filter ChangeFilter, page paging.Page) (*MapChanges, error)
 	// FileJournal — журнал из файла правок source карты (nil — файла нет): правки по порядку, элементы действующих и
 	// неразобранных правок; файл не разобрать — ErrInvalidMapFiles.
 	FileJournal(ctx context.Context, projectID, slug string, source []byte) (*FileJournal, error)

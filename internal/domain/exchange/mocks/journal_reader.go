@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/pkg/paging"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -336,6 +337,92 @@ func (_c *MockJournalReader_Journal_Call) Return(journal *exchange.Journal, err 
 }
 
 func (_c *MockJournalReader_Journal_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*exchange.Journal, error)) *MockJournalReader_Journal_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// List provides a mock function for the type MockJournalReader
+func (_mock *MockJournalReader) List(ctx context.Context, projectID string, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error) {
+	ret := _mock.Called(ctx, projectID, slug, filter, page)
+
+	if len(ret) == 0 {
+		panic("no return value specified for List")
+	}
+
+	var r0 *exchange.MapChanges
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.ChangeFilter, paging.Page) (*exchange.MapChanges, error)); ok {
+		return returnFunc(ctx, projectID, slug, filter, page)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.ChangeFilter, paging.Page) *exchange.MapChanges); ok {
+		r0 = returnFunc(ctx, projectID, slug, filter, page)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.MapChanges)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, exchange.ChangeFilter, paging.Page) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, filter, page)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalReader_List_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'List'
+type MockJournalReader_List_Call struct {
+	*mock.Call
+}
+
+// List is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - filter exchange.ChangeFilter
+//   - page paging.Page
+func (_e *MockJournalReader_Expecter) List(ctx interface{}, projectID interface{}, slug interface{}, filter interface{}, page interface{}) *MockJournalReader_List_Call {
+	return &MockJournalReader_List_Call{Call: _e.mock.On("List", ctx, projectID, slug, filter, page)}
+}
+
+func (_c *MockJournalReader_List_Call) Run(run func(ctx context.Context, projectID string, slug string, filter exchange.ChangeFilter, page paging.Page)) *MockJournalReader_List_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 exchange.ChangeFilter
+		if args[3] != nil {
+			arg3 = args[3].(exchange.ChangeFilter)
+		}
+		var arg4 paging.Page
+		if args[4] != nil {
+			arg4 = args[4].(paging.Page)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalReader_List_Call) Return(mapChanges *exchange.MapChanges, err error) *MockJournalReader_List_Call {
+	_c.Call.Return(mapChanges, err)
+	return _c
+}
+
+func (_c *MockJournalReader_List_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error)) *MockJournalReader_List_Call {
 	_c.Call.Return(run)
 	return _c
 }

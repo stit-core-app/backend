@@ -201,6 +201,19 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
 			return err
 		}},
+		{"ListChanges", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.ListChanges(context.Background(), "p1", "clinic", journal.Selection{})
+			return err
+		}},
+		{"ListChanges", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
+			tr, repo, codec := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(legacy(), nil).Once()
+			codec.EXPECT().Parse(mock.Anything).Return(journal.Document{}, outcome).Once()
+			_, err := tr.ListChanges(context.Background(), "p1", "clinic", journal.Selection{})
+			return err
+		}},
 		{"Recorded", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
@@ -426,4 +439,25 @@ func TestTrusted_Replay_ItemsInBase(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, &journal.Replay{Items: items, Refs: []string{"xpm:point:clinic/2"}, Version: 1}, got, "no own edits")
+}
+
+// Правки журнала по отбору — с элементами: у правки из базы без элементов — из файла правок.
+func TestTrusted_ListChanges(t *testing.T) {
+	t.Parallel()
+	tr, repo, codec := newTrusted(t)
+	fromFile := []journal.Item{rename("Прийти", "Прийти к врачу")}
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(legacy(), nil).Once()
+	codec.EXPECT().Parse([]byte("context: 1\n")).Return(journal.Document{MapRef: "xpm:map:clinic", Changes: []journal.Change{
+		{N: 1, Items: fromFile}, {N: 2, Items: []journal.Item{rename("не", "из базы")}},
+	}}, nil).Once()
+
+	got, err := tr.ListChanges(context.Background(), "p1", "clinic", journal.Selection{Desc: true})
+
+	require.NoError(t, err)
+	first := legacy().Changes[0]
+	first.Items = fromFile
+	require.Equal(t, &journal.Listing{Version: 2, Matched: 2, Changes: []journal.Entry{
+		{Change: legacy().Changes[1], Decides: []int{}},
+		{Change: first, Decides: []int{}},
+	}}, got)
 }

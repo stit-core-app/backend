@@ -20,6 +20,7 @@ type Usecase interface {
 	OverwriteMapFiles(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)
 	ListMapFiles(ctx context.Context, projectID, slug string) (*exchange.MapFilesView, error)
 	GetMapFile(ctx context.Context, projectID, slug, name string) (*exchange.MapFileContent, error)
+	ListMapChanges(ctx context.Context, projectID, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error)
 	LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)
 }
 
@@ -147,6 +148,32 @@ func Register(api huma.API, h *Handler) {
 			"текстом UTF-8. Имени нет среди файлов папки или файла нет на диске — 404 EXCHANGE_FILE_NOT_FOUND; ссылка, " +
 			"не обычный файл, файл сверх предела или не UTF-8 — 422 EXCHANGE_UNREADABLE_FILE. Только чтение.",
 	})), h.getMapFile)
+
+	huma.Register(api, listMapChangesErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "listMapChanges",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps/{map}/changes",
+		Tags:        []string{"maps"},
+		Summary:     "Правки карты",
+		Description: "Журнал правок карты в базе как есть, страницами: лист «Правки» — неразобранные " +
+			"(state=допущение,столкновение) с давних, история элемента или карты — ref и order=desc. counts — по всему " +
+			"журналу: pending — неразобранные, matched — правки под state и ref без учёта страницы. У разобранной правки — " +
+			"decided: правка разбора, кто, когда и from — какой правка была до разбора; у правки разбора — decides, номера " +
+			"разобранных ею. Только чтение.",
+	})), h.listMapChanges)
+}
+
+func (h *Handler) listMapChanges(ctx context.Context, in *ExchangeMapChangesInput) (*ExchangeMapChangesOutput, error) {
+	changes, err := h.uc.ListMapChanges(ctx, in.ID, in.Map, exchange.ChangeFilter{
+		States: in.State, Ref: in.Ref, Desc: in.Order == "desc",
+	}, in.Page)
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeMapChangesOutput{}
+	out.Body.Data.FromChanges(in.Map, changes)
+	out.Body.Page, out.Body.Size = in.Number, in.Size
+	return out, nil
 }
 
 func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*ExchangeLoadOutput, error) {
@@ -303,6 +330,8 @@ var (
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
 	listMapFilesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, authgate.ForbiddenRule)
 	getMapFileErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, fileNotFoundRule, unreadableFileRule,
+		authgate.ForbiddenRule)
+	listMapChangesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, invalidFilesRule, formatRule,
 		authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)

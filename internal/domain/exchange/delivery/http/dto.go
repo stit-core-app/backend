@@ -334,6 +334,75 @@ type ExchangeMapFileOutput struct {
 	}
 }
 
+type ExchangeMapChangesInput struct {
+	ID    string   `doc:"ID проекта"                                                                                                                                                     maxLength:"64"                                                                                 path:"id"`
+	Map   string   `doc:"Папка карты в docs/xpm"                                                                                                                                         maxLength:"100"                                                                                path:"map"                                 pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+	State []string `doc:"Статусы через запятую; нет — все правки, и без статуса"                                                                                                         enum:"допущение,столкновение,подтверждено,отклонено"                                           maxItems:"4"                               query:"state"`
+	Ref   string   `doc:"Адрес элемента xpm:<вид>:<карта>/<id> или карты xpm:map:<карта>: правки с элементом ровно по нему"                                                              maxLength:"200"                                                                                pattern:"^[a-z]+:[a-z][a-z0-9-]*(:\\S+)?$" query:"ref"`
+	Order string   `default:"asc"                                                                                                                                                        doc:"asc — с давних, desc — с последних"                                                       enum:"asc,desc"                            query:"order"`
+	paging.Page
+}
+
+type ExchangeChangeCountsView struct {
+	Pending    int `json:"pending"    doc:"Неразобранные: допущения и столкновения"`
+	Assumed    int `json:"assumed"`
+	Collisions int `json:"collisions"`
+	Confirmed  int `json:"confirmed"`
+	Rejected   int `json:"rejected"`
+	Matched    int `json:"matched"    doc:"Правки под state и ref без учёта страницы; без отбора — все правки журнала"`
+}
+
+type ExchangeDecisionView struct {
+	N    int    `json:"n"    doc:"Номер правки confirm или reject, которой правку разобрали"`
+	By   string `json:"by"`
+	At   string `json:"at"   doc:"Время разбора строкой, как в файле правок"`
+	From string `json:"from" doc:"Какой правка была до разбора"                                                                  enum:"допущение,столкновение"`
+}
+
+type ExchangeListedChangeView struct {
+	N       int                      `json:"n"`
+	At      string                   `json:"at"                doc:"Время правки строкой, как в файле правок"`
+	By      string                   `json:"by"                doc:"Подпись человека или «агент»"`
+	Action  string                   `json:"action"            doc:"Slug действия словаря действий, confirm, reject или pull"`
+	State   *string                  `json:"state"             doc:"Статус: допущение, столкновение, подтверждено или отклонено; у правки человека, переноса и разбора — null"`
+	Items   []ExchangeChangeItemView `json:"items"             doc:"Элементы правки по порядку: адрес, поле, вид и значения до и после"`
+	Decided *ExchangeDecisionView    `json:"decided,omitempty" doc:"Разбор — только у разобранной правки"`
+	Decides []int                    `json:"decides"           doc:"Номера правок, которые эта правка разобрала: у confirm и reject"`
+}
+
+type ExchangeMapChangesView struct {
+	Map     string                     `json:"map"`
+	Version int                        `json:"version" doc:"Версия журнала карты, та же, что у getMap"`
+	Counts  ExchangeChangeCountsView   `json:"counts"  doc:"Правки всего журнала по статусам, без учёта отбора, кроме matched"`
+	Changes []ExchangeListedChangeView `json:"changes"`
+}
+
+func (v *ExchangeMapChangesView) FromChanges(slug string, c *exchange.MapChanges) {
+	*v = ExchangeMapChangesView{
+		Map: slug, Version: c.Version, Counts: ExchangeChangeCountsView(c.Counts), Changes: make([]ExchangeListedChangeView, len(c.Changes)),
+	}
+	for i, ch := range c.Changes {
+		v.Changes[i] = ExchangeListedChangeView{
+			N: ch.N, At: ch.At, By: ch.By, Action: ch.Action, Items: itemViews(ch.Items), Decides: append([]int{}, ch.Decides...),
+		}
+		if ch.State != "" {
+			state := ch.State
+			v.Changes[i].State = &state
+		}
+		if ch.Decided != nil {
+			v.Changes[i].Decided = &ExchangeDecisionView{N: ch.Decided.N, By: ch.Decided.By, At: ch.Decided.At, From: ch.Decided.From}
+		}
+	}
+}
+
+type ExchangeMapChangesOutput struct {
+	Body struct {
+		Data ExchangeMapChangesView `json:"data"`
+		Page int                    `json:"page"`
+		Size int                    `json:"size"`
+	}
+}
+
 type ExchangeLoadMapInput struct {
 	ID   string `doc:"ID проекта"                        maxLength:"64"  path:"id"`
 	Map  string `doc:"Папка карты в docs/xpm"            maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`

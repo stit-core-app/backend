@@ -261,6 +261,92 @@ func (_c *MockUsecase_GetMapFile_Call) RunAndReturn(run func(ctx context.Context
 	return _c
 }
 
+// ListMapChanges provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ListMapChanges(ctx context.Context, projectID string, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error) {
+	ret := _mock.Called(ctx, projectID, slug, filter, page)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMapChanges")
+	}
+
+	var r0 *exchange.MapChanges
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.ChangeFilter, paging.Page) (*exchange.MapChanges, error)); ok {
+		return returnFunc(ctx, projectID, slug, filter, page)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.ChangeFilter, paging.Page) *exchange.MapChanges); ok {
+		r0 = returnFunc(ctx, projectID, slug, filter, page)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.MapChanges)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, exchange.ChangeFilter, paging.Page) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, filter, page)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ListMapChanges_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMapChanges'
+type MockUsecase_ListMapChanges_Call struct {
+	*mock.Call
+}
+
+// ListMapChanges is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - filter exchange.ChangeFilter
+//   - page paging.Page
+func (_e *MockUsecase_Expecter) ListMapChanges(ctx interface{}, projectID interface{}, slug interface{}, filter interface{}, page interface{}) *MockUsecase_ListMapChanges_Call {
+	return &MockUsecase_ListMapChanges_Call{Call: _e.mock.On("ListMapChanges", ctx, projectID, slug, filter, page)}
+}
+
+func (_c *MockUsecase_ListMapChanges_Call) Run(run func(ctx context.Context, projectID string, slug string, filter exchange.ChangeFilter, page paging.Page)) *MockUsecase_ListMapChanges_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 exchange.ChangeFilter
+		if args[3] != nil {
+			arg3 = args[3].(exchange.ChangeFilter)
+		}
+		var arg4 paging.Page
+		if args[4] != nil {
+			arg4 = args[4].(paging.Page)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ListMapChanges_Call) Return(mapChanges *exchange.MapChanges, err error) *MockUsecase_ListMapChanges_Call {
+	_c.Call.Return(mapChanges, err)
+	return _c
+}
+
+func (_c *MockUsecase_ListMapChanges_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error)) *MockUsecase_ListMapChanges_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListMapFiles provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) ListMapFiles(ctx context.Context, projectID string, slug string) (*exchange.MapFilesView, error) {
 	ret := _mock.Called(ctx, projectID, slug)

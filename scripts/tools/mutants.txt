@@ -7736,6 +7736,237 @@ internal/domain/journal/entity.go
 - validAt(d.At) && strings.TrimSpace(d.By) != "" && !strings.ContainsRune(d.By, 0)
 + validAt(d.At) && strings.TrimSpace(d.By) != ""
 
+## journal-940 history — Pending: столкновения не в счёт
+internal/domain/journal/history.go
+- func (c Counts) Pending() int { return c.Assumed + c.Collisions }
++ func (c Counts) Pending() int { return c.Assumed }
+
+## journal-941 history — add: допущение счётом столкновения
+internal/domain/journal/history.go
+- c.Assumed++
++ c.Collisions++
+
+## journal-942 history — add: столкновение счётом допущения
+internal/domain/journal/history.go
+- c.Collisions++
++ c.Assumed++
+
+## journal-943 history — add: подтверждённая счётом отклонённой
+internal/domain/journal/history.go
+- c.Confirmed++
++ c.Rejected++
+
+## journal-944 history — add: отклонённая счётом подтверждённой
+internal/domain/journal/history.go
+- c.Rejected++
++ c.Confirmed++
+
+## journal-945 history — Select: лист без правок — null
+internal/domain/journal/history.go
+- out := Listing{Version: j.Version(), Changes: []Entry{}}
++ out := Listing{Version: j.Version()}
+
+## journal-946 history — Select: правка разбора не знает разобранных
+internal/domain/journal/history.go
+- if c.Decided != nil {
++ if c.Decided != nil && false {
+
+## journal-947 history — Select: разобранная записана номером разбора
+internal/domain/journal/history.go
+- decides[c.Decided.N] = append(decides[c.Decided.N], c.N)
++ decides[c.Decided.N] = append(decides[c.Decided.N], c.Decided.N)
+
+## journal-948 history — Select: отбор не действует
+internal/domain/journal/history.go
+- if s.matches(c) {
++ if s.matches(c) || true {
+
+## journal-949 history — Select: с последних — тем же порядком
+internal/domain/journal/history.go
+- if s.Desc {
++ if s.Desc && false {
+
+## journal-950 history — Select: под отбором — весь журнал
+internal/domain/journal/history.go
+- out.Matched = len(matched)
++ out.Matched = len(j.Changes)
+
+## journal-951 history — Select: страница без нормализации
+internal/domain/journal/history.go
+- page := s.Page.Normalize()
++ page := s.Page
+
+## journal-952 history — Select: страница с начала
+internal/domain/journal/history.go
+- for _, c := range matched[min(page.Offset(), len(matched)):min(page.Offset()+page.Size, len(matched))] {
++ for _, c := range matched[:min(page.Offset()+page.Size, len(matched))] {
+
+## journal-953 history — Select: страница до конца отбора
+internal/domain/journal/history.go
+- for _, c := range matched[min(page.Offset(), len(matched)):min(page.Offset()+page.Size, len(matched))] {
++ for _, c := range matched[min(page.Offset(), len(matched)):] {
+
+## journal-954 history — Select: без разобранных — null, а не пусто
+internal/domain/journal/history.go
+- out.Changes = append(out.Changes, Entry{Change: c, From: priorState(c), Decides: append([]int{}, decides[c.N]...)})
++ out.Changes = append(out.Changes, Entry{Change: c, From: priorState(c), Decides: decides[c.N]})
+
+## journal-955 history — Select: какой была до разбора — теряется
+internal/domain/journal/history.go
+- out.Changes = append(out.Changes, Entry{Change: c, From: priorState(c), Decides: append([]int{}, decides[c.N]...)})
++ out.Changes = append(out.Changes, Entry{Change: c, From: priorState(c)[:0], Decides: append([]int{}, decides[c.N]...)})
+
+## journal-956 history — matches: без статусов — ничего
+internal/domain/journal/history.go
+- return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
++ return (len(s.States) == 0 && false || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
+
+## journal-957 history — matches: статусы не отбирают
+internal/domain/journal/history.go
+- return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
++ return (len(s.States) == 0 || slices.Contains(s.States, c.State) || true) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
+
+## journal-958 history — matches: без адреса — ничего
+internal/domain/journal/history.go
+- return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
++ return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" && false || slices.Contains(c.Refs, s.Ref))
+
+## journal-959 history — matches: адрес не отбирает
+internal/domain/journal/history.go
+- return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
++ return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref) || true)
+
+## journal-960 history — priorState: у неразобранной — статус до разбора
+internal/domain/journal/history.go
+- case c.Decided == nil:
++ case c.Decided == nil && false:
+
+## journal-961 history — priorState: агент и человек местами
+internal/domain/journal/history.go
+- case c.By == agentAuthor:
++ case c.By != agentAuthor:
+
+## journal-962 trusted — ListChanges: отбор не доходит до журнала
+internal/domain/journal/trusted.go
+- listing := j.Select(s)
++ listing := j.Select(Selection{})
+
+## journal-963 trusted — ListChanges: элементы не из файла правок
+internal/domain/journal/trusted.go
+- if err == nil {
+- 	err = withItems(j, t.d.Codec)
++ if err == nil && false {
++ 	err = withItems(j, t.d.Codec)
+
+## exchange-940 usecase — ListMapChanges: без права — журнал читается
+internal/domain/exchange/usecase_changes.go
+- if err := uc.authorizeRead(ctx); err != nil {
++ if err := uc.authorizeRead(ctx); err != nil && false {
+
+## exchange-941 usecase — ListMapChanges: карты нет — журнал читается
+internal/domain/exchange/usecase_changes.go
+- if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Slug == slug }) {
++ if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Slug == slug }) && false {
+
+## exchange-942 usecase — ListMapChanges: отбор теряется
+internal/domain/exchange/usecase_changes.go
+- return uc.d.Journal.List(ctx, projectID, slug, filter, page)
++ return uc.d.Journal.List(ctx, projectID, slug, ChangeFilter{}, page)
+
+## exchange-958 usecase — ListMapChanges: страница теряется
+internal/domain/exchange/usecase_changes.go
+- return uc.d.Journal.List(ctx, projectID, slug, filter, page)
++ return uc.d.Journal.List(ctx, projectID, slug, filter, paging.Page{})
+
+## exchange-943 adapters — List: статусы отбора теряются
+internal/domain/exchange/module/adapters.go
+- States: filter.States, Ref: filter.Ref, Desc: filter.Desc, Page: page,
++ States: filter.States[:0], Ref: filter.Ref, Desc: filter.Desc, Page: page,
+
+## exchange-959 adapters — List: страница теряется
+internal/domain/exchange/module/adapters.go
+- States: filter.States, Ref: filter.Ref, Desc: filter.Desc, Page: page,
++ States: filter.States, Ref: filter.Ref, Desc: filter.Desc, Page: paging.Page{},
+
+## exchange-944 adapters — List: нет журнала — нет проекта
+internal/domain/exchange/module/adapters.go
+- })
+- if errors.Is(err, journal.ErrNotFound) {
+- 	return nil, exchange.ErrMapNotFound
++ })
++ if errors.Is(err, journal.ErrNotFound) && false {
++ 	return nil, exchange.ErrMapNotFound
+
+## exchange-945 adapters — List: неразобранные — только допущения
+internal/domain/exchange/module/adapters.go
+- Pending: l.Counts.Pending(), Assumed: l.Counts.Assumed, Collisions: l.Counts.Collisions,
++ Pending: l.Counts.Assumed, Assumed: l.Counts.Assumed, Collisions: l.Counts.Collisions,
+
+## exchange-946 adapters — List: под отбором — версия журнала
+internal/domain/exchange/module/adapters.go
+- Confirmed: l.Counts.Confirmed, Rejected: l.Counts.Rejected, Matched: l.Matched,
++ Confirmed: l.Counts.Confirmed, Rejected: l.Counts.Rejected, Matched: l.Version,
+
+## exchange-947 adapters — List: разбор теряется
+internal/domain/exchange/module/adapters.go
+- if e.Decided != nil {
++ if e.Decided != nil && false {
+
+## exchange-948 adapters — List: какой была до разбора — статусом сейчас
+internal/domain/exchange/module/adapters.go
+- out.Changes[i].Decided = &exchange.ChangeDecision{N: e.Decided.N, By: e.Decided.By, At: e.Decided.At, From: e.From}
++ out.Changes[i].Decided = &exchange.ChangeDecision{N: e.Decided.N, By: e.Decided.By, At: e.Decided.At, From: e.State}
+
+## exchange-949 adapters — List: номера разобранных теряются
+internal/domain/exchange/module/adapters.go
+- Decides: e.Decides,
++ Decides: e.Decides[:0],
+
+## exchange-950 http — FromChanges: счётчики теряются
+internal/domain/exchange/delivery/http/dto.go
+- Map: slug, Version: c.Version, Counts: ExchangeChangeCountsView(c.Counts), Changes: make([]ExchangeListedChangeView, len(c.Changes)),
++ Map: slug, Version: c.Version, Changes: make([]ExchangeListedChangeView, len(c.Changes)),
+
+## exchange-951 http — FromChanges: без разобранных — null, а не []
+internal/domain/exchange/delivery/http/dto.go
+- N: ch.N, At: ch.At, By: ch.By, Action: ch.Action, Items: itemViews(ch.Items), Decides: append([]int{}, ch.Decides...),
++ N: ch.N, At: ch.At, By: ch.By, Action: ch.Action, Items: itemViews(ch.Items), Decides: ch.Decides,
+
+## exchange-952 http — FromChanges: элементы теряются
+internal/domain/exchange/delivery/http/dto.go
+- N: ch.N, At: ch.At, By: ch.By, Action: ch.Action, Items: itemViews(ch.Items), Decides: append([]int{}, ch.Decides...),
++ N: ch.N, At: ch.At, By: ch.By, Action: ch.Action, Items: itemViews(ch.Items[:0]), Decides: append([]int{}, ch.Decides...),
+
+## exchange-953 http — FromChanges: без статуса — пустая строка, а не null
+internal/domain/exchange/delivery/http/dto.go
+- if ch.State != "" {
++ if ch.State != "" || true {
+
+## exchange-954 http — FromChanges: разбор теряется
+internal/domain/exchange/delivery/http/dto.go
+- if ch.Decided != nil {
++ if ch.Decided != nil && false {
+
+## exchange-955 http — listMapChanges: порядок наоборот
+internal/domain/exchange/delivery/http/handler.go
+- States: in.State, Ref: in.Ref, Desc: in.Order == "desc",
++ States: in.State, Ref: in.Ref, Desc: in.Order != "desc",
+
+## exchange-960 http — listMapChanges: страница теряется
+internal/domain/exchange/delivery/http/handler.go
+- }, in.Page)
++ }, paging.Page{})
+
+## exchange-956 http — listMapChanges: страница и размер местами
+internal/domain/exchange/delivery/http/handler.go
+- out.Body.Page, out.Body.Size = in.Number, in.Size
++ out.Body.Page, out.Body.Size = in.Size, in.Number
+
+## exchange-957 http — listMapChangesErrors: формат не объявлен
+internal/domain/exchange/delivery/http/handler.go
+- listMapChangesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, invalidFilesRule, formatRule,
++ listMapChangesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, invalidFilesRule,
+
 ## journal-430 changesfile — neighbour: у псевдонима соседа — имя якоря, а не значение
 internal/domain/journal/infra/changesfile/changesfile.go
 - for n.Kind == yaml.AliasNode {

@@ -7,6 +7,7 @@
 import hashlib
 import uuid
 from datetime import datetime
+from urllib.parse import urlencode
 
 import pytest
 
@@ -190,6 +191,45 @@ def test_map_files(admin: Api) -> None:
     unknown = admin.expect("GET", f"{path}/notes.yaml", expected=404).json()
     assert unknown["code"] == "EXCHANGE_FILE_NOT_FOUND"
     assert admin.status("GET", f"{path}/Map.YAML") == 422
+
+
+@pytest.mark.e2e
+def test_map_changes(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    change = {
+        "action": "add",
+        "target": {"ref": "xpm:point:clinic"},
+        "value": {"lane": "patient", "name": "Правка в листе"},
+        "expected_version": view["version"],
+        "seen_load": view["folder"]["loaded"]["at"],
+        "request_id": str(uuid.uuid4()),
+    }
+    done = admin.expect("POST", f"{path}/changes", json=change, expected=200).json()["data"]
+    [item] = done["items"]
+
+    query = urlencode({"ref": item["ref"], "order": "desc"})
+    listed = admin.expect("GET", f"{path}/changes?{query}", expected=200).json()
+    data = listed["data"]
+    summary = (data["map"], data["version"], data["counts"]["matched"])
+    assert summary == ("clinic", done["version"], 1)
+    [own] = data["changes"]
+    signed = admin.me().name
+    assert (own["n"], own["by"], own["action"], own["state"]) == (done["n"], signed, "add", None)
+    assert own["items"] == done["items"]
+    assert own["decides"] == [] and "decided" not in own
+    assert (listed["page"], listed["size"]) == (1, 20)
+
+    newest = admin.expect("GET", f"{path}/changes?order=desc&size=1", expected=200).json()["data"]
+    assert newest["counts"]["matched"] == done["version"], "without a filter every change matches"
+    assert [c["n"] for c in newest["changes"]] == [done["version"]]
+    pending = urlencode({"state": "допущение,столкновение"})
+    unresolved = admin.expect("GET", f"{path}/changes?{pending}", expected=200).json()["data"]
+    assert unresolved["counts"]["matched"] == unresolved["counts"]["pending"]
+    refused = urlencode({"state": "черновик"})
+    admin.expect("GET", f"{path}/changes?{refused}", expected=422)
 
 
 @pytest.mark.e2e

@@ -33,8 +33,9 @@ var TrustedErrors = map[string][]error{
 	"Record": {
 		ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch, ErrRequestReused,
 	},
-	"Replay":   {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
-	"Recorded": {ErrNotFound, ErrRequestReused},
+	"Replay":      {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
+	"Recorded":    {ErrNotFound, ErrRequestReused},
+	"ListChanges": {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -61,6 +62,20 @@ func (t *Trusted) SaveJournal(ctx context.Context, j *Journal) error {
 // Journal — журнал карты slug проекта: версия, неразобранные правки и занятые элементы.
 func (t *Trusted) Journal(ctx context.Context, projectID, slug string) (*Journal, error) {
 	return t.d.Journals.Get(ctx, projectID, slug)
+}
+
+// ListChanges — правки журнала карты slug проекта по отбору s страницей, со счётчиками всего журнала; правки из базы без
+// элементов берут их из файла правок журнала.
+func (t *Trusted) ListChanges(ctx context.Context, projectID, slug string, s Selection) (*Listing, error) {
+	j, err := t.d.Journals.Get(ctx, projectID, slug)
+	if err == nil {
+		err = withItems(j, t.d.Codec)
+	}
+	if err != nil {
+		return nil, err
+	}
+	listing := j.Select(s)
+	return &listing, nil
 }
 
 // Heads — журналы карт slugs проекта без правок по slug: версия, последняя правка и число неразобранных — те же, что
