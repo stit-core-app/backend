@@ -2901,8 +2901,8 @@ internal/domain/xpm/document.go
 
 ## xpm-15 document — badIDs: повтор id принят
 internal/domain/xpm/document.go
-- case slices.Contains(ids[:i], id):
-+ case slices.Contains(ids[:i], id) && false:
+- case seen[id]:
++ case seen[id] && false:
 
 ## xpm-16 policy — idPattern: id с дефиса принят
 internal/domain/xpm/policy.go
@@ -2926,8 +2926,8 @@ internal/domain/xpm/policy.go
 
 ## xpm-20 document — broken: каналы не проверяются
 internal/domain/xpm/document.go
-- id == "" || slices.Contains(d.Channels, id), id) }
-+ id == "" || slices.Contains(d.Channels, id) || true, id) }
+- id == "" || channels[id], id) }
++ id == "" || channels[id] || true, id) }
 
 ## xpm-21 document — broken: ссылки на узлы не проверяются
 internal/domain/xpm/document.go
@@ -3077,15 +3077,15 @@ internal/domain/xpm/infra/mapfile/mapfile.go
 - if misplaced := f.misplaced(); len(misplaced) > 0 {
 + if misplaced := f.misplaced(); len(misplaced) > 1 {
 
-## xpm-51 mapfile — textOr: объект разбирается без проверки ключей
+## xpm-51 mapfile — textOr: объект не разбирается
 internal/domain/xpm/infra/mapfile/mapfile.go
-- err = strict(data, t.Object)
-+ err = yaml.Unmarshal(data, t.Object)
+- return unmarshal(t.Object)
++ return nil
 
 ## xpm-52 mapfile — textOr: строка — тоже объект
 internal/domain/xpm/infra/mapfile/mapfile.go
-- if n.Kind == yaml.ScalarNode {
-+ if n.Kind == yaml.MappingNode {
+- if err := unmarshal(&t.Text); !errors.As(err, &typeErr) {
++ if err := unmarshal(&t.Text); errors.As(err, &typeErr) {
 
 ## xpm-53 mapfile — notFor: пристыковка точки принята
 internal/domain/xpm/infra/mapfile/document.go
@@ -3327,8 +3327,8 @@ internal/domain/journal/entity.go
 
 ## journal-29 entity — Locked: элементы повторяются
 internal/domain/journal/entity.go
-- if !slices.Contains(out, r) {
-+ if !slices.Contains(out, r) || true {
+- if !seen[r] {
++ if !seen[r] || true {
 
 ## journal-30 entity — Locked: занятыми считаются все правки
 internal/domain/journal/entity.go

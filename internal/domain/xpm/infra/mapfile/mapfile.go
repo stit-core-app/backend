@@ -48,23 +48,22 @@ func strict(data []byte, v any) error {
 	return nil
 }
 
-// textOr — поле схемы «строка или объект» (oneOf): объект разбирается так же строго, как файл, — Decode узла лишних
-// ключей сам не проверяет.
+// textOr — поле схемы «строка или объект» (oneOf). Узел разбирает декодер файла: объект строг к лишним ключам, якорь
+// вне объекта и слияние «<<» находятся, а псевдоним на объект идёт в счёт предела раздувания декодера и не копирует
+// строк.
 type textOr[T any] struct {
 	Text   string
 	Object *T
 }
 
-func (t *textOr[T]) UnmarshalYAML(n *yaml.Node) error {
-	if n.Kind == yaml.ScalarNode {
-		return n.Decode(&t.Text)
+// UnmarshalYAML — форма с функцией разбора: только она отдаёт узел декодеру файла, Decode узла завёл бы новый.
+func (t *textOr[T]) UnmarshalYAML(unmarshal func(any) error) error {
+	var typeErr *yaml.TypeError
+	if err := unmarshal(&t.Text); !errors.As(err, &typeErr) {
+		return err
 	}
-	data, err := yaml.Marshal(n)
-	if err == nil {
-		t.Object = new(T)
-		err = strict(data, t.Object)
-	}
-	return err
+	t.Object = new(T)
+	return unmarshal(t.Object)
 }
 
 type file struct {

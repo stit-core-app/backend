@@ -112,10 +112,11 @@ func (j *Journal) Pending() []Change {
 
 // Locked — адреса элементов неразобранных правок без повторов, по порядку журнала: их меняет только разбор.
 func (j *Journal) Locked() []string {
-	out := []string{}
+	out, seen := []string{}, map[string]bool{}
 	for _, c := range j.Pending() {
 		for _, r := range c.Refs {
-			if !slices.Contains(out, r) {
+			if !seen[r] {
+				seen[r] = true
 				out = append(out, r)
 			}
 		}

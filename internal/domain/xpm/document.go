@@ -121,13 +121,15 @@ func (d MapDocument) invalid() []string {
 // badIDs — id не по образцу и повторы в списке.
 func badIDs(list string, ids []string) []string {
 	var out []string
-	for i, id := range ids {
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
 		switch {
 		case !idPattern.MatchString(id):
 			out = append(out, fmt.Sprintf("%s: id %q", list, id))
-		case slices.Contains(ids[:i], id):
+		case seen[id]:
 			out = append(out, fmt.Sprintf("%s: id %s repeats", list, id))
 		}
+		seen[id] = true
 	}
 	return out
 }
@@ -140,9 +142,12 @@ func (d MapDocument) broken() []string {
 			rows[l.ID][r.ID] = true
 		}
 	}
-	nodes := map[string]bool{}
+	nodes, channels := map[string]bool{}, map[string]bool{}
 	for _, n := range d.Nodes {
 		nodes[n.ID] = true
+	}
+	for _, c := range d.Channels {
+		channels[c] = true
 	}
 	var out []string
 	missing := func(who, what string, ok bool, id string) {
@@ -150,7 +155,7 @@ func (d MapDocument) broken() []string {
 			out = append(out, fmt.Sprintf("%s: no %s %s", who, what, id))
 		}
 	}
-	channel := func(who, id string) { missing(who, "channel", id == "" || slices.Contains(d.Channels, id), id) }
+	channel := func(who, id string) { missing(who, "channel", id == "" || channels[id], id) }
 	node := func(who, id string) { missing(who, "node", id == "" || nodes[id], id) }
 	for _, l := range d.Lanes {
 		for _, r := range l.Rows {

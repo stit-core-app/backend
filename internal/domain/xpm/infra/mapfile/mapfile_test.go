@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -193,4 +195,43 @@ func TestParse_FormatVersion(t *testing.T) {
 
 	require.ErrorIs(t, err, xpm.ErrFormatVersionMismatch)
 	require.NotErrorIs(t, err, xpm.ErrInvalidMap)
+}
+
+// Якорь вне объекта поля «строка или объект» — псевдоним значения и слияние «<<» — разбор принимает, как утилита слоя.
+func TestParse_AnchorsOutsideObject(t *testing.T) {
+	t.Parallel()
+	data := strings.NewReplacer(
+		"    name: Пациент\n", "    name: &who Пациент\n",
+		"      - text: Номер полиса\n", "      - &policy\n        text: Номер полиса\n",
+		"    means:\n", "      - text: *who\n      - <<: *policy\n        text: Полис\n    means:\n",
+	).Replace(base)
+	require.NotEqual(t, base, data)
+
+	doc, err := mapfile.New().Parse([]byte(data))
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"web", "web", "web"}, doc.Nodes[0].Channels, "the merged object keeps its channel")
+}
+
+// Псевдоним на объект поля «строка или объект» не копирует текст: десятки тысяч ссылок на объект с длинным текстом
+// разбираются в пределах памяти и времени. Тест не параллельный: счётчик выделенной памяти — общий на процесс.
+func TestParse_AliasBloat(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("    in:\n      - &o {text: \"" + strings.Repeat("я", 8<<10) + "\", nature: данные}\n")
+	for range 20000 {
+		b.WriteString("      - *o\n")
+	}
+	data := strings.Replace(base, "    in:\n      - Желание попасть к врачу\n", b.String(), 1)
+	require.NotEqual(t, base, data)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+
+	_, err := mapfile.New().Parse([]byte(data))
+
+	elapsed := time.Since(start)
+	runtime.ReadMemStats(&after)
+	require.NoError(t, err)
+	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(64<<20), "bytes allocated by the parse")
+	require.Less(t, elapsed, 10*time.Second)
 }
