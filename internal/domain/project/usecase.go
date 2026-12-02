@@ -47,6 +47,9 @@ type StrategyFork interface {
 	// Check — карта slug форка проверена утилитой слоя: находки и файлы карты по порядку MapFiles — те, что видела
 	// утилита; ошибки среди находок — ещё и ErrLayerCheckFailed.
 	Check(ctx context.Context, strategy, slug string) ([]Finding, []MapFile, error)
+	// CheckEdit — карта slug форка проверена утилитой слоя, а файлы её папки edited — свои, не форка: находки; ошибки
+	// среди них — ещё и ErrLayerCheckFailed.
+	CheckEdit(ctx context.Context, strategy, slug string, edited []MapFile) ([]Finding, error)
 }
 
 type Authorizer interface {

@@ -39,6 +39,74 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
 }
 
+// EditMap provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EditMap")
+	}
+
+	var r0 *exchange.EditMapOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.EditMapInput) (*exchange.EditMapOutput, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.EditMapInput) *exchange.EditMapOutput); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.EditMapOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.EditMapInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_EditMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EditMap'
+type MockUsecase_EditMap_Call struct {
+	*mock.Call
+}
+
+// EditMap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.EditMapInput
+func (_e *MockUsecase_Expecter) EditMap(ctx interface{}, in interface{}) *MockUsecase_EditMap_Call {
+	return &MockUsecase_EditMap_Call{Call: _e.mock.On("EditMap", ctx, in)}
+}
+
+func (_c *MockUsecase_EditMap_Call) Run(run func(ctx context.Context, in exchange.EditMapInput)) *MockUsecase_EditMap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.EditMapInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.EditMapInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_EditMap_Call) Return(editMapOutput *exchange.EditMapOutput, err error) *MockUsecase_EditMap_Call {
+	_c.Call.Return(editMapOutput, err)
+	return _c
+}
+
+func (_c *MockUsecase_EditMap_Call) RunAndReturn(run func(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error)) *MockUsecase_EditMap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetMap provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) GetMap(ctx context.Context, projectID string, slug string) (*exchange.MapView, error) {
 	ret := _mock.Called(ctx, projectID, slug)

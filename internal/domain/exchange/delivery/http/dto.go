@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
@@ -125,6 +126,56 @@ type ExchangeMapView struct {
 	Order   ExchangeOrderView    `json:"order"`
 	Pending []ExchangeChangeView `json:"pending"`
 	Locked  []string             `json:"locked"`
+}
+
+type ExchangeEditMapInput struct {
+	ID   string `doc:"ID проекта"                        maxLength:"64"  path:"id"`
+	Map  string `doc:"Папка карты в docs/xpm"            maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+	Body struct {
+		Action          string               `json:"action"           doc:"Действие над элементом — slug словаря действий"                                                                                                                                                                                  enum:"add,edit,remove,connect,move,undo"`
+		Target          ExchangeChangeTarget `json:"target"`
+		Value           json.RawMessage      `json:"value,omitempty"  doc:"Значение действия по схеме слоя: элемент без id, значение поля, линия, место узла, сосед дорожки или номер отменяемой правки"`
+		ExpectedVersion int                  `json:"expected_version" doc:"Версия журнала карты, которую видел кабинет: version из getMap или из ответа прошлой правки"                                                                                                                                     minimum:"0"`
+		SeenLoad        *time.Time           `json:"seen_load"        doc:"Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали"`
+		RequestID       string               `json:"request_id"       doc:"Ключ запроса — новый UUID на правку: повтор с ним отдаёт записанную правку"                                                                                                                                                      format:"uuid"`
+	}
+}
+
+type ExchangeChangeTarget struct {
+	Ref   string `json:"ref"             doc:"Адрес элемента xpm:<вид>:<карта>/<id>; новый элемент — без id, карта целиком — xpm:map:<карта>"                                                          maxLength:"200" minLength:"1"`
+	Field string `json:"field,omitempty" doc:"Поле первого уровня элемента; без поля — элемент целиком"                                                                                                maxLength:"64"`
+}
+
+type ExchangeEditMapOutput struct {
+	Body struct {
+		Data ExchangeChangeResultView `json:"data"`
+	}
+}
+
+type ExchangeChangeResultView struct {
+	N       int                      `json:"n"       doc:"Номер правки в журнале карты"`
+	Version int                      `json:"version" doc:"Версия журнала после правки — expected_version следующей"`
+	State   *string                  `json:"state"   doc:"Статус правки: у правки человека — null"`
+	Items   []ExchangeChangeItemView `json:"items"   doc:"Элементы правки по порядку: адрес, поле, вид и значения до и после"`
+}
+
+type ExchangeChangeItemView struct {
+	Ref    string          `json:"ref"`
+	Field  string          `json:"field,omitempty"`
+	Op     string          `json:"op"               enum:"добавление,изменение,удаление,перестановка"`
+	Before json.RawMessage `json:"before,omitempty" doc:"Значение до: нет — у добавления; у перестановки — сосед слева, null — первая"`
+	After  json.RawMessage `json:"after,omitempty"  doc:"Значение после: нет — у удаления; у перестановки — сосед слева, null — первая"`
+}
+
+func (v *ExchangeChangeResultView) FromOutput(o *exchange.EditMapOutput) {
+	v.N, v.Version = o.N, o.Version
+	if o.State != "" {
+		v.State = &o.State
+	}
+	v.Items = make([]ExchangeChangeItemView, len(o.Items))
+	for i, it := range o.Items {
+		v.Items[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
+	}
 }
 
 func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {

@@ -16,6 +16,7 @@ type Usecase interface {
 	LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error)
 	ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error)
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
+	EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error)
 }
 
 type Handler struct {
@@ -53,6 +54,26 @@ func Register(api huma.API, h *Handler) {
 		Summary:     "Карта проекта целиком",
 		Description: "Снимок файла map.yaml как есть, порядок списков, версия, неразобранные правки и занятые ими элементы.",
 	})), h.getMap)
+
+	huma.Register(api, editMapErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "editMap",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/changes",
+		Tags:        []string{"maps"},
+		Summary:     "Правка карты человеком",
+		Description: "Действие над элементом карты — одна правка журнала с подписью учётной записи. Адрес элемента — " +
+			"xpm:<вид>:<карта>/<id>, паспорт, линии и легенда — поля xpm:map:<карта>; поле — первого уровня, значение — " +
+			"по схеме слоя map.schema.json. add — новый элемент в конце своего списка: адрес вида без id — id даёт " +
+			"сервер (узлам — следующий номер вида: 1, Т1, С1; зонам и коридорам — z1, k1; дорожкам, этапам и каналам — " +
+			"имя латиницей), value — элемент без id. edit — новое значение поля, null — поле снимается. remove — " +
+			"элемент (узел — вместе с его линиями) или поле. connect — линия value {from, to, type, …} в конце поля " +
+			"links карты, адрес — карта. move — узел на место value {lane, row, at}: null снимает поле, на другой " +
+			"дорожке ряд без нового значения снимается; дорожка — за соседа слева по файлу, value — его id, null — " +
+			"первой. undo — отмена своей последней правки на карте, адрес — карта, value — её номер. Ответ — номер, " +
+			"статус и элементы правки и версия журнала после неё: у connect — поле links целиком, у узла в move — только " +
+			"изменённые поля места. Карту, начатую файлами, перед правкой переносит правка pull с отметкой загрузки. " +
+			"Итог проверяет утилита слоя образа на снимке форка с картой и журналом правки.",
+	})), h.editMap)
 }
 
 func (h *Handler) loadProject(ctx context.Context, in *ExchangeLoadInput) (*ExchangeLoadOutput, error) {
@@ -76,6 +97,19 @@ func (h *Handler) listMaps(ctx context.Context, in *ExchangeMapsInput) (*Exchang
 	for i, m := range list {
 		out.Body.Data[i].FromCard(m)
 	}
+	return out, nil
+}
+
+func (h *Handler) editMap(ctx context.Context, in *ExchangeEditMapInput) (*ExchangeEditMapOutput, error) {
+	edited, err := h.uc.EditMap(ctx, exchange.EditMapInput{
+		ProjectID: in.ID, Slug: in.Map, Action: in.Body.Action, Ref: in.Body.Target.Ref, Field: in.Body.Target.Field,
+		Value: in.Body.Value, Expected: in.Body.ExpectedVersion, Seen: in.Body.SeenLoad, RequestID: in.Body.RequestID,
+	})
+	if err != nil {
+		return nil, exchangeErrors.Map(err)
+	}
+	out := &ExchangeEditMapOutput{}
+	out.Body.Data.FromOutput(edited)
 	return out, nil
 }
 
@@ -114,6 +148,7 @@ var (
 	idTakenRule         = httpkit.ErrorRule{Err: exchange.ErrIDTaken, Status: http.StatusConflict, Code: "EXCHANGE_ID_TAKEN", Detail: "Этот id уже есть в карте или был у удалённого элемента: id не переиспользуется. Выберите другой id."}
 	nothingChangedRule  = httpkit.ErrorRule{Err: exchange.ErrNothingChanged, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_NOTHING_CHANGED", Detail: "Правка ничего не меняет: значение то же или поля и так нет. Измените значение или не отправляйте правку."}
 	mapStableRule       = httpkit.ErrorRule{Err: exchange.ErrMapStable, Status: http.StatusConflict, Code: "EXCHANGE_MAP_STABLE", Detail: "Карта устойчивая, её не правят. Верните карту в работу и повторите правку."}
+	editCheckFailedRule = httpkit.ErrorRule{Err: exchange.ErrEditCheckFailed, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_EDIT_CHECK_FAILED", Detail: "Утилита слоя нашла бы в карте после правки ошибки — правка не записана. Проверьте правку по правилам слоя и повторите её."}
 	invalidResultRule   = httpkit.ErrorRule{Err: exchange.ErrInvalidResult, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_RESULT", Detail: "После правки карта была бы не по схеме слоя: поле или значение не той формы. Проверьте значение по схеме карты и повторите правку."}
 	linkExistsRule      = httpkit.ErrorRule{Err: exchange.ErrLinkExists, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_LINK_EXISTS", Detail: "Между этими узлами линия уже есть: между парой узлов линия одна. Измените ту линию или соедините другие узлы."}
 	elementChangedRule  = httpkit.ErrorRule{Err: exchange.ErrElementChanged, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_CHANGED", Detail: "Элемент изменили после вашей правки: отмена затёрла бы это изменение. Поправьте элемент новой правкой."}
@@ -123,10 +158,16 @@ var (
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, agentEditsRule, requestIDRule, noSignatureRule, staleVersionRule, elementLockedRule,
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
-		mapStableRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule, authgate.ForbiddenRule)
+		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
+		authgate.ForbiddenRule)
 
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
+	editMapErrors  = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
+		invalidFilesRule, agentEditsRule, requestIDRule, noSignatureRule, staleVersionRule, elementLockedRule, readOnlyRule,
+		filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule, mapStableRule,
+		editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
+		authgate.ForbiddenRule)
 )

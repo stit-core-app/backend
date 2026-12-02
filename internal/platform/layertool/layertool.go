@@ -132,13 +132,33 @@ func (t *Tool) Check(ctx context.Context, fork, slug string, names []string) ([]
 	if err != nil {
 		return nil, nil, err
 	}
-	findings, files, err := t.check(ctx, r, slug, names)
+	findings, files, err := t.check(ctx, r, slug, names, nil)
 	return findings, files, errors.Join(err, r.Close())
 }
 
+// CheckEdit — check --json утилиты по карте slug форка, в снимке которой файлы папки карты edited — свои, а не форка:
+// так проверяется правка из базы, которой на диске ещё нет. Код 1 утилиты — находки вместе с ErrLayerCheckFailed.
+func (t *Tool) CheckEdit(ctx context.Context, fork, slug string, edited []File) ([]Finding, error) {
+	if !validSlug(slug) {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
+	}
+	folder := path.Join("docs/xpm", slug)
+	for _, f := range edited {
+		if f.Absent || path.Clean(f.Name) != f.Name || path.Dir(f.Name) != folder {
+			return nil, fmt.Errorf("layertool: %s: not a file of the map folder %s", f.Name, folder)
+		}
+	}
+	r, err := t.openFork(fork)
+	if err != nil {
+		return nil, err
+	}
+	findings, _, err := t.check(ctx, r, slug, nil, edited)
+	return findings, errors.Join(err, r.Close())
+}
+
 // check — утилита на снимке: она идёт по ссылкам и читает файлы рядом с картой, а в снимке — только обычные файлы
-// форка, которые никто не подменит, пока она работает.
-func (t *Tool) check(ctx context.Context, r *os.Root, slug string, names []string) ([]Finding, []File, error) {
+// форка, которые никто не подменит, пока она работает, и файлы edited вместо них.
+func (t *Tool) check(ctx context.Context, r *os.Root, slug string, names []string, edited []File) ([]Finding, []File, error) {
 	if err := t.verify(ctx, r); err != nil {
 		return nil, nil, err
 	}
@@ -146,17 +166,20 @@ func (t *Tool) check(ctx context.Context, r *os.Root, slug string, names []strin
 	if err != nil {
 		return nil, nil, fmt.Errorf("layertool: snapshot: %w", err)
 	}
-	findings, files, err := t.run(ctx, r, dir, slug, names)
+	findings, files, err := t.run(ctx, r, dir, slug, names, edited)
 	return findings, files, errors.Join(err, os.RemoveAll(dir))
 }
 
-func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string, names []string) ([]Finding, []File, error) {
+func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string, names []string, edited []File) ([]Finding, []File, error) {
 	s := &snapshot{fork: r, dir: dir, maxFile: t.cfg.MaxFile, room: t.cfg.MaxSnapshot, read: map[string][]byte{}}
 	if err := s.take(slug); err != nil {
 		return nil, nil, err
 	}
 	files, err := s.files(names)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.replace(edited); err != nil {
 		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, t.cfg.Timeout)
@@ -366,6 +389,16 @@ func (s *snapshot) files(names []string) ([]File, error) {
 		out = append(out, File{Name: name, Data: data, Absent: !ok})
 	}
 	return out, nil
+}
+
+// replace — файлы edited в снимке вместо файлов форка: папку карты снимок уже завёл.
+func (s *snapshot) replace(edited []File) error {
+	for _, f := range edited {
+		if err := os.WriteFile(filepath.Join(s.dir, filepath.FromSlash(f.Name)), f.Data, 0o600); err != nil {
+			return fmt.Errorf("layertool: snapshot: %w", err)
+		}
+	}
+	return nil
 }
 
 func (s *snapshot) copyIfExists(name string) error {

@@ -37,6 +37,12 @@ type ucMocks struct {
 // newUC — usecase на строгих моках портов и настоящей policy: вызов, которого кейс не ждёт, — провал.
 func newUC(t *testing.T) (*exchange.Usecase, ucMocks) {
 	t.Helper()
+	return newLoggedUC(t, logkit.Nop())
+}
+
+// newLoggedUC — newUC с логгером log: кейс проверяет, что попало в лог.
+func newLoggedUC(t *testing.T, log logkit.Logger) (*exchange.Usecase, ucMocks) {
+	t.Helper()
 	m := ucMocks{
 		mocks.NewMockStrategy(t), mocks.NewMockFolders(t), mocks.NewMockMapRestorer(t), mocks.NewMockJournalRestorer(t),
 		mocks.NewMockMapReader(t), mocks.NewMockJournalReader(t), mocks.NewMockMapEditor(t), mocks.NewMockJournalWriter(t),
@@ -46,7 +52,7 @@ func newUC(t *testing.T) (*exchange.Usecase, ucMocks) {
 		Strategy: m.strategy, Folders: m.folders, Maps: m.maps, Journals: m.journals, MapRead: m.mapRead, Journal: m.journal,
 		Editor: m.editor, Changes: m.changes, Signatures: m.signatures,
 		Tx:    pgtest.Identity{},
-		Clock: clockkit.NewFixed(now), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
+		Clock: clockkit.NewFixed(now), Policy: exchange.NewPolicy(), Log: log,
 	})
 	return uc, m
 }

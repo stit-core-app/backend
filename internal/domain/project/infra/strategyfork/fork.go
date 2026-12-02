@@ -79,23 +79,48 @@ func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Find
 		return nil, nil, errNoProjects
 	}
 	found, files, err := f.tool.Check(ctx, strategy, slug, project.MapFiles(slug))
+	out, err := checked(found, err)
+	if err != nil {
+		return out, nil, err
+	}
+	return out, mapFiles(files), nil
+}
+
+// CheckEdit — карта slug форка проверена утилитой слоя с файлами папки карты edited вместо файлов форка: находки;
+// ошибки среди них — ещё и ErrLayerCheckFailed.
+func (f *Fork) CheckEdit(ctx context.Context, strategy, slug string, edited []project.MapFile) ([]project.Finding, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	files := make([]layertool.File, len(edited))
+	for i, file := range edited {
+		files[i] = layertool.File{Name: file.Name, Data: file.Data, Absent: file.Absent}
+	}
+	found, err := f.tool.CheckEdit(ctx, strategy, slug, files)
+	return checked(found, err)
+}
+
+// checked — находки и отказ утилиты в типах домена: находки есть у проверки, которая прошла или нашла в карте ошибки.
+func checked(found []layertool.Finding, err error) ([]project.Finding, error) {
+	switch {
+	case err == nil, errors.Is(err, layertool.ErrLayerCheckFailed):
+	case errors.Is(err, layertool.ErrLayerUtilityFailed):
+		return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
+	case errors.Is(err, layertool.ErrFormatVersionMismatch):
+		return nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
+	case errors.Is(err, layertool.ErrInvalidSlug):
+		return nil, fmt.Errorf("%w: %w", project.ErrInvalidMapFolder, err)
+	default:
+		return nil, forkErr(err)
+	}
 	out := make([]project.Finding, 0, len(found))
 	for _, x := range found {
 		out = append(out, project.Finding{Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File})
 	}
-	switch {
-	case err == nil:
-		return out, mapFiles(files), nil
-	case errors.Is(err, layertool.ErrLayerCheckFailed):
-		return out, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
-	case errors.Is(err, layertool.ErrLayerUtilityFailed):
-		return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
-	case errors.Is(err, layertool.ErrFormatVersionMismatch):
-		return nil, nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
-	case errors.Is(err, layertool.ErrInvalidSlug):
-		return nil, nil, fmt.Errorf("%w: %w", project.ErrInvalidMapFolder, err)
+	if err != nil {
+		return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
 	}
-	return nil, nil, forkErr(err)
+	return out, nil
 }
 
 // mapFiles — файлы форка в файлы карты домена.

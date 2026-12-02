@@ -44,6 +44,8 @@ var (
 	ErrNothingChanged = errors.New("exchange: the edit changes nothing")
 	// ErrMapStable — карта устойчивая: её правят, когда вернут в работу.
 	ErrMapStable = errors.New("exchange: map is stable")
+	// ErrEditCheckFailed — утилита слоя нашла ошибки в карте после правки: правка не записана.
+	ErrEditCheckFailed = errors.New("exchange: layer check found errors in the edited map")
 	// ErrInvalidResult — после правки карта не по схеме слоя.
 	ErrInvalidResult = errors.New("exchange: the edited map is not by the layer schema")
 	// ErrBrokenReference — правка рвёт ссылку внутри карты: на удаляемое ссылаются или новое ссылается на то, чего нет.

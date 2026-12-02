@@ -72,6 +72,22 @@ func TestTrusted_CheckMap(t *testing.T) {
 	require.Equal(t, files, read)
 }
 
+// Правка проверяется на снимке форка проекта: файл карты и файл правок — из правки, находки — как есть.
+func TestTrusted_CheckMapEdit(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	findings := []project.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().CheckEdit(mock.Anything, resolved, "clinic", []project.MapFile{
+		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Data: []byte("context: 1\n")},
+	}).Return(findings, nil).Once()
+
+	got, err := tr.CheckMapEdit(context.Background(), "p1", "clinic", []byte("xpm: 4\n"), []byte("context: 1\n"))
+
+	require.NoError(t, err)
+	require.Equal(t, findings, got)
+}
+
 // Папки карт проекта — из базы, когда проект есть.
 func TestTrusted_ListMapFolders(t *testing.T) {
 	t.Parallel()
@@ -245,6 +261,26 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(nil, nil, outcome).Once()
 				_, _, err := tr.CheckMap(context.Background(), "p1", "clinic")
+				return err
+			}},
+		},
+		"CheckMapEdit": {
+			{nil, func(t *testing.T, _ error) error {
+				tr, _ := newTrusted(t)
+				_, err := tr.CheckMapEdit(context.Background(), "p1", "../etc", nil, nil)
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.CheckMapEdit(context.Background(), "p1", "clinic", nil, nil)
+				return err
+			}},
+			{checkErrs, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().CheckEdit(mock.Anything, resolved, "clinic", mock.Anything).Return(nil, outcome).Once()
+				_, err := tr.CheckMapEdit(context.Background(), "p1", "clinic", nil, nil)
 				return err
 			}},
 		},

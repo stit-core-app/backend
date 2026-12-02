@@ -1,12 +1,28 @@
-"""Карты КПО из учебного форка: подключить проект, загрузить карты из файлов, прочитать по API.
+"""Карты КПО из учебного форка: подключить проект, загрузить карты из файлов, прочитать и править.
 
 Учебный форк смонтирован в стек e2e как /projects/strategy (test/stack/compose.service.yml),
-загрузка проверяет карту утилитой слоя образа.
+загрузка и итог правки проверяет утилита слоя образа.
 """
+
+import uuid
 
 import pytest
 
 from client.http import Api
+
+
+def clinic_project(admin: Api) -> str:
+    """ID проекта учебного форка: у форка один проект — его подключил соседний тест или этот."""
+    found = admin.expect("GET", "/api/projects?org=e2e-clinic", expected=200).json()["data"]
+    if found:
+        return str(found[0]["id"])
+    created = admin.expect(
+        "POST",
+        "/api/projects",
+        json={"org": "e2e-clinic", "name": "Клиника", "strategy": "/projects/strategy"},
+        expected=200,
+    ).json()["data"]
+    return str(created["id"])
 
 
 @pytest.mark.e2e
@@ -38,3 +54,46 @@ def test_connect_load_read_maps(admin: Api) -> None:
     assert "xpm: 4" in one["source"]
     assert one["order"]["nodes"]
     assert admin.status("GET", f"/api/projects/{pid}/maps/absent") == 404
+
+
+@pytest.mark.e2e
+def test_edit_map(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    change = {
+        "action": "add",
+        "target": {"ref": "xpm:point:clinic"},
+        "value": {"lane": "patient", "name": "Звонок пациента"},
+        "expected_version": view["version"],
+        "seen_load": view["folder"]["loaded"]["at"],
+        "request_id": str(uuid.uuid4()),
+    }
+
+    done = admin.expect("POST", f"{path}/changes", json=change, expected=200).json()["data"]
+    assert done["state"] is None
+    assert done["version"] > view["version"]
+    [item] = done["items"]
+    assert item["op"] == "добавление"
+    assert item["after"]["name"] == "Звонок пациента"
+    assert item["ref"] == f"xpm:point:clinic/{item['after']['id']}"
+
+    again = admin.expect("POST", f"{path}/changes", json=change, expected=200).json()["data"]
+    assert again == done
+
+    stale = {**change, "request_id": str(uuid.uuid4())}
+    refused = admin.expect("POST", f"{path}/changes", json=stale, expected=409).json()
+    assert refused["code"] == "EXCHANGE_STALE_VERSION"
+    blind = {
+        **change,
+        "expected_version": done["version"],
+        "seen_load": None,
+        "request_id": str(uuid.uuid4()),
+    }
+    refused = admin.expect("POST", f"{path}/changes", json=blind, expected=409).json()
+    assert refused["code"] == "EXCHANGE_MAP_VIEW_STALE"
+
+    edited = admin.expect("GET", path, expected=200).json()["data"]
+    assert edited["version"] == done["version"]
+    assert "Звонок пациента" in edited["source"]

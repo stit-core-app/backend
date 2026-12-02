@@ -25,6 +25,9 @@ type Strategy interface {
 	// Check — находки утилиты слоя и файлы карты того же чтения, что видела утилита; ошибки среди находок — ещё и
 	// ErrLayerCheckFailed.
 	Check(ctx context.Context, projectID, slug string) ([]Finding, []File, error)
+	// CheckEdit — карта slug после правки проверена утилитой слоя на снимке форка, где файл карты — source, а файл
+	// правок — changes: находки; ошибки среди них — ещё и ErrEditCheckFailed.
+	CheckEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]Finding, error)
 }
 
 // Folders — папки карт проекта в базе.
@@ -83,6 +86,8 @@ type JournalWriter interface {
 	// Record дописывает правки в журнал карты под замком строки в транзакции вызывающего и отдаёт последнюю — правку
 	// запроса; повтор ключа запроса отдаёт правку, записанную по нему.
 	Record(ctx context.Context, in RecordInput) (*EditMapOutput, error)
+	// File — файл правок карты slug проекта в транзакции вызывающего: с правками, которые она записала.
+	File(ctx context.Context, projectID, slug string) ([]byte, error)
 }
 
 // Signatures — подпись правки человека: имя его учётной записи.

@@ -21,6 +21,7 @@ import (
 type utility struct {
 	Stdout string `json:"stdout"`
 	Exit   int    `json:"exit"`
+	Echo   bool   `json:"echo"` // находка, чей текст — карта, которую получила утилита
 }
 
 func TestMain(m *testing.M) {
@@ -37,7 +38,19 @@ func runUtility(script string) int {
 	if err != nil || json.Unmarshal(data, &u) != nil {
 		return 3
 	}
-	os.Stdout.WriteString(u.Stdout)
+	out := u.Stdout
+	if u.Echo {
+		text, err := os.ReadFile(os.Args[len(os.Args)-1])
+		if err != nil {
+			return 3
+		}
+		echo, err := json.Marshal([]map[string]string{{"map": "clinic", "code": "XPM-ECHO", "severity": "info", "message": string(text), "file": "map.yaml"}})
+		if err != nil {
+			return 3
+		}
+		out = string(echo)
+	}
+	os.Stdout.WriteString(out)
 	return u.Exit
 }
 
@@ -120,5 +133,30 @@ func TestCheck_Refused(t *testing.T) {
 	none, err := strategyfork.New(layertool.Config{})
 	require.NoError(t, err)
 	_, _, err = none.Check(t.Context(), "/projects/strategy", "clinic")
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}
+
+// Правка проверяется на снимке с файлами правки: утилита читает карту правки; ошибки — находки и ErrLayerCheckFailed,
+// папка не по образцу и форк без папки проектов — свои sentinel домена.
+func TestCheckEdit(t *testing.T) {
+	t.Parallel()
+	f, fork := checkFork(t, utility{Echo: true})
+	edited := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n# правка\n")}}
+
+	got, err := f.CheckEdit(t.Context(), fork, "clinic", edited)
+
+	require.NoError(t, err)
+	require.Equal(t, []project.Finding{{Code: "XPM-ECHO", Severity: "info", Message: "xpm: 4\n# правка\n", File: "map.yaml"}}, got)
+
+	f, fork = checkFork(t, utility{Stdout: "[" + fmt.Sprintf(finding, "error") + "]", Exit: 1})
+	got, err = f.CheckEdit(t.Context(), fork, "clinic", edited)
+	require.ErrorIs(t, err, project.ErrLayerCheckFailed)
+	require.Len(t, got, 1)
+	_, err = f.CheckEdit(t.Context(), fork, "Clinic", edited)
+	require.ErrorIs(t, err, project.ErrInvalidMapFolder)
+
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	_, err = none.CheckEdit(t.Context(), "/projects/strategy", "clinic", edited)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }

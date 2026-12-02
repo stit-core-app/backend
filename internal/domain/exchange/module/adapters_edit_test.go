@@ -84,6 +84,59 @@ func TestProjectAdapter_BeginWriteErrors(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 
+// Итог правки проверяется на снимке форка проекта: файл карты и файл правок — из правки, находки — в типах exchange;
+// ошибки утилиты в карте — ErrEditCheckFailed вместе с находками.
+func TestProjectAdapter_CheckEdit(t *testing.T) {
+	t.Parallel()
+	a, m := newProjectPorts(t)
+	edited := []project.MapFile{
+		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Data: []byte("context: 1\n")},
+	}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Twice()
+	m.fork.EXPECT().CheckEdit(mock.Anything, "/projects/acme", "clinic", edited).Return([]project.Finding{
+		{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "map.yaml"},
+	}, nil).Once()
+	m.fork.EXPECT().CheckEdit(mock.Anything, "/projects/acme", "clinic", edited).Return([]project.Finding{
+		{Code: "XPM-S03", Severity: "error", Message: "нет узла 9", File: "map.yaml"},
+	}, fmt.Errorf("%w: clinic", project.ErrLayerCheckFailed)).Once()
+	ctx := context.Background()
+
+	got, err := a.CheckEdit(ctx, "p1", "clinic", []byte("xpm: 4\n"), []byte("context: 1\n"))
+	require.NoError(t, err)
+	require.Equal(t, []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "map.yaml"}}, got)
+
+	got, err = a.CheckEdit(ctx, "p1", "clinic", []byte("xpm: 4\n"), []byte("context: 1\n"))
+	require.ErrorIs(t, err, exchange.ErrEditCheckFailed)
+	require.Equal(t, []exchange.Finding{{Code: "XPM-S03", Severity: "error", Message: "нет узла 9", File: "map.yaml"}}, got)
+}
+
+// Каждая ошибка CheckMapEdit — свой sentinel exchange: ошибки утилиты в карте — отказ правки, остальное — как у
+// загрузки; сбой — как есть.
+func TestProjectAdapter_CheckEditErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		project.ErrNotFound:              exchange.ErrNotFound,
+		project.ErrInvalidMapFolder:      exchange.ErrInvalidMapFiles,
+		project.ErrStrategyUnavailable:   exchange.ErrStrategyUnavailable,
+		project.ErrOutsideProjects:       exchange.ErrStrategyUnavailable,
+		project.ErrStrategyNotFound:      exchange.ErrStrategyUnavailable,
+		project.ErrUnreadableMapFile:     exchange.ErrInvalidMapFiles,
+		project.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
+		project.ErrLayerCheckFailed:      exchange.ErrEditCheckFailed,
+		project.ErrLayerUtilityFailed:    exchange.ErrLayerUtilityFailed,
+	}
+	for _, err := range project.TrustedErrors["CheckMapEdit"] {
+		want, ok := translated[err]
+		require.True(t, ok, "%v has no translation", err)
+		got := checkEditErr(err)
+		require.ErrorIs(t, got, want, "%v", err)
+		require.NotErrorIs(t, got, err, "%v reaches exchange", err)
+	}
+	failure := errors.New("db down")
+	require.Equal(t, failure, checkEditErr(failure))
+	require.NoError(t, checkEditErr(nil))
+}
+
 // tiny — карта в одну дорожку и одну точку по схеме слоя.
 const tiny = `xpm: 4
 map:
@@ -122,6 +175,7 @@ func TestMapsAdapter_EditMap(t *testing.T) {
 	require.Equal(t, []exchange.ChangeItem{{Ref: "xpm:point:clinic/1", Field: "note", Op: "добавление", After: json.RawMessage(`"со слов"`)}}, got.Items)
 	require.Equal(t, []string{"xpm:lane:clinic/patient", "xpm:point:clinic/1"}, []string{got.Pull[0].Ref, got.Pull[1].Ref},
 		"the journal has the passport only: the rest is pulled")
+	require.Equal(t, tiny+"    note: со слов\n", string(got.Source), "the map file after the edit")
 	require.NoError(t, got.Save(pgkit.WithTestTx(context.Background())))
 }
 
@@ -193,9 +247,13 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	stored := &journal.Journal{ID: "j1", ProjectID: "p1", Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{
 		{N: 1, At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{rename.Ref}, Items: []journal.Item{rename}},
 	}}
-	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Times(3)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Times(4)
 	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, nil).Once()
 	ctx := context.Background()
+
+	file, err := a.File(ctx, "p1", "clinic")
+	require.NoError(t, err)
+	require.Equal(t, stored.Source, file)
 
 	others, err := a.Replay(ctx, "p1", "clinic", "Врач")
 	require.NoError(t, err)
@@ -242,7 +300,7 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 		journal.ErrInvalidJournal:        exchange.ErrInvalidMapFiles,
 		journal.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
 	}
-	for _, method := range []string{"Record", "Replay"} {
+	for _, method := range []string{"Record", "Replay", "Journal"} {
 		for _, err := range journal.TrustedErrors[method] {
 			want, ok := translated[err]
 			require.True(t, ok, "%s: %v has no translation", method, err)
@@ -256,11 +314,13 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 	require.Equal(t, []error{journal.ErrNotFound}, journal.TrustedErrors["Recorded"])
 
 	a, repo, _ := newJournalsPorts(t)
-	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Twice()
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Times(3)
 	repo.EXPECT().Get(mock.Anything, "p2", "clinic").Return(nil, failure).Once()
 	repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Once()
 	ctx := context.Background()
 	_, err := a.Replay(ctx, "p1", "clinic", "Аналитик")
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+	_, err = a.File(ctx, "p1", "clinic")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 	done, err := a.Recorded(ctx, "p1", "clinic", "r1")
 	require.NoError(t, err)

@@ -4,6 +4,7 @@ package module
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,7 +31,9 @@ import (
 
 // memoryFork — форк в памяти: файлы карты clinic по порядку MapFiles и проверка утилитой без находок.
 type memoryFork struct {
-	files map[string][]byte
+	files  map[string][]byte
+	edited [][]project.MapFile // файлы снимков проверки правок по порядку
+	refuse bool                // проверка правки находит в карте ошибки
 }
 
 func (f *memoryFork) Inspect(_ context.Context, path string) (string, error) { return path, nil }
@@ -49,6 +52,15 @@ func (f *memoryFork) ReadMap(_ context.Context, _, slug string) ([]project.MapFi
 func (f *memoryFork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
 	files, err := f.ReadMap(ctx, strategy, slug)
 	return []project.Finding{}, files, err
+}
+
+func (f *memoryFork) CheckEdit(_ context.Context, _, _ string, edited []project.MapFile) ([]project.Finding, error) {
+	f.edited = append(f.edited, edited)
+	if f.refuse {
+		return []project.Finding{{Code: "XPM-S03", Severity: "error", Message: "нет узла", File: "map.yaml"}},
+			fmt.Errorf("%w: clinic", project.ErrLayerCheckFailed)
+	}
+	return []project.Finding{}, nil
 }
 
 const changes = `context: 1

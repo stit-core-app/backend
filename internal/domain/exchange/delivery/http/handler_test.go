@@ -3,6 +3,7 @@ package http_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,4 +177,103 @@ func TestGetMap_SchemaRefusesSlug(t *testing.T) {
 	resp := setup(t, mocks.NewMockUsecase(t)).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/Clinic")
 
 	handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
+}
+
+const editBody = `{"action":"add","target":{"ref":"xpm:point:clinic"},"value":{"lane":"patient","name":"Звонок"},` +
+	`"expected_version":4,"seen_load":"2026-12-01T09:30:00.123456Z","request_id":"0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"}`
+
+// Правка: тело — вход usecase как есть, значение — байты запроса; ответ — номер, версия, статус человека null и элементы.
+func TestEditMap_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	seen := time.Date(2026, 12, 1, 9, 30, 0, 123456000, time.UTC)
+	uc.EXPECT().EditMap(mock.Anything, exchange.EditMapInput{
+		ProjectID: "p1", Slug: "clinic", Action: "add", Ref: "xpm:point:clinic", Value: json.RawMessage(`{"lane":"patient","name":"Звонок"}`),
+		Expected: 4, Seen: &seen, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b",
+	}).Return(&exchange.EditMapOutput{N: 5, Version: 7, Items: []exchange.ChangeItem{
+		{Ref: "xpm:lane:clinic/lab", Op: "перестановка", Before: json.RawMessage(`"doctor"`), After: json.RawMessage(`null`)},
+		{Ref: "xpm:point:clinic/18", Field: "note", Op: "удаление", Before: json.RawMessage(`"со слов"`)},
+	}}, nil).Once()
+
+	resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes", strings.NewReader(editBody))
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	require.JSONEq(t, `{"data":{"n":5,"version":7,"state":null,"items":[`+
+		`{"ref":"xpm:lane:clinic/lab","op":"перестановка","before":"doctor","after":null},`+
+		`{"ref":"xpm:point:clinic/18","field":"note","op":"удаление","before":"со слов"}]}}`, resp.Body.String())
+}
+
+// Карта без загрузки — seen_load null, правка без значения — без value; статус правки — строкой.
+func TestEditMap_NoLoadNoValue(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	uc.EXPECT().EditMap(mock.Anything, exchange.EditMapInput{
+		ProjectID: "p1", Slug: "clinic", Action: "remove", Ref: "xpm:point:clinic/18", Field: "note",
+		RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b",
+	}).Return(&exchange.EditMapOutput{N: 1, Version: 1, State: "допущение", Items: []exchange.ChangeItem{}}, nil).Once()
+	body := `{"action":"remove","target":{"ref":"xpm:point:clinic/18","field":"note"},"expected_version":0,"seen_load":null,` +
+		`"request_id":"0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"}`
+
+	resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes", strings.NewReader(body))
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	require.JSONEq(t, `{"data":{"n":1,"version":1,"state":"допущение","items":[]}}`, resp.Body.String())
+}
+
+// Отказы правки — коды контракта со статусами.
+func TestEditMap_Errors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{exchange.ErrAgentEditsDisabled, http.StatusForbidden, "EXCHANGE_AGENT_EDITS_DISABLED"},
+		{exchange.ErrInvalidRequestID, http.StatusUnprocessableEntity, "EXCHANGE_INVALID_REQUEST_ID"},
+		{exchange.ErrElementNotFound, http.StatusNotFound, "EXCHANGE_ELEMENT_NOT_FOUND"},
+		{exchange.ErrStaleVersion, http.StatusConflict, "EXCHANGE_STALE_VERSION"},
+		{exchange.ErrElementLocked, http.StatusConflict, "EXCHANGE_ELEMENT_LOCKED"},
+		{exchange.ErrReadOnly, http.StatusConflict, "EXCHANGE_MAP_READ_ONLY"},
+		{exchange.ErrFilesDiverged, http.StatusConflict, "EXCHANGE_MAP_FILES_CHANGED"},
+		{exchange.ErrStaleView, http.StatusConflict, "EXCHANGE_MAP_VIEW_STALE"},
+		{exchange.ErrMapStable, http.StatusConflict, "EXCHANGE_MAP_STABLE"},
+		{exchange.ErrIDTaken, http.StatusConflict, "EXCHANGE_ID_TAKEN"},
+		{exchange.ErrElementChanged, http.StatusConflict, "EXCHANGE_ELEMENT_CHANGED"},
+		{exchange.ErrUndoUnavailable, http.StatusConflict, "EXCHANGE_UNDO_UNAVAILABLE"},
+		{exchange.ErrNoSignature, http.StatusConflict, "EXCHANGE_NO_SIGNATURE"},
+		{exchange.ErrInvalidEdit, http.StatusUnprocessableEntity, "EXCHANGE_CHANGE_INVALID"},
+		{exchange.ErrNothingChanged, http.StatusUnprocessableEntity, "EXCHANGE_NOTHING_CHANGED"},
+		{exchange.ErrBrokenReference, http.StatusUnprocessableEntity, "EXCHANGE_REFERENCE_BROKEN"},
+		{exchange.ErrLinkExists, http.StatusUnprocessableEntity, "EXCHANGE_LINK_EXISTS"},
+		{exchange.ErrInvalidResult, http.StatusUnprocessableEntity, "EXCHANGE_INVALID_RESULT"},
+		{exchange.ErrEditCheckFailed, http.StatusUnprocessableEntity, "EXCHANGE_EDIT_CHECK_FAILED"},
+		{exchange.ErrLayerUtilityFailed, http.StatusBadGateway, "EXCHANGE_LAYER_UTILITY_FAILED"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.code, func(t *testing.T) {
+			t.Parallel()
+			uc := mocks.NewMockUsecase(t)
+			uc.EXPECT().EditMap(mock.Anything, mock.Anything).Return(nil, tc.err).Once()
+
+			resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes", strings.NewReader(editBody))
+
+			handlertest.AssertAPIError(t, resp, tc.status, tc.code)
+		})
+	}
+}
+
+// Тело не по схеме — 422 до usecase: действия нет в словаре, ключ запроса не UUID, нет отметки загрузки или адреса.
+func TestEditMap_SchemaRefuses(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{
+		strings.Replace(editBody, `"add"`, `"rename"`, 1),
+		strings.Replace(editBody, `"0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"`, `"r1"`, 1),
+		strings.Replace(editBody, `"seen_load":"2026-12-01T09:30:00.123456Z",`, ``, 1),
+		strings.Replace(editBody, `"target":{"ref":"xpm:point:clinic"},`, ``, 1),
+		strings.Replace(editBody, `"expected_version":4`, `"expected_version":-1`, 1),
+	} {
+		resp := setup(t, mocks.NewMockUsecase(t)).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes", strings.NewReader(body))
+
+		handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
+	}
 }

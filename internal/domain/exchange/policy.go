@@ -27,6 +27,9 @@ func (p *Policy) CanEditMap(_ context.Context, caller identity.Identity) policy.
 	return adminOnly(caller)
 }
 
+// severityError — тяжесть находки утилиты слоя, которая останавливает правку.
+const severityError = "error"
+
 // undoable — элементы правки, которую отменяют: отменяют только свою последнюю правку, её номер — значение действия.
 func undoable(own *OwnChange, value json.RawMessage) ([]ChangeItem, error) {
 	var n int

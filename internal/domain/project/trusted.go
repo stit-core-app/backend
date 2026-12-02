@@ -34,6 +34,10 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
 	},
+	"CheckMapEdit": {
+		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
+		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
+	},
 	"ListMapFolders": {ErrNotFound},
 	"BeginMapWrite": {
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
@@ -75,6 +79,22 @@ func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Findi
 		return nil, nil, err
 	}
 	return t.d.Fork.Check(ctx, p.Strategy, slug)
+}
+
+// CheckMapEdit — карта slug проекта после правки проверена утилитой слоя на снимке форка, где файл карты — source, а
+// файл правок — changes: находки; ошибки среди них — ещё и ErrLayerCheckFailed.
+func (t *Trusted) CheckMapEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]Finding, error) {
+	if !slugPattern.MatchString(slug) {
+		return nil, ErrInvalidMapFolder
+	}
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	layer := "docs/xpm/" + slug + "/"
+	return t.d.Fork.CheckEdit(ctx, p.Strategy, slug, []MapFile{
+		{Name: layer + "map.yaml", Data: source}, {Name: layer + "map.changes.yaml", Data: changes},
+	})
 }
 
 // ListMapFolders — папки карт проекта в базе по адресу карты: доступ, отпечатки, отметка загрузки и состояние.

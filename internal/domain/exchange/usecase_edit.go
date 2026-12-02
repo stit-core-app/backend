@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"git.stit.tech/stit-core-app/backend/internal/platform/identity"
@@ -93,10 +94,33 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by string) (*EditM
 	if err != nil || out.Replayed {
 		return out, err
 	}
+	if err := uc.check(ctx, in, edit.Source); err != nil {
+		return nil, err
+	}
 	if err := edit.Save(ctx); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// check — итог правки проверен утилитой слоя на снимке форка с картой и журналом из правки; ошибки — отказ, их коды —
+// в логе.
+func (uc *Usecase) check(ctx context.Context, in EditMapInput, source []byte) error {
+	changes, err := uc.d.Changes.File(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return err
+	}
+	findings, err := uc.d.Strategy.CheckEdit(ctx, in.ProjectID, in.Slug, source, changes)
+	if errors.Is(err, ErrEditCheckFailed) {
+		codes := []string{}
+		for _, f := range findings {
+			if f.Severity == severityError {
+				codes = append(codes, f.Code)
+			}
+		}
+		uc.d.Log.Warn(ctx, "map edit refused by the layer check", "project_id", in.ProjectID, "map", in.Slug, "codes", codes)
+	}
+	return err
 }
 
 // stamp — время правки в журнале: RFC 3339 в UTC, чтобы одна и та же загрузка давала тот же перенос на любом

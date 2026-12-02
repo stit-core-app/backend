@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/testkit/identitytest"
 	"git.stit.tech/stit-core-app/backend/pkg/policy"
 	"git.stit.tech/stit-core/golibinfra/pgkit"
+	"git.stit.tech/stit-core/golibinfra/testkit/logtest"
 )
 
 const requestID = "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"
@@ -29,7 +31,15 @@ var (
 	pulled   = []exchange.ChangeItem{{Ref: "xpm:lane:clinic/patient", Op: "добавление", After: json.RawMessage(`{"id":"patient"}`)}}
 	added    = []exchange.ChangeItem{{Ref: "xpm:point:clinic/18", Op: "добавление", After: json.RawMessage(`{"id":"18"}`)}}
 	replayed = &exchange.Replay{Items: []exchange.ChangeItem{{Ref: "xpm:map:clinic", Op: "добавление"}}, Refs: []string{"xpm:map:clinic"}}
+	edited   = []byte("xpm: 4\n# правка\n")
 )
+
+// arrangeCheck — итог правки на снимке форка: файл правок журнала после записи и проверка утилитой слоя без ошибок.
+func arrangeCheck(m ucMocks) {
+	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+	m.strategy.EXPECT().CheckEdit(mock.MatchedBy(pgkit.InTx), "p1", "clinic", edited, []byte("context: 1\n")).
+		Return([]exchange.Finding{{Code: "XPM-W01", Severity: "warning"}}, nil).Once()
+}
 
 // arrangeEdit — правка до записи в журнал: подпись, замок папки с отметкой загрузки, журнал для сборки и расчёт правки
 // с переносом; saved — сколько раз позвали запись карты (только в транзакции).
@@ -42,11 +52,12 @@ func arrangeEdit(t *testing.T, m ucMocks, saved *int) {
 	m.editor.EXPECT().EditMap(mock.MatchedBy(pgkit.InTx), exchange.MapEditInput{
 		ProjectID: "p1", Slug: "clinic", Action: "add", Ref: "xpm:point:clinic", Value: addPoint.Value,
 		Journal: replayed.Items, Taken: replayed.Refs,
-	}).Return(&exchange.MapEdit{Pull: pulled, Items: added, Save: saveIn(t, saved)}, nil).Once()
+	}).Return(&exchange.MapEdit{Pull: pulled, Items: added, Source: edited, Save: saveIn(t, saved)}, nil).Once()
 }
 
 // Правка человека: перенос с подписью и временем загрузки, за ним правка с именем учётной записи и временем часов —
-// одной записью в журнал с ожидаемой версией и ключом запроса; карта ложится в базу в той же транзакции.
+// одной записью в журнал с ожидаемой версией и ключом запроса; итог проверен утилитой слоя на снимке с картой и
+// журналом правки, карта ложится в базу в той же транзакции.
 func TestEditMap(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -59,6 +70,7 @@ func TestEditMap(t *testing.T) {
 			{At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "add", Items: added},
 		},
 	}).Return(want, nil).Once()
+	arrangeCheck(m)
 
 	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
 
@@ -76,11 +88,14 @@ func TestEditMap_NoPull(t *testing.T) {
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
-	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{Pull: []exchange.ChangeItem{}, Items: added, Save: saveIn(t, &saved)}, nil).Once()
+	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{
+		Pull: []exchange.ChangeItem{}, Items: added, Source: edited, Save: saveIn(t, &saved),
+	}, nil).Once()
 	want := &exchange.EditMapOutput{N: 5, Items: added, Version: 5}
 	m.changes.EXPECT().Record(mock.Anything, mock.MatchedBy(func(in exchange.RecordInput) bool {
 		return len(in.Drafts) == 1 && in.Drafts[0].Action == "add" && in.Drafts[0].By == "Аналитик"
 	})).Return(want, nil).Once()
+	arrangeCheck(m)
 
 	got, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
 
@@ -135,7 +150,7 @@ func TestEditMap_Refused(t *testing.T) {
 }
 
 // Ошибка любого шага — ошибка правки: подпись, замок папки, журнал, расчёт, перенос без отметки загрузки, запись в
-// журнал и карты.
+// журнал, файл правок, проверка итога утилитой слоя и запись карты.
 func TestEditMap_Fails(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
@@ -182,15 +197,38 @@ func TestEditMap_Fails(t *testing.T) {
 			arrangeEdit(t, m, &saved)
 			m.changes.EXPECT().Record(mock.Anything, mock.Anything).Return(nil, exchange.ErrStaleVersion).Once()
 		}, exchange.ErrStaleVersion},
+		{"changes file", func(t *testing.T, m ucMocks) {
+			saved := 0
+			arrangeEdit(t, m, &saved)
+			m.changes.EXPECT().Record(mock.Anything, mock.Anything).Return(&exchange.EditMapOutput{N: 6, Version: 6}, nil).Once()
+			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrMapNotFound).Once()
+		}, exchange.ErrMapNotFound},
+		{"layer check", func(t *testing.T, m ucMocks) {
+			saved := 0
+			arrangeEdit(t, m, &saved)
+			m.changes.EXPECT().Record(mock.Anything, mock.Anything).Return(&exchange.EditMapOutput{N: 6, Version: 6}, nil).Once()
+			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+			m.strategy.EXPECT().CheckEdit(mock.Anything, "p1", "clinic", edited, []byte("context: 1\n")).Return([]exchange.Finding{
+				{Code: "XPM-S03", Severity: "error"}, {Code: "XPM-W01", Severity: "warning"},
+			}, exchange.ErrEditCheckFailed).Once()
+		}, exchange.ErrEditCheckFailed},
+		{"utility", func(t *testing.T, m ucMocks) {
+			saved := 0
+			arrangeEdit(t, m, &saved)
+			m.changes.EXPECT().Record(mock.Anything, mock.Anything).Return(&exchange.EditMapOutput{N: 6, Version: 6}, nil).Once()
+			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+			m.strategy.EXPECT().CheckEdit(mock.Anything, "p1", "clinic", edited, []byte("context: 1\n")).Return(nil, exchange.ErrLayerUtilityFailed).Once()
+		}, exchange.ErrLayerUtilityFailed},
 		{"save", func(_ *testing.T, m ucMocks) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик").Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{
-				Pull: []exchange.ChangeItem{}, Items: added, Save: func(context.Context) error { return failure },
+				Pull: []exchange.ChangeItem{}, Items: added, Source: edited, Save: func(context.Context) error { return failure },
 			}, nil).Once()
 			m.changes.EXPECT().Record(mock.Anything, mock.Anything).Return(&exchange.EditMapOutput{N: 5, Version: 5}, nil).Once()
+			arrangeCheck(m)
 		}, failure},
 	}
 	for _, tc := range tests {
@@ -225,13 +263,14 @@ func TestEditMap_Undo(t *testing.T) {
 	m.editor.EXPECT().EditMap(mock.MatchedBy(pgkit.InTx), exchange.MapEditInput{
 		ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: undo.Value, Undo: added,
 		Journal: replayed.Items, Taken: replayed.Refs,
-	}).Return(&exchange.MapEdit{Pull: []exchange.ChangeItem{}, Items: back, Save: saveIn(t, &saved)}, nil).Once()
+	}).Return(&exchange.MapEdit{Pull: []exchange.ChangeItem{}, Items: back, Source: edited, Save: saveIn(t, &saved)}, nil).Once()
 	want := &exchange.EditMapOutput{N: 6, Items: back, Version: 6}
 	m.changes.EXPECT().Record(mock.Anything, exchange.RecordInput{
 		ProjectID: "p1", Slug: "clinic", Expected: 5, RequestID: requestID, Drafts: []exchange.Draft{
 			{At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "undo", Items: back},
 		},
 	}).Return(want, nil).Once()
+	arrangeCheck(m)
 
 	got, err := uc.EditMap(identitytest.Admin("a1"), undo)
 
@@ -274,4 +313,27 @@ func TestEditMap_UndoRefused(t *testing.T) {
 			require.Nil(t, got)
 		})
 	}
+}
+
+// Отказ проверки итога — в логе коды ошибок утилиты, без предупреждений: по ним видно, какое правило не пустило правку.
+func TestEditMap_CheckRefusalLogged(t *testing.T) {
+	t.Parallel()
+	rec := logtest.Capture()
+	uc, m := newLoggedUC(t, rec)
+	saved := 0
+	arrangeEdit(t, m, &saved)
+	m.changes.EXPECT().Record(mock.Anything, mock.Anything).Return(&exchange.EditMapOutput{N: 6, Version: 6}, nil).Once()
+	m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+	m.strategy.EXPECT().CheckEdit(mock.Anything, "p1", "clinic", edited, []byte("context: 1\n")).Return([]exchange.Finding{
+		{Code: "XPM-S03", Severity: "error"}, {Code: "XPM-W01", Severity: "warning"}, {Code: "CTX-N01", Severity: "error"},
+	}, exchange.ErrEditCheckFailed).Once()
+
+	_, err := uc.EditMap(identitytest.Admin("a1"), addPoint)
+
+	require.ErrorIs(t, err, exchange.ErrEditCheckFailed)
+	require.Zero(t, saved)
+	entry, ok := rec.Find(slog.LevelWarn, "map edit refused by the layer check")
+	require.True(t, ok)
+	require.Equal(t, []any{"XPM-S03", "CTX-N01"}, entry.KV["codes"])
+	require.Equal(t, []string{"p1", "clinic"}, []string{entry.Str("project_id"), entry.Str("map")})
 }

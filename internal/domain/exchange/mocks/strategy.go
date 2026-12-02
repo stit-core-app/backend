@@ -120,6 +120,92 @@ func (_c *MockStrategy_Check_Call) RunAndReturn(run func(ctx context.Context, pr
 	return _c
 }
 
+// CheckEdit provides a mock function for the type MockStrategy
+func (_mock *MockStrategy) CheckEdit(ctx context.Context, projectID string, slug string, source []byte, changes []byte) ([]exchange.Finding, error) {
+	ret := _mock.Called(ctx, projectID, slug, source, changes)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckEdit")
+	}
+
+	var r0 []exchange.Finding
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte) ([]exchange.Finding, error)); ok {
+		return returnFunc(ctx, projectID, slug, source, changes)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte) []exchange.Finding); ok {
+		r0 = returnFunc(ctx, projectID, slug, source, changes)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.Finding)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte, []byte) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, source, changes)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategy_CheckEdit_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckEdit'
+type MockStrategy_CheckEdit_Call struct {
+	*mock.Call
+}
+
+// CheckEdit is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - source []byte
+//   - changes []byte
+func (_e *MockStrategy_Expecter) CheckEdit(ctx interface{}, projectID interface{}, slug interface{}, source interface{}, changes interface{}) *MockStrategy_CheckEdit_Call {
+	return &MockStrategy_CheckEdit_Call{Call: _e.mock.On("CheckEdit", ctx, projectID, slug, source, changes)}
+}
+
+func (_c *MockStrategy_CheckEdit_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte)) *MockStrategy_CheckEdit_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		var arg4 []byte
+		if args[4] != nil {
+			arg4 = args[4].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategy_CheckEdit_Call) Return(findings []exchange.Finding, err error) *MockStrategy_CheckEdit_Call {
+	_c.Call.Return(findings, err)
+	return _c
+}
+
+func (_c *MockStrategy_CheckEdit_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte) ([]exchange.Finding, error)) *MockStrategy_CheckEdit_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Maps provides a mock function for the type MockStrategy
 func (_mock *MockStrategy) Maps(ctx context.Context, projectID string) ([]string, error) {
 	ret := _mock.Called(ctx, projectID)

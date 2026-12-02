@@ -86,6 +86,9 @@ func TestEditMap_Database(t *testing.T) {
 	m, err := maps.Get(context.Background(), acme.ID, "clinic")
 	require.NoError(t, err)
 	require.Contains(t, string(m.Source), "name: Звонок в клинику")
+	require.Equal(t, [][]project.MapFile{{
+		{Name: "docs/xpm/clinic/map.yaml", Data: m.Source}, {Name: "docs/xpm/clinic/map.changes.yaml", Data: j.Source},
+	}}, fork.edited, "the utility checks the map and the journal of the edit")
 	loaded, err := folders.List(context.Background(), acme.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, loaded[0].Revision)
@@ -159,4 +162,15 @@ func TestEditMap_Database(t *testing.T) {
 	j, err = journals.Get(context.Background(), acme.ID, "clinic")
 	require.NoError(t, err)
 	require.Equal(t, []string{"undo", "Аналитик"}, []string{j.Changes[7].Action, j.Changes[7].By})
+
+	fork.refuse = true
+	rename.Expected, rename.Value, rename.RequestID = 8, json.RawMessage(`"Звонок пациента"`), "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a06"
+	_, err = uc.EditMap(ctx, rename)
+	require.ErrorIs(t, err, exchange.ErrEditCheckFailed)
+	refused, err := journals.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, j, refused, "a refused check leaves the journal")
+	kept, err := maps.Get(context.Background(), acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, m.Source, kept.Source, "and the map")
 }

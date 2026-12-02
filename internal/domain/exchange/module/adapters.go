@@ -30,10 +30,7 @@ func (a *projectAdapter) Maps(ctx context.Context, projectID string) ([]string, 
 
 func (a *projectAdapter) Check(ctx context.Context, projectID, slug string) ([]exchange.Finding, []exchange.File, error) {
 	found, files, err := a.projects.CheckMap(ctx, projectID, slug)
-	out := make([]exchange.Finding, len(found))
-	for i, f := range found {
-		out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
-	}
+	out := findings(found)
 	if err != nil {
 		return out, nil, mapProjectErr(err)
 	}
@@ -42,6 +39,30 @@ func (a *projectAdapter) Check(ctx context.Context, projectID, slug string) ([]e
 		read[i] = exchange.File{Name: f.Name, Data: f.Data, Absent: f.Absent}
 	}
 	return out, read, nil
+}
+
+// CheckEdit — итог правки на снимке форка: находки и отказ проверки.
+func (a *projectAdapter) CheckEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]exchange.Finding, error) {
+	found, err := a.projects.CheckMapEdit(ctx, projectID, slug, source, changes)
+	return findings(found), checkEditErr(err)
+}
+
+// checkEditErr — отказ проверки правки: ошибки утилиты в карте после правки — ErrEditCheckFailed, остальное — как у
+// загрузки.
+func checkEditErr(err error) error {
+	if errors.Is(err, project.ErrLayerCheckFailed) {
+		return exchange.ErrEditCheckFailed
+	}
+	return mapProjectErr(err)
+}
+
+// findings — находки утилиты в типах exchange.
+func findings(found []project.Finding) []exchange.Finding {
+	out := make([]exchange.Finding, len(found))
+	for i, f := range found {
+		out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
+	}
+	return out
 }
 
 func (a *projectAdapter) Loaded(ctx context.Context, projectID string) ([]string, error) {
@@ -178,7 +199,7 @@ func (a *mapsAdapter) EditMap(ctx context.Context, in exchange.MapEditInput) (*e
 		return nil, mapEditErr(err)
 	}
 	return &exchange.MapEdit{
-		Pull: convert[exchange.ChangeItem](edited.Pull), Items: convert[exchange.ChangeItem](edited.Items),
+		Pull: convert[exchange.ChangeItem](edited.Pull), Items: convert[exchange.ChangeItem](edited.Items), Source: edited.Map.Source,
 		Save: func(ctx context.Context) error { return mapEditErr(a.maps.SaveMap(ctx, edited.Map)) },
 	}, nil
 }
@@ -291,6 +312,15 @@ func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug, by string
 		out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
 	}
 	return out, nil
+}
+
+// File — файл правок журнала карты: в транзакции вызывающего — с её правками.
+func (a *journalsAdapter) File(ctx context.Context, projectID, slug string) ([]byte, error) {
+	j, err := a.journals.Journal(ctx, projectID, slug)
+	if err != nil {
+		return nil, mapWriterErr(err)
+	}
+	return j.Source, nil
 }
 
 // Recorded — правка по ключу запроса; нет журнала или правки по ключу — nil: запрос не записан.

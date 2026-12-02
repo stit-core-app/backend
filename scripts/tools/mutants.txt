@@ -2086,7 +2086,9 @@ cmd/api/main.go
 ## LT01 platform/layertool — Check: slug не проверяется («../», аргумент-флаг)
 internal/platform/layertool/layertool.go
 - if !validSlug(slug) {
+- 	return nil, nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
 + if !validSlug(slug) && false {
++ 	return nil, nil, fmt.Errorf("%w: %q", ErrInvalidSlug, slug)
 
 ## LT02 platform/layertool — relative: папка проектов сама и соседняя с тем же префиксом — «внутри»
 internal/platform/layertool/layertool.go
@@ -3789,18 +3791,18 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-93 strategyfork — Check: находки отказа потеряны
 internal/domain/project/infra/strategyfork/fork.go
-- return out, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
-+ return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+- return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
++ return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
 
 ## project-94 strategyfork — Check: сбой утилиты — находки
 internal/domain/project/infra/strategyfork/fork.go
-- return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
-+ return nil, nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
+- return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
++ return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
 
 ## project-95 strategyfork — Check: формат — сбой
 internal/domain/project/infra/strategyfork/fork.go
 - case errors.Is(err, layertool.ErrFormatVersionMismatch):
-- 	return nil, nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
+- 	return nil, fmt.Errorf("%w: %w", project.ErrFormatVersionMismatch, err)
 - case errors.Is(err, layertool.ErrInvalidSlug):
 + case errors.Is(err, layertool.ErrInvalidSlug):
 
@@ -5554,6 +5556,295 @@ internal/domain/exchange/module/adapters.go
 internal/domain/exchange/module/adapters.go
 - return exchange.ErrElementChanged
 + return exchange.ErrInvalidEdit
+
+## LT65 platform/layertool — CheckEdit: файла нет — правка его пишет
+internal/platform/layertool/layertool.go
+- if f.Absent || path.Clean(f.Name) != f.Name || path.Dir(f.Name) != folder {
++ if path.Clean(f.Name) != f.Name || path.Dir(f.Name) != folder {
+
+## LT66 platform/layertool — CheckEdit: путь файла правки не канонический
+internal/platform/layertool/layertool.go
+- if f.Absent || path.Clean(f.Name) != f.Name || path.Dir(f.Name) != folder {
++ if f.Absent || path.Dir(f.Name) != folder {
+
+## LT67 platform/layertool — CheckEdit: файл правки вне папки карты
+internal/platform/layertool/layertool.go
+- if f.Absent || path.Clean(f.Name) != f.Name || path.Dir(f.Name) != folder {
++ if f.Absent || path.Clean(f.Name) != f.Name {
+
+## LT68 platform/layertool — CheckEdit: slug не по образцу
+internal/platform/layertool/layertool.go
+- func (t *Tool) CheckEdit(ctx context.Context, fork, slug string, edited []File) ([]Finding, error) {
+- 	if !validSlug(slug) {
++ func (t *Tool) CheckEdit(ctx context.Context, fork, slug string, edited []File) ([]Finding, error) {
++ 	if !validSlug(slug) && false {
+
+## LT69 platform/layertool — run: файл правки, который не записался, — не ошибка
+internal/platform/layertool/layertool.go
+- if err := s.replace(edited); err != nil {
++ if err := s.replace(edited); err != nil && false {
+
+## LT70 platform/layertool — replace: файл правки — мимо файла снимка
+internal/platform/layertool/layertool.go
+- if err := os.WriteFile(filepath.Join(s.dir, filepath.FromSlash(f.Name)), f.Data, 0o600); err != nil {
++ if err := os.WriteFile(filepath.Join(s.dir, filepath.FromSlash(f.Name)+".edit"), f.Data, 0o600); err != nil {
+
+## LT71 platform/layertool — CheckEdit: снимок без файлов правки
+internal/platform/layertool/layertool.go
+- findings, _, err := t.check(ctx, r, slug, nil, edited)
++ findings, _, err := t.check(ctx, r, slug, nil, edited[:0])
+
+## project-400 strategyfork — CheckEdit: без папки проектов — паника
+internal/domain/project/infra/strategyfork/fork.go
+- func (f *Fork) CheckEdit(ctx context.Context, strategy, slug string, edited []project.MapFile) ([]project.Finding, error) {
+- 	if f.tool == nil {
++ func (f *Fork) CheckEdit(ctx context.Context, strategy, slug string, edited []project.MapFile) ([]project.Finding, error) {
++ 	if f.tool == nil && false {
+
+## project-401 strategyfork — CheckEdit: содержимое файла правки теряется
+internal/domain/project/infra/strategyfork/fork.go
+- files[i] = layertool.File{Name: file.Name, Data: file.Data, Absent: file.Absent}
++ files[i] = layertool.File{Name: file.Name, Absent: file.Absent}
+
+## project-402 strategyfork — CheckEdit: отказ утилиты теряется
+internal/domain/project/infra/strategyfork/fork.go
+- found, err := f.tool.CheckEdit(ctx, strategy, slug, files)
+- return checked(found, err)
++ found, _ := f.tool.CheckEdit(ctx, strategy, slug, files)
++ return checked(found, nil)
+
+## project-403 strategyfork — checked: ошибки в карте — сбой
+internal/domain/project/infra/strategyfork/fork.go
+- case err == nil, errors.Is(err, layertool.ErrLayerCheckFailed):
++ case err == nil:
+
+## project-404 strategyfork — checked: ошибки в карте — не отказ
+internal/domain/project/infra/strategyfork/fork.go
+- return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
++ return out, nil
+
+## project-405 trusted — CheckMapEdit: папка не по образцу идёт в базу
+internal/domain/project/trusted.go
+- func (t *Trusted) CheckMapEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]Finding, error) {
+- 	if !slugPattern.MatchString(slug) {
++ func (t *Trusted) CheckMapEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]Finding, error) {
++ 	if !slugPattern.MatchString(slug) && false {
+
+## project-406 trusted — CheckMapEdit: файлы правки не в папке карты
+internal/domain/project/trusted.go
+- layer := "docs/xpm/" + slug + "/"
++ layer := "docs/xpm/"
+
+## project-407 trusted — CheckMapEdit: карта и журнал меняются местами
+internal/domain/project/trusted.go
+- {Name: layer + "map.yaml", Data: source}, {Name: layer + "map.changes.yaml", Data: changes},
++ {Name: layer + "map.yaml", Data: changes}, {Name: layer + "map.changes.yaml", Data: source},
+
+## project-408 trusted — CheckMapEdit: форк — не путь проекта
+internal/domain/project/trusted.go
+- return t.d.Fork.CheckEdit(ctx, p.Strategy, slug, []MapFile{
++ return t.d.Fork.CheckEdit(ctx, projectID+p.Strategy[:0], slug, []MapFile{
+
+## exchange-500 usecase — EditMap: итог правки не проверяется
+internal/domain/exchange/usecase_edit.go
+- if err := uc.check(ctx, in, edit.Source); err != nil {
++ if err := uc.check(ctx, in, edit.Source); err != nil && false {
+
+## exchange-501 usecase — EditMap: проверка без карты правки
+internal/domain/exchange/usecase_edit.go
+- if err := uc.check(ctx, in, edit.Source); err != nil {
++ if err := uc.check(ctx, in, edit.Source[:0]); err != nil {
+
+## exchange-502 usecase — check: файла правок нет — проверка всё равно идёт
+internal/domain/exchange/usecase_edit.go
+- changes, err := uc.d.Changes.File(ctx, in.ProjectID, in.Slug)
+- if err != nil {
++ changes, err := uc.d.Changes.File(ctx, in.ProjectID, in.Slug)
++ if err != nil && false {
+
+## exchange-503 usecase — check: карта и журнал меняются местами
+internal/domain/exchange/usecase_edit.go
+- findings, err := uc.d.Strategy.CheckEdit(ctx, in.ProjectID, in.Slug, source, changes)
++ findings, err := uc.d.Strategy.CheckEdit(ctx, in.ProjectID, in.Slug, changes, source)
+
+## exchange-504 usecase — check: отказ проверки не в логе
+internal/domain/exchange/usecase_edit.go
+- if errors.Is(err, ErrEditCheckFailed) {
++ if errors.Is(err, ErrEditCheckFailed) && false {
+
+## exchange-505 usecase — check: в логе и предупреждения
+internal/domain/exchange/usecase_edit.go
+- if f.Severity == severityError {
++ if f.Severity == severityError || true {
+
+## exchange-506 usecase — check: в логе текст находки, а не код
+internal/domain/exchange/usecase_edit.go
+- codes = append(codes, f.Code)
++ codes = append(codes, f.Message)
+
+## exchange-507 policy — severityError: тяжесть, которая останавливает правку
+internal/domain/exchange/policy.go
+- const severityError = "error"
++ const severityError = "warning"
+
+## exchange-508 adapters — CheckEdit: карта и журнал меняются местами
+internal/domain/exchange/module/adapters.go
+- found, err := a.projects.CheckMapEdit(ctx, projectID, slug, source, changes)
++ found, err := a.projects.CheckMapEdit(ctx, projectID, slug, changes, source)
+
+## exchange-509 adapters — CheckEdit: ошибки в карте после правки — как у загрузки
+internal/domain/exchange/module/adapters.go
+- return findings(found), checkEditErr(err)
++ return findings(found), mapProjectErr(err)
+
+## exchange-510 adapters — checkEditErr: ошибки в карте — отказ загрузки
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrEditCheckFailed
++ return exchange.ErrLayerCheckFailed
+
+## exchange-511 adapters — File: файла правок нет
+internal/domain/exchange/module/adapters.go
+- return j.Source, nil
++ return j.Source[:0], nil
+
+## exchange-512 adapters — File: журнала нет — паника
+internal/domain/exchange/module/adapters.go
+- j, err := a.journals.Journal(ctx, projectID, slug)
+- if err != nil {
+- 	return nil, mapWriterErr(err)
++ j, err := a.journals.Journal(ctx, projectID, slug)
++ if err != nil && false {
++ 	return nil, mapWriterErr(err)
+
+## exchange-513 adapters — EditMap: файл карты после правки не доходит до проверки
+internal/domain/exchange/module/adapters.go
+- Source: edited.Map.Source,
++ Source: edited.Map.Source[:0],
+
+## exchange-514 handler — editMap: адрес и поле меняются местами
+internal/domain/exchange/delivery/http/handler.go
+- Ref: in.Body.Target.Ref, Field: in.Body.Target.Field,
++ Ref: in.Body.Target.Field, Field: in.Body.Target.Ref,
+
+## exchange-515 handler — editMap: отметка загрузки не доходит до usecase
+internal/domain/exchange/delivery/http/handler.go
+- Value: in.Body.Value, Expected: in.Body.ExpectedVersion, Seen: in.Body.SeenLoad, RequestID: in.Body.RequestID,
++ Value: in.Body.Value, Expected: in.Body.ExpectedVersion, RequestID: in.Body.RequestID,
+
+## exchange-516 handler — editMap: значение и версия теряются
+internal/domain/exchange/delivery/http/handler.go
+- Value: in.Body.Value, Expected: in.Body.ExpectedVersion, Seen: in.Body.SeenLoad, RequestID: in.Body.RequestID,
++ Seen: in.Body.SeenLoad, RequestID: in.Body.RequestID,
+
+## exchange-517 dto — FromOutput: статус правки агента — null
+internal/domain/exchange/delivery/http/dto.go
+- if o.State != "" {
++ if o.State != "" && false {
+
+## exchange-518 dto — FromOutput: номер и версия меняются местами
+internal/domain/exchange/delivery/http/dto.go
+- v.N, v.Version = o.N, o.Version
++ v.N, v.Version = o.Version, o.N
+
+## exchange-519 dto — FromOutput: значение после теряется
+internal/domain/exchange/delivery/http/dto.go
+- v.Items[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
++ v.Items[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before}
+
+## exchange-520 handler — agentEditsRule: EXCHANGE_AGENT_EDITS_DISABLED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- agentEditsRule      = httpkit.ErrorRule{Err: exchange.ErrAgentEditsDisabled, Status: http.StatusForbidden, Code: "EXCHANGE_AGENT_EDITS_DISABLED", Detail: "Правки карты от агента кабинет пока не принимает: разобрать их ещё негде. Передайте правку человеку — он внесёт её в кабинете."}
++ agentEditsRule      = httpkit.ErrorRule{Err: exchange.ErrAgentEditsDisabled, Status: http.StatusConflict, Code: "EXCHANGE_AGENT_EDITS_DISABLED", Detail: "Правки карты от агента кабинет пока не принимает: разобрать их ещё негде. Передайте правку человеку — он внесёт её в кабинете."}
+
+## exchange-521 handler — requestIDRule: EXCHANGE_INVALID_REQUEST_ID — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- requestIDRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidRequestID, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_REQUEST_ID", Detail: "Ключ запроса — не UUID. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
++ requestIDRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidRequestID, Status: http.StatusConflict, Code: "EXCHANGE_INVALID_REQUEST_ID", Detail: "Ключ запроса — не UUID. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
+
+## exchange-522 handler — noSignatureRule: EXCHANGE_NO_SIGNATURE — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- noSignatureRule     = httpkit.ErrorRule{Err: exchange.ErrNoSignature, Status: http.StatusConflict, Code: "EXCHANGE_NO_SIGNATURE", Detail: "Правку нечем подписать: учётной записи нет. Войдите снова и повторите правку."}
++ noSignatureRule     = httpkit.ErrorRule{Err: exchange.ErrNoSignature, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_NO_SIGNATURE", Detail: "Правку нечем подписать: учётной записи нет. Войдите снова и повторите правку."}
+
+## exchange-523 handler — staleVersionRule: EXCHANGE_STALE_VERSION — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- staleVersionRule    = httpkit.ErrorRule{Err: exchange.ErrStaleVersion, Status: http.StatusConflict, Code: "EXCHANGE_STALE_VERSION", Detail: "Карту изменили после того, как вы её открыли. Обновите карту и повторите правку."}
++ staleVersionRule    = httpkit.ErrorRule{Err: exchange.ErrStaleVersion, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_STALE_VERSION", Detail: "Карту изменили после того, как вы её открыли. Обновите карту и повторите правку."}
+
+## exchange-524 handler — elementLockedRule: EXCHANGE_ELEMENT_LOCKED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- elementLockedRule   = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_LOCKED", Detail: "Элемент — в неразобранной правке агента: его меняет только её разбор. Разберите правку агента и повторите."}
++ elementLockedRule   = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_ELEMENT_LOCKED", Detail: "Элемент — в неразобранной правке агента: его меняет только её разбор. Разберите правку агента и повторите."}
+
+## exchange-525 handler — readOnlyRule: EXCHANGE_MAP_READ_ONLY — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- readOnlyRule        = httpkit.ErrorRule{Err: exchange.ErrReadOnly, Status: http.StatusConflict, Code: "EXCHANGE_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
++ readOnlyRule        = httpkit.ErrorRule{Err: exchange.ErrReadOnly, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
+
+## exchange-526 handler — filesDivergedRule: EXCHANGE_MAP_FILES_CHANGED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- filesDivergedRule   = httpkit.ErrorRule{Err: exchange.ErrFilesDiverged, Status: http.StatusConflict, Code: "EXCHANGE_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
++ filesDivergedRule   = httpkit.ErrorRule{Err: exchange.ErrFilesDiverged, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
+
+## exchange-527 handler — staleViewRule: EXCHANGE_MAP_VIEW_STALE — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- staleViewRule       = httpkit.ErrorRule{Err: exchange.ErrStaleView, Status: http.StatusConflict, Code: "EXCHANGE_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
++ staleViewRule       = httpkit.ErrorRule{Err: exchange.ErrStaleView, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
+
+## exchange-528 handler — invalidEditRule: EXCHANGE_CHANGE_INVALID — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- invalidEditRule     = httpkit.ErrorRule{Err: exchange.ErrInvalidEdit, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_CHANGE_INVALID", Detail: "Правка не по виду действия: адрес не этой карты, поле id, вида узла или статуса карты, значение не той формы. Проверьте действие, адрес, поле и значение."}
++ invalidEditRule     = httpkit.ErrorRule{Err: exchange.ErrInvalidEdit, Status: http.StatusConflict, Code: "EXCHANGE_CHANGE_INVALID", Detail: "Правка не по виду действия: адрес не этой карты, поле id, вида узла или статуса карты, значение не той формы. Проверьте действие, адрес, поле и значение."}
+
+## exchange-529 handler — elementNotFoundRule: EXCHANGE_ELEMENT_NOT_FOUND — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- elementNotFoundRule = httpkit.ErrorRule{Err: exchange.ErrElementNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_ELEMENT_NOT_FOUND", Detail: "Элемента или поля правки в карте нет. Обновите карту и повторите правку."}
++ elementNotFoundRule = httpkit.ErrorRule{Err: exchange.ErrElementNotFound, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_NOT_FOUND", Detail: "Элемента или поля правки в карте нет. Обновите карту и повторите правку."}
+
+## exchange-530 handler — idTakenRule: EXCHANGE_ID_TAKEN — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- idTakenRule         = httpkit.ErrorRule{Err: exchange.ErrIDTaken, Status: http.StatusConflict, Code: "EXCHANGE_ID_TAKEN", Detail: "Этот id уже есть в карте или был у удалённого элемента: id не переиспользуется. Выберите другой id."}
++ idTakenRule         = httpkit.ErrorRule{Err: exchange.ErrIDTaken, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_ID_TAKEN", Detail: "Этот id уже есть в карте или был у удалённого элемента: id не переиспользуется. Выберите другой id."}
+
+## exchange-531 handler — nothingChangedRule: EXCHANGE_NOTHING_CHANGED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- nothingChangedRule  = httpkit.ErrorRule{Err: exchange.ErrNothingChanged, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_NOTHING_CHANGED", Detail: "Правка ничего не меняет: значение то же или поля и так нет. Измените значение или не отправляйте правку."}
++ nothingChangedRule  = httpkit.ErrorRule{Err: exchange.ErrNothingChanged, Status: http.StatusConflict, Code: "EXCHANGE_NOTHING_CHANGED", Detail: "Правка ничего не меняет: значение то же или поля и так нет. Измените значение или не отправляйте правку."}
+
+## exchange-532 handler — mapStableRule: EXCHANGE_MAP_STABLE — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- mapStableRule       = httpkit.ErrorRule{Err: exchange.ErrMapStable, Status: http.StatusConflict, Code: "EXCHANGE_MAP_STABLE", Detail: "Карта устойчивая, её не правят. Верните карту в работу и повторите правку."}
++ mapStableRule       = httpkit.ErrorRule{Err: exchange.ErrMapStable, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_MAP_STABLE", Detail: "Карта устойчивая, её не правят. Верните карту в работу и повторите правку."}
+
+## exchange-533 handler — editCheckFailedRule: EXCHANGE_EDIT_CHECK_FAILED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- editCheckFailedRule = httpkit.ErrorRule{Err: exchange.ErrEditCheckFailed, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_EDIT_CHECK_FAILED", Detail: "Утилита слоя нашла бы в карте после правки ошибки — правка не записана. Проверьте правку по правилам слоя и повторите её."}
++ editCheckFailedRule = httpkit.ErrorRule{Err: exchange.ErrEditCheckFailed, Status: http.StatusConflict, Code: "EXCHANGE_EDIT_CHECK_FAILED", Detail: "Утилита слоя нашла бы в карте после правки ошибки — правка не записана. Проверьте правку по правилам слоя и повторите её."}
+
+## exchange-534 handler — invalidResultRule: EXCHANGE_INVALID_RESULT — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- invalidResultRule   = httpkit.ErrorRule{Err: exchange.ErrInvalidResult, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_RESULT", Detail: "После правки карта была бы не по схеме слоя: поле или значение не той формы. Проверьте значение по схеме карты и повторите правку."}
++ invalidResultRule   = httpkit.ErrorRule{Err: exchange.ErrInvalidResult, Status: http.StatusConflict, Code: "EXCHANGE_INVALID_RESULT", Detail: "После правки карта была бы не по схеме слоя: поле или значение не той формы. Проверьте значение по схеме карты и повторите правку."}
+
+## exchange-535 handler — linkExistsRule: EXCHANGE_LINK_EXISTS — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- linkExistsRule      = httpkit.ErrorRule{Err: exchange.ErrLinkExists, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_LINK_EXISTS", Detail: "Между этими узлами линия уже есть: между парой узлов линия одна. Измените ту линию или соедините другие узлы."}
++ linkExistsRule      = httpkit.ErrorRule{Err: exchange.ErrLinkExists, Status: http.StatusConflict, Code: "EXCHANGE_LINK_EXISTS", Detail: "Между этими узлами линия уже есть: между парой узлов линия одна. Измените ту линию или соедините другие узлы."}
+
+## exchange-536 handler — elementChangedRule: EXCHANGE_ELEMENT_CHANGED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- elementChangedRule  = httpkit.ErrorRule{Err: exchange.ErrElementChanged, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_CHANGED", Detail: "Элемент изменили после вашей правки: отмена затёрла бы это изменение. Поправьте элемент новой правкой."}
++ elementChangedRule  = httpkit.ErrorRule{Err: exchange.ErrElementChanged, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_ELEMENT_CHANGED", Detail: "Элемент изменили после вашей правки: отмена затёрла бы это изменение. Поправьте элемент новой правкой."}
+
+## exchange-537 handler — undoRule: EXCHANGE_UNDO_UNAVAILABLE — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- undoRule            = httpkit.ErrorRule{Err: exchange.ErrUndoUnavailable, Status: http.StatusConflict, Code: "EXCHANGE_UNDO_UNAVAILABLE", Detail: "Отменить можно только свою последнюю правку на этой карте. Обновите карту и отмените её."}
++ undoRule            = httpkit.ErrorRule{Err: exchange.ErrUndoUnavailable, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_UNDO_UNAVAILABLE", Detail: "Отменить можно только свою последнюю правку на этой карте. Обновите карту и отмените её."}
+
+## exchange-538 handler — brokenReferenceRule: EXCHANGE_REFERENCE_BROKEN — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
++ brokenReferenceRule = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusConflict, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 ## exchange-90 usecase — ListMaps: последняя правка у карты без правок
 internal/domain/exchange/usecase.go
