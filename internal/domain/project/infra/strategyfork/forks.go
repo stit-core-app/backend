@@ -126,11 +126,12 @@ func readManifest(dir string) (manifest, error) {
 	return m, nil
 }
 
-// readImage — файлы карты slug описи dir по путям в папке проекта: файл слоя map.yaml и подготовка prep.yaml, если
-// она есть, — в ветке state.
+// readImage — файлы карты slug описи dir по путям в папке проекта: файл слоя map.yaml, его читаемый вид map.md и
+// подготовка prep.yaml в ветке state — два последних, если они есть.
 func readImage(dir, slug string) ([]project.MapFile, error) {
 	targets := []struct{ file, name string }{
 		{"map.yaml", "docs/xpm/" + slug + "/map.yaml"},
+		{"map.md", "docs/xpm/" + slug + "/map.md"},
 		{"prep.yaml", ".claude/skills/entrypoint/state/xpm/" + slug + "/prep.yaml"},
 	}
 	files := []project.MapFile{}

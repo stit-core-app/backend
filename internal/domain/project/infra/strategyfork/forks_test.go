@@ -29,7 +29,8 @@ func fixture(t *testing.T, name string) []byte {
 	return data
 }
 
-// image — опись manifest во временной папке: у карт описи — map.yaml учебного форка, у kak-rabotat — и prep.yaml.
+// image — опись manifest во временной папке: у карт описи — map.yaml учебного форка, у kak-rabotat — и map.md с
+// prep.yaml.
 func image(t *testing.T, manifest string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -40,6 +41,7 @@ func image(t *testing.T, manifest string) string {
 	}
 	prep := fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", "kak-rabotat", "prep.yaml"), prep, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", "kak-rabotat", "map.md"), fixture(t, "docs/xpm/clinic/map.md"), 0o600))
 	return dir
 }
 
@@ -84,6 +86,7 @@ func TestForks_Builtin(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, fixture(t, "docs/xpm/clinic/map.yaml"), files[0].Data)
 	require.Equal(t, fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"), files[5].Data)
+	require.Equal(t, fixture(t, "docs/xpm/clinic/map.md"), read(t, filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.md")))
 	schema := filepath.Join(root, ".claude", "skills", "xpm-deep-dive", "schemas", "map.schema.json")
 	require.Equal(t, fixture(t, ".claude/skills/xpm-deep-dive/schemas/map.schema.json"), read(t, schema))
 
@@ -95,6 +98,8 @@ func TestForks_Builtin(t *testing.T) {
 	require.Equal(t, fixture(t, ".claude/skills/xpm-deep-dive/schemas/map.schema.json"), read(t, schema))
 	_, err = os.Stat(filepath.Join(root, ".claude", "skills", "entrypoint", "state", "xpm", "zapis-k-vrachu", "prep.yaml"))
 	require.ErrorIs(t, err, os.ErrNotExist, "a map without prep.yaml in the manifest gets none")
+	_, err = os.Stat(filepath.Join(root, "docs", "xpm", "zapis-k-vrachu", "map.md"))
+	require.ErrorIs(t, err, os.ErrNotExist, "a map without map.md in the manifest gets none")
 
 	slugs, err := f.Maps(ctx, root)
 	require.NoError(t, err)
@@ -251,10 +256,19 @@ func TestForks_Projects(t *testing.T) {
 	require.Equal(t, []string{"clinic"}, slugs)
 }
 
-// Опись репо — по форме: образ с ней стартует.
+// Опись репо — по форме: образ с ней стартует и кладёт её карты в папку встроенного проекта.
 func TestForks_RepoManifest(t *testing.T) {
 	t.Parallel()
 	f, err := strategyfork.NewForks(nil, strategyfork.BuiltinConfig{AppDataDir: t.TempDir(), Dir: filepath.Join(repo, "builtin")}, toolsConfig(t))
 	require.NoError(t, err)
 	require.Equal(t, "stit-core", f.Catalog().Org)
+	slugs := []string{}
+	for _, m := range f.Catalog().Maps {
+		slugs = append(slugs, m.Slug)
+	}
+	require.NoError(t, f.Place(context.Background(), slugs))
+	for _, slug := range slugs {
+		_, err := os.Stat(filepath.Join(f.Catalog().Root, "docs", "xpm", slug, "map.yaml"))
+		require.NoError(t, err, slug)
+	}
 }

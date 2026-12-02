@@ -1,5 +1,11 @@
 {
   "org": "stit-core",
   "name": "Учебный проект",
-  "maps": []
+  "maps": [
+    {
+      "slug": "zapis-k-vrachu",
+      "access": "editable",
+      "source": "business-strategy-template v2.3.0, .claude/skills/xpm-deep-dive/examples/clinic: map.yaml и map.md"
+    }
+  ]
 }

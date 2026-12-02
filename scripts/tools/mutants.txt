@@ -269,6 +269,11 @@ internal/domain/project/infra/strategyfork/forks.go
 - {"prep.yaml", ".claude/skills/entrypoint/state/xpm/" + slug + "/prep.yaml"},
 + {"prep.yaml", "docs/xpm/" + slug + "/prep.yaml"},
 
+## project-868 strategyfork — readImage: читаемый вид карты ложится не рядом с ней
+internal/domain/project/infra/strategyfork/forks.go
+- {"map.md", "docs/xpm/" + slug + "/map.md"},
++ {"map.md", "docs/xpm/" + slug + "/view.md"},
+
 ## project-851 strategyfork — Place: без папки встроенного проекта — паника
 internal/domain/project/infra/strategyfork/forks.go
 - if f.builtin == nil {
