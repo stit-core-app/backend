@@ -204,7 +204,11 @@ func TestRun_WaitsForAccountCreation(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			<-hold
+			// Провал теста отменяет txCtx: транзакция отпускает соединение, и закрытие пула в Cleanup не виснет.
+			select {
+			case <-hold:
+			case <-txCtx.Done():
+			}
 			return nil
 		})
 	}()
@@ -213,7 +217,9 @@ func TestRun_WaitsForAccountCreation(t *testing.T) {
 	go func() { seeded <- run(t.Context(), logkit.Nop()) }()
 	require.Eventually(t, func() bool {
 		var waiting int
-		err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory'`).Scan(&waiting)
+		// Сервер Postgres бывает общим для прогонов (TESTKIT_SHARED): ждущие чужих баз не в счёт.
+		err := db.QueryRow(t.Context(),
+			`SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory' AND datname = current_database()`).Scan(&waiting)
 		return err == nil && waiting == 1
 	}, 30*time.Second, 50*time.Millisecond, "seed waits for the lock of account creation")
 	close(hold)
