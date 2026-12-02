@@ -5,6 +5,7 @@ package changesfile
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
+	"git.stit.tech/stit-core-app/backend/internal/platform/layeryaml"
 )
 
 // fieldPattern — поле первого уровня элемента, когда правка касается одного поля.
@@ -37,14 +39,18 @@ func (Codec) Parse(data []byte) (journal.Document, error) {
 	}
 	doc := journal.Document{MapRef: *f.Map, Changes: []journal.Change{}}
 	for _, c := range *f.Changes {
-		refs := []string{}
+		refs, items := []string{}, []journal.Item{}
 		for _, it := range c.Items {
 			if bad := it.invalid(); bad != "" {
 				return journal.Document{}, fmt.Errorf("%w: change %d: item %s: %s", journal.ErrInvalidJournal, c.N, it.Ref, bad)
 			}
-			refs = append(refs, it.Ref)
+			ji, err := it.item()
+			if err != nil {
+				return journal.Document{}, fmt.Errorf("%w: change %d: item %s: %w", journal.ErrInvalidJournal, c.N, it.Ref, err)
+			}
+			refs, items = append(refs, it.Ref), append(items, ji)
 		}
-		ch := journal.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, Refs: refs, State: c.State}
+		ch := journal.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, Refs: refs, Items: items, State: c.State}
 		if c.Decided != nil {
 			ch.Decided = &journal.Decision{N: c.Decided.N, By: c.Decided.By, At: c.Decided.At}
 		}
@@ -113,6 +119,25 @@ func (it item) invalid() string {
 		return "a move takes the id of the left neighbour or null"
 	}
 	return ""
+}
+
+// item — элемент журнала: значения до и после — JSON с ключами в порядке файла.
+func (it item) item() (journal.Item, error) {
+	out := journal.Item{Ref: it.Ref, Field: it.Field, Op: it.Op}
+	for _, v := range []struct {
+		node *yaml.Node
+		to   *json.RawMessage
+	}{{&it.Before, &out.Before}, {&it.After, &out.After}} {
+		if v.node.Kind == 0 {
+			continue
+		}
+		data, err := layeryaml.JSON(v.node)
+		if err != nil {
+			return journal.Item{}, err
+		}
+		*v.to = data
+	}
+	return out, nil
 }
 
 // neighbour — сосед слева у перестановки: id строкой или null — первое место.

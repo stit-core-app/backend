@@ -1,6 +1,7 @@
 package journal
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,15 +20,27 @@ type Journal struct {
 	UpdatedAt time.Time
 }
 
-// Change — правка журнала: номер, время строкой как в файле, автор, действие, адреса её элементов по порядку и разбор.
+// Change — правка журнала: номер, время строкой как в файле, автор, действие, адреса её элементов по порядку, сами
+// элементы и разбор.
 type Change struct {
 	N       int
 	At      string
 	By      string
 	Action  string
 	Refs    []string
+	Items   []Item
 	State   string
 	Decided *Decision
+}
+
+// Item — элемент правки: адрес, поле первого уровня (пусто — элемент целиком), вид и значения до и после — JSON по
+// схеме слоя, nil — значения нет.
+type Item struct {
+	Ref    string
+	Field  string
+	Op     string
+	Before json.RawMessage
+	After  json.RawMessage
 }
 
 // Decision — разбор правки: кто, когда и номер правки confirm или reject, которой её разобрали.

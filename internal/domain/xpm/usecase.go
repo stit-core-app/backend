@@ -12,6 +12,9 @@ type MapRepository interface {
 
 // MapCodec — файл карты слоя: map.yaml.
 type MapCodec interface {
+	// Format — map.yaml в виде писателя файлов слоя: тот же текст после записи, разбора и новой записи. Карта не по
+	// схеме — ошибки Parse.
+	Format(data []byte) ([]byte, error)
 	// Parse — строгий разбор map.yaml по схеме слоя: лишний ключ или чужой тип — ErrInvalidMap, другой номер формата —
 	// ErrFormatVersionMismatch.
 	Parse(data []byte) (MapDocument, error)

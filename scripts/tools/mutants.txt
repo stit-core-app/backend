@@ -3416,8 +3416,8 @@ internal/domain/journal/infra/changesfile/changesfile.go
 
 ## journal-45 changesfile — Parse: статус правки потерян
 internal/domain/journal/infra/changesfile/changesfile.go
-- Refs: refs, State: c.State}
-+ Refs: refs}
+- Refs: refs, Items: items, State: c.State}
++ Refs: refs, Items: items}
 
 ## journal-46 changesfile — invalid: элемент без адреса принят
 internal/domain/journal/infra/changesfile/changesfile.go
@@ -4304,3 +4304,122 @@ internal/domain/exchange/module/adapters.go
 internal/domain/exchange/delivery/http/handler.go
 - out.Body.Total, out.Body.Page, out.Body.Size = total, in.Number, in.Size
 + out.Body.Total, out.Body.Page, out.Body.Size = 0*total, in.Number, in.Size
+
+## LY01 platform/layeryaml — Marshal: пустая строка исходника перед пунктом теряется
+internal/platform/layeryaml/layeryaml.go
+- 	if p.blankBefore(n) {
++ 	if false && p.blankBefore(n) {
+
+## LY02 platform/layeryaml — flow: {…}, которой мала строка, остаётся {…}
+internal/platform/layeryaml/layeryaml.go
+- 	return text, p.col+1+utf8.RuneCountInString(text) <= Width
++ 	return text, true
+
+## LY03 platform/layeryaml — scalar: перенос автора в блоке >- не остаётся
+internal/platform/layeryaml/layeryaml.go
+- 	if lines := p.kept(n, content); lines != nil {
++ 	if lines := p.kept(n, content); lines != nil && false {
+
+## LY04 platform/layeryaml — write: текст больше предела не отказ
+internal/platform/layeryaml/layeryaml.go
+- 	if p.out.Len()+len(s) > maxSize {
++ 	if p.out.Len()+len(s) > maxSize && false {
+
+## LY05 platform/layeryaml — kept: строки автора, которые не дают значения, остаются
+internal/platform/layeryaml/layeryaml.go
+- 	if len(lines) < 2 || strings.Join(lines, " ") != n.Value {
++ 	if len(lines) < 2 {
+
+## LY06 platform/layeryaml — sequence: пункт-отображение не с «- ключ:» в той же строке
+internal/platform/layeryaml/layeryaml.go
+- 	inline := t.Kind == yaml.MappingNode && !fits && it.LineComment == ""
++ 	inline := t.Kind == yaml.MappingNode && !fits && it.LineComment == "" && false
+
+## LY07 platform/layeryaml — scalar: строка с одним переводом в конце — блоком |-
+internal/platform/layeryaml/layeryaml.go
+- 		chomp = ""
++ 		chomp = "-"
+
+## LY11 platform/layeryaml — plain: скаляры YAML 1.1 (on, 1:30) без кавычек
+internal/platform/layeryaml/scalar.go
+- 		yaml11.MatchString(s) {
++ 		yaml11.MatchString(s) && false {
+
+## LY12 platform/layeryaml — fold: строка блока шире Width
+internal/platform/layeryaml/scalar.go
+- 		if last >= 0 && indent+utf8.RuneCountInString(lines[last])+1+utf8.RuneCountInString(seg) <= Width {
++ 		if last >= 0 && indent+utf8.RuneCountInString(lines[last])+1+utf8.RuneCountInString(seg) <= Width+1 {
+
+## LY13 platform/layeryaml — fold: перенос на двойном пробеле
+internal/platform/layeryaml/scalar.go
+- 		if words[i] != "" && words[i-1] != "" {
++ 		if words[i] != "" {
+
+## LY14 platform/layeryaml — quote: управляющий знак без escape
+internal/platform/layeryaml/scalar.go
+- 		case escaped(r):
++ 		case escaped(r) && r > 0x1f:
+
+## LY20 platform/layeryaml — Order: ключи не по схеме
+internal/platform/layeryaml/order.go
+- 	slices.SortStableFunc(pairs, func(a, b [2]*yaml.Node) int { return at(a) - at(b) })
++ 	slices.SortStableFunc(pairs, func(a, b [2]*yaml.Node) int { return 0 * (at(a) - at(b)) })
+
+## LY21 platform/layeryaml — Order: число в поле-строке остаётся числом
+internal/platform/layeryaml/order.go
+- 		n.Tag = "!!str"
++ 		n.Tag = n.ShortTag()
+
+## LY22 platform/layeryaml — merge: ключ слияния перебивает свой
+internal/platform/layeryaml/order.go
+- 			if k := deref(mp.Content[i]); !have[k.Value] {
++ 			if k := deref(mp.Content[i]); !have[k.Value] || true {
+
+## LY23 platform/layeryaml — merge: узлы источника слияния общие с новым местом
+internal/platform/layeryaml/order.go
+- 				own = append(own, clone(mp.Content[i]), clone(mp.Content[i+1]))
++ 				own = append(own, mp.Content[i], mp.Content[i+1])
+
+## LY30 platform/layeryaml — JSON: слияние «<<» не раскрыто
+internal/platform/layeryaml/json.go
+- 	expand(n, 0)
+
+## LY31 platform/layeryaml — FromJSON: строки JSON — строки исходника файла
+internal/platform/layeryaml/json.go
+- 	n.Line, n.Column = 0, 0
++ 	n.Column = 0
+
+## LY32 platform/layeryaml — FromJSON: повтор ключа принят
+internal/platform/layeryaml/json.go
+- 	if !json.Valid(data) || yaml.Unmarshal(data, &unique) != nil || yaml.Unmarshal(data, &doc) != nil {
++ 	if !json.Valid(data) || yaml.Unmarshal(data, &unique) != nil && false || yaml.Unmarshal(data, &doc) != nil {
+
+## LY33 platform/layeryaml — writeString: управляющий знак в JSON без escape
+internal/platform/layeryaml/json.go
+- 		case r < 0x20:
++ 		case r < 0x20 && false:
+
+## xpm-103 mapfile — Format: ключи не по схеме карты
+internal/domain/xpm/infra/mapfile/format.go
+- 	out, err := layeryaml.Format(data, reflect.TypeFor[file]())
++ 	out, err := layeryaml.Format(data, reflect.TypeFor[string]())
+
+## journal-104 changesfile — appendTail: дозапись без перевода строки в конце файла
+internal/domain/journal/infra/changesfile/append.go
+- 	if !bytes.HasSuffix(out, []byte("\n")) {
++ 	if !bytes.HasSuffix(out, []byte("\n")) && false {
+
+## journal-105 changesfile — appendTail: итог дозаписи не сверяется
+internal/domain/journal/infra/changesfile/append.go
+- 	if d, err := c.Parse(out); err != nil || len(d.Changes) != want {
++ 	if d, err := c.Parse(out); (err != nil || len(d.Changes) != want) && false {
+
+## journal-106 changesfile — changeNode: элемент без поля пишется с пустым полем
+internal/domain/journal/infra/changesfile/append.go
+- 		if it.Field != "" {
++ 		if it.Field != "" || true {
+
+## journal-107 changesfile — Parse: значения элемента не читаются
+internal/domain/journal/infra/changesfile/changesfile.go
+- 		*v.to = data
++ 		*v.to = data[:0]

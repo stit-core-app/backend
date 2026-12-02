@@ -1,6 +1,7 @@
 package changesfile_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -55,13 +56,25 @@ func TestParse(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, journal.Document{MapRef: "xpm:map:clinic", Changes: []journal.Change{
-		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик студии", Action: "rename", Refs: []string{"xpm:point:clinic/1"}},
+		{
+			N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик студии", Action: "rename", Refs: []string{"xpm:point:clinic/1"},
+			Items: []journal.Item{{
+				Ref: "xpm:point:clinic/1", Field: "name", Op: "изменение",
+				Before: json.RawMessage(`"Записаться"`), After: json.RawMessage(`"Записаться к врачу"`),
+			}},
+		},
 		{
 			N: 2, At: "2026-11-29T14:06:30.250+03:00", By: "агент", Action: "add-node",
-			Refs: []string{"xpm:point:clinic/2", "xpm:point:clinic/1"}, State: journal.StateConfirmed,
+			Refs: []string{"xpm:point:clinic/2", "xpm:point:clinic/1"}, Items: []journal.Item{
+				{Ref: "xpm:point:clinic/2", Op: "добавление", After: json.RawMessage(`{"id":"2","type":"point","lane":"patient","name":"Прийти"}`)},
+				{Ref: "xpm:point:clinic/1", Op: "перестановка", Before: json.RawMessage(`null`), After: json.RawMessage(`"2"`)},
+			}, State: journal.StateConfirmed,
 			Decided: &journal.Decision{N: 3, By: "аналитик студии", At: "2026-11-29T15:00:00Z"},
 		},
-		{N: 3, At: "2026-11-29T15:00:00Z", By: "аналитик студии", Action: "confirm", Refs: []string{"xpm:point:clinic/3"}},
+		{
+			N: 3, At: "2026-11-29T15:00:00Z", By: "аналитик студии", Action: "confirm", Refs: []string{"xpm:point:clinic/3"},
+			Items: []journal.Item{{Ref: "xpm:point:clinic/3", Op: "удаление", Before: json.RawMessage(`{"id":"3"}`)}},
+		},
 	}}, doc)
 	_, err = journal.NewJournal("p1", "clinic", doc, []byte(base))
 	require.NoError(t, err)

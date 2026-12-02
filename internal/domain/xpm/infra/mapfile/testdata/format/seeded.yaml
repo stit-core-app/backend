@@ -1,0 +1,278 @@
+# Фикстура самопроверки xpm.py: посев нарушений — на каждый машинный код хотя бы одно; сколько каких — expected.yaml.
+# Рядом с посевом — законные случаи, на которых правило молчать обязано (помечены «не находка»).
+xpm: 4
+map:
+  name: Заявка на кредит
+  purpose: Проверить машинные правила карты
+  position: Клиент # XPM-C08: совпадает с актором
+  modality: как есть
+  pair: clean # XPM-S09: у clean та же модальность
+  boundary:
+    start: Клиент решил взять кредит # XPM-S01: нет boundary.end
+  status: draft # XPM-S01: нет system и authors
+  refs:
+    - ref: project:capability:kredit/web/raschet-stavki # XPM-L01: связь вниз — её держит возможность
+      rel: воплощает
+      why: Расчёт ставки строит возможность кабинета
+    - ref: business:current-metric:dolya-odobreniy # XPM-L01: на текущую метрику карта не ссылается
+      rel: источник
+      why: Доля одобрений — база
+    - ref: business:stakeholder:kreditnyy-direktor # XPM-L02: стейкхолдер — у дорожки, не у карты
+      rel: соответствует
+      why: Кредитный директор решает, как устроена выдача
+    - ref: business:profile # XPM-L01: адрес файла слоя, на него карта не ссылается
+      rel: источник
+      why: Профиль банка — контекст выдачи
+    - ref: hm:goal # XPM-L01: у цели нет id — карта и номер
+      rel: служит
+      why: Цель шага — быстрое решение по заявке
+
+lanes:
+  - id: manager # XPM-S02: агент выше актора
+    name: Менеджер
+    kind: агент
+    refs:
+      - ref: ajtbd:segment:zaemshchik # XPM-L02: сегмент — у актора, а это агент
+        rel: соответствует
+        why: Менеджер ведёт заёмщика
+  - id: client
+    name: Клиент
+    kind: актор
+    refs:
+      - ref: ajtbd:segment:zaemshchik # XPM-L03: пояснение — допущение агента
+        rel: соответствует
+        why: Клиент — заёмщик из сегмента по работам
+        claim: {state: допущение, by: агент, at: "2026-11-20", origin: агент}
+      - ref: ajtbd:segment:zaemshchik # XPM-L01: та же связь тем же родом повторяется
+        rel: соответствует
+        why: Повтор той же связи
+      - ref: business:material:zvonok-klienta # XPM-L02: материал — основание узла, а не дорожки
+        rel: источник
+        why: Клиент рассказал о кредите на звонке
+    rows:
+      - id: web
+        name: САЙТ
+        channel: web
+      - id: call
+        name: ЗВОНОК
+        channel: ghost # XPM-S03: канала нет
+  - id: crm # XPM-S04: машина без external
+    name: Учётная система банка
+    kind: агент
+    form: машина
+  - id: bureau # не находка: внешняя машина; не находка S02: агент над агентом
+    name: Бюро кредитных историй
+    kind: агент
+    form: машина
+    external: true
+
+stages:
+  - {id: s1, name: Заявка, from: "1"}
+  - {id: s2, name: Решение, from: ghost} # XPM-S03: узла нет
+
+channels:
+  - {id: web, name: Сайт}
+  - id: phone
+    name: Телефон
+    refs:
+      - {ref: business:channel:telefon, rel: соответствует} # XPM-L05: связь без пояснения
+
+nodes:
+  - {id: С6, type: event, lane: client, name: Клиент обратился, role: старт} # не находка F08: старт-событие
+  - id: "1"
+    type: point
+    lane: client
+    row: web
+    name: Заявка на сайте # XPM-C02: канал «Сайт» в имени
+    channels: [web, ghost] # XPM-S03: канала ghost нет
+    in: [паспорт и сведения о доходе]
+    out: [заявка]
+    refs:
+      - ref: ajtbd:job:vzyat-kredit # XPM-L02: у работы сегмента род «раскрывает»
+        rel: служит
+        why: Заявка — шаг работы «взять кредит»
+      - ref: hm:goal:kredit/Г-1 # XPM-L01: у цели номер Ц-…, а не Г-…
+        rel: служит
+        why: Цель — быстрая заявка
+      - ref: ajtbd:segment-problem:dolgaya-anketa
+        rel: раскрывает
+        why: "   " # XPM-L05: пояснение из пробелов
+  - id: "2"
+    type: point
+    lane: manager
+    name: Проверить заявку # XPM-C01: инфинитив
+    in: [заявка]
+    out: [проверенная заявка]
+    barriers:
+      - text: «Заявки теряются между сменами» # XPM-C06: нет средств
+    refs:
+      - ref: ajtbd:job:vzyat-kredit # XPM-L02: работа сегмента — у точек актора, а это агент
+        rel: раскрывает
+        why: Проверка заявки — часть работы клиента
+  - {id: Т1, type: trigger, lane: manager, name: Есть поручитель} # XPM-F01: нет вопроса; ветка без подписи
+  - id: "3"
+    type: point
+    lane: client
+    row: call
+    name: Хочу подумать # не находка C01: мысль актора; XPM-C05: нет ни входа, ни выхода
+  - id: "4"
+    type: point
+    lane: crm
+    name: Расчёт ставки # XPM-F03: две исходящие линии тока
+    in: [проверенная заявка]
+    out:
+      - ставка
+      - {text: расчёт ставки, channel: ghost} # XPM-S03: канала нет
+  - id: "8"
+    type: point
+    lane: bureau
+    name: Проверка истории # XPM-C05: нет входа — по линии тока из чужой дорожки он не выводится
+    control: вне контроля # XPM-C07: нет причины
+    optional: true # XPM-F11: нет условия
+    out: [кредитная история]
+  - id: Т2
+    type: trigger
+    lane: crm
+    name: Ставка одобрена?
+    refs: # не находка: гипотеза — у любого узла, вопрос обратно — род «возвращает»
+      - ref: hm:hypothesis:kredit/Г-2
+        rel: возвращает
+        why: Отказ приходит без объяснения — вопрос к гипотезе о том, что быстрое решение удержит клиента
+    table:
+      columns: [Решение]
+      rows:
+        - {cells: [да], to: "9"}
+        - {cells: [нет], to: С5}
+        - {cells: [не знаю], to: ghost} # XPM-S03: узла нет
+        - {cells: [повтор]} # XPM-F01: строка триггера без to
+  - {id: Т3, type: trigger, lane: crm, name: "Нужен залог?"} # XPM-F01: одна исходящая линия
+  - id: "7"
+    type: point
+    lane: manager
+    name: Часть оплаты # не находка C01: «-сть»; XPM-S08: только взаимодействие
+    in: [график платежей]
+    out: [оплата]
+  - id: "9"
+    type: point
+    lane: client
+    row: web
+    name: Подписание договора
+    in: [одобренная ставка]
+    out: [договор]
+    barriers:
+      - text: «Договор длинный, не понимаю условий»
+        remedies:
+          - {text: памятка с главными условиями, status: кандидат}
+          - звонок менеджера # не находка C06: строка — средство-кандидат
+    means:
+      - {text: подпись в приложении банка, status: есть, channel: ghost} # XPM-S03: канала нет
+    table:
+      columns: [Клиент]
+      rows:
+        - {cells: [подписал], verdict: кредит выдают}
+        - {cells: [отказался]} # XPM-F01: строка точки без вердикта
+  - id: "10"
+    type: point
+    lane: client
+    row: web
+    name: Выдача кредита
+    joint: [Поручитель] # не находка: участник без своей дорожки
+    out: [деньги на счёте] # не находка C05: вход — выход точки 9 по линии тока
+  - id: "5"
+    type: point
+    lane: manager
+    name: Звонит клиенту # XPM-C01: личная форма глагола
+    in: [выданный кредит]
+    out: [договорённость]
+  - id: "12"
+    type: point
+    lane: manager
+    name: Путь клиента # не находка C01: «путь»
+    out: [маршрут]
+    map: no-such-map # XPM-S03: вложенной карты нет
+    refs:
+      - ref: xpm:point:clean/2 # XPM-L01: карты связаны полями pair и map, а не refs
+        rel: раскрывает
+        why: Путь клиента подробно — на другой карте
+  - id: "13"
+    type: point
+    lane: manager
+    name: Сверка паспорта # XPM-S07: висячая точка
+    in: [паспорт]
+    out: [паспорт сверен]
+  - id: "14"
+    type: point
+    lane: manager
+    name: Повторный звонок # XPM-S07: нет входа
+    in: [договорённость]
+    out: [новая договорённость]
+  - id: "15"
+    type: point
+    lane: manager
+    name: Конец # XPM-F12: лишний узел завершения; XPM-C05: нет выхода
+  - id: "16"
+    type: point
+    lane: client
+    name: Выбрать тариф # XPM-C01: глагол на дорожке актора — не мысль
+    edge: начало
+    in: [тарифы банка]
+    out: [выбранный тариф]
+  - id: "17"
+    type: point
+    lane: client
+    name: «Отложить до зарплаты» # не находка C01: мысль актора в кавычках
+    out: [решение подождать]
+  - id: "18"
+    type: point
+    lane: manager
+    name: Уточнение анкеты
+    edge: начало
+    in: [анкета клиента]
+    out: [уточнённая анкета]
+  - id: "19"
+    type: point
+    lane: manager
+    name: Сверка анкеты
+    out: [анкета сверена]
+  - {id: С5, type: event, lane: crm, name: Процесс завершён, role: зарубка} # XPM-F12
+  - {id: С1, type: event, lane: manager, name: "Пришла заявка?", role: старт} # XPM-F02: вопрос; старт без линии
+  - {id: С2, type: event, lane: client, name: Договор подписан, role: веха} # XPM-F02: веха без attach
+  - {id: С3, type: event, lane: client, name: Кредит выдан, role: веха, attach: ghost} # XPM-S03
+  - {id: С4, type: event, lane: client, row: nope, name: Отзыв оставлен, role: зарубка} # XPM-S03: ряда нет
+  - {id: С4, type: event, lane: client, name: Отзыв повторён, role: зарубка} # XPM-S03: повтор id
+  # не находка S07: у точки 15 нет исходящих линий — конец ветки, выход линией не нужен
+
+links:
+  - {from: С6, to: "1", type: ток}
+  - {from: "1", to: "2", type: ток}
+  - {from: "1", to: "2", type: ток, label: повтор} # XPM-S03: линия тока повторяется
+  - {from: "2", to: Т1, type: ток}
+  - {from: Т1, to: "4", type: ток, label: Да}
+  - {from: Т1, to: "3", type: ток} # XPM-F01: ветка без подписи
+  - {from: "3", to: "9", type: ток}
+  - {from: "4", to: Т2, type: ток}
+  - {from: "4", to: "8", type: ток}
+  - {from: "4", to: "9", type: взаимодействие, delay: {time: до часа}} # XPM-F04: нет причины
+  - {from: "8", to: "9", type: ток}
+  - {from: "9", to: "8", type: взаимодействие} # XPM-S03: на паре 8–9 и ток, и взаимодействие
+  - {from: Т3, to: "9", type: ток, label: Нет}
+  - {from: "9", to: "10", type: ток}
+  - {from: "10", to: "5", type: ток, style: штриховая, label: если клиент согласен} # XPM-F05: штрих как условие
+  - {from: "5", to: "12", type: ток, style: штриховая, label: если не ответил за два дня} # не находка F05: ожидание
+  - {from: "12", to: "15", type: ток}
+  - {from: "14", to: "15", type: ток}
+  - {from: "16", to: "17", type: ток}
+  - {from: "18", to: "19", type: ток}
+  - {from: "19", to: "18", type: ток, back: true} # XPM-F13: возврат без условия
+  - {from: "2", to: "5", type: взаимодействие, channel: ghost} # XPM-S06: одна дорожка; XPM-S03: канала нет
+  - {from: "1", to: "3", type: взаимодействие} # XPM-S06: ряды одной дорожки
+  - {from: С6, to: "2", type: взаимодействие} # XPM-S06: конец — событие
+  - {from: "7", to: "9", type: взаимодействие, direction: синхронное} # не находка S07: синхронное — это вход
+  - {from: "9", to: "7", type: взаимодействие} # XPM-S03: второе взаимодействие той же пары
+  - {from: ghost, to: "12", type: ток} # XPM-S03: узла нет
+
+zones:
+  - {id: z1, kind: серая зона, from: "4", to: "9", lanes: [crm, ghost], note: Как считают ставку} # XPM-F06; XPM-S03
+
+corridors:
+  - {id: k1, from: С2, event: ghost} # XPM-S03: узла нет

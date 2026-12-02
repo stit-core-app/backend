@@ -17,4 +17,8 @@ type JournalCodec interface {
 	// Parse — строгий разбор по схеме общего контекста: лишний ключ, чужой тип или не файл правок — ErrInvalidJournal,
 	// другой номер формата — ErrFormatVersionMismatch.
 	Parse(data []byte) (Document, error)
+	// Append — файл правок карты mapRef с правками changes в конце: прежний текст остаётся байт в байт, когда список
+	// правок — последний ключ файла, иначе файл переписывается в виде писателя файлов слоя; source nil — файла нет.
+	// Файл не по схеме — ошибки Parse.
+	Append(source []byte, mapRef string, changes []Change) ([]byte, error)
 }
