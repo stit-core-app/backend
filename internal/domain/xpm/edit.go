@@ -342,7 +342,10 @@ func nextName(slug, kind string, value json.RawMessage, used []string) string {
 
 // latin — имя латиницей по правилу утилиты слоя: строчные, транслит, остальное — «_», не длиннее 24 знаков по границе
 // слова.
-func latin(name string) string {
+func latin(name string) string { return latinCut(name, maxLatin) }
+
+// latinCut — имя латиницей, как latin, не длиннее limit знаков по границе слова.
+func latinCut(name string, limit int) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(name) {
 		if t, ok := translit[r]; ok {
@@ -352,8 +355,8 @@ func latin(name string) string {
 		b.WriteRune(r)
 	}
 	s := strings.Trim(notLatin.ReplaceAllString(b.String(), "_"), "_")
-	if len(s) > maxLatin {
-		s = s[:maxLatin]
+	if len(s) > limit {
+		s = s[:limit]
 		if i := strings.LastIndex(s, "_"); i > 0 {
 			s = s[:i]
 		}

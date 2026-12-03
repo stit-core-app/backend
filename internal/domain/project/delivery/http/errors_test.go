@@ -27,6 +27,9 @@ func TestErrorMaps(t *testing.T) {
 			project.ErrStrategyTaken, project.ErrConcurrentUpdate, project.ErrBuiltInProject, forbidden,
 		}},
 		{"listProjects", listProjectsErrors, []error{forbidden}},
+		{"changeProjectState", changeProjectStateErrors, []error{
+			project.ErrNotFound, project.ErrBuiltInArchive, project.ErrConcurrentUpdate, forbidden,
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.op, func(t *testing.T) {

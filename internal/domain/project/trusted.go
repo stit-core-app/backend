@@ -32,7 +32,7 @@ type Trusted struct {
 var TrustedErrors = map[string][]error{
 	"ListMaps":            {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
 	"ReadMap":             {ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile},
-	"RecordMapFolderSync": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate},
+	"RecordMapFolderSync": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate, ErrProjectArchived},
 	"CheckMap": {
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
@@ -45,7 +45,7 @@ var TrustedErrors = map[string][]error{
 	"BrowseMapFolder": {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound},
 	"BeginMapWrite": {
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
-		ErrReadOnly, ErrFilesChanged, ErrStaleView,
+		ErrProjectArchived, ErrReadOnly, ErrFilesChanged, ErrStaleView,
 	},
 	"BeginMapFilesWrite": {ErrNotFound, ErrInvalidMapFolder},
 	"WriteMapFiles": {
@@ -55,13 +55,14 @@ var TrustedErrors = map[string][]error{
 	"BehindMapFolders": {},
 	"OverwriteMapFiles": {
 		ErrNotFound, ErrInvalidMapFolder, ErrReadOnly, ErrFilesChanged, ErrStrategyUnavailable, ErrOutsideProjects,
-		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFormatVersionMismatch, ErrLayerUtilityFailed,
+		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFormatVersionMismatch, ErrLayerUtilityFailed, ErrProjectArchived,
 	},
 	"EnsureBuiltinProjects": {
 		ErrBuiltInProject, ErrInvalidOrg, ErrInvalidName, ErrInvalidStrategy, ErrStrategyUnavailable, ErrOutsideProjects,
 		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFilesChanged, ErrConcurrentUpdate, ErrStrategyTaken,
 	},
 	"RecordBuiltinMapFolder": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate},
+	"CreateMapFolder":        {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate, ErrProjectArchived},
 	"DefaultMap":             {},
 }
 
@@ -162,11 +163,17 @@ func (t *Trusted) ListMapFolders(ctx context.Context, projectID string) ([]*MapF
 }
 
 // RecordMapFolderSync отмечает, что обмен с файлами сделал с папкой карты: завёл её при первой загрузке или загрузил
-// файлы. Папка — под замком строки до конца транзакции вызывающего.
+// файлы. Папка — под замком строки до конца транзакции вызывающего; проект в архиве — ErrProjectArchived.
 func (t *Trusted) RecordMapFolderSync(ctx context.Context, in RecordMapFolderSyncInput) (*MapFolder, error) {
 	var folder *MapFolder
 	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
-		var err error
+		p, err := t.d.Projects.GetByID(txCtx, in.ProjectID)
+		if err != nil {
+			return err
+		}
+		if !p.CanWrite() {
+			return ErrProjectArchived
+		}
 		folder, err = syncFolder(txCtx, t.d.Folders, in)
 		return err
 	})
@@ -198,6 +205,28 @@ func syncFolder(ctx context.Context, folders MapFolderRepository, in RecordMapFo
 	return nil, ErrInvalidMapFolder
 }
 
+// CreateMapFolder заводит папку новой карты slug проекта в транзакции вызывающего: карта правится, файлы отстают от
+// базы — их пишет запись после транзакции. Проект в архиве — ErrProjectArchived, папка с этим адресом уже есть —
+// ErrConcurrentUpdate.
+func (t *Trusted) CreateMapFolder(ctx context.Context, projectID, slug string) (*MapFolder, error) {
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if !p.CanWrite() {
+		return nil, ErrProjectArchived
+	}
+	f, err := NewMapFolder(projectID, slug, AccessEditable, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := t.d.Folders.Insert(ctx, f); err != nil {
+		return nil, err
+	}
+	f.NoteWrite()
+	return f, t.d.Folders.Update(ctx, f)
+}
+
 // BeginMapWrite открывает запись в карту in.Slug проекта с вида, открытого после загрузки seen (nil — загрузки не
 // было), в транзакции вызывающего: папка — под замком строки до её конца, файлы карты на диске сверены под этим замком
 // с записанными и с выгрузкой базы in: файл, совпавший с выгрузкой, записало приложение, и папка его запоминает.
@@ -214,13 +243,17 @@ func (t *Trusted) BeginMapWrite(ctx context.Context, in WriteMapFilesInput, seen
 		if err != nil {
 			return err
 		}
-		files, err := t.ReadMap(txCtx, projectID, slug)
+		p, err := t.d.Projects.GetByID(txCtx, projectID)
+		if err != nil {
+			return err
+		}
+		files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, slug)
 		if err != nil {
 			return err
 		}
 		disk, own := Fingerprints(files), Fingerprints(writeSet(in))
 		f.NoteDisk(f.CompareWrite(disk, own))
-		if err := f.GateWrite(seen); err != nil {
+		if err := f.GateWrite(p.CanWrite(), seen); err != nil {
 			return err
 		}
 		f.AdoptWritten(disk, own)
@@ -320,7 +353,7 @@ type OverwriteMapFilesInput struct {
 
 // OverwriteMapFiles заменяет файлы карты slug проекта файлами из базы в транзакции вызывающего, под замком папки, —
 // и те, что изменены или пропали мимо приложения; остальные файлы папки принимаются как есть. Карта только для
-// чтения — ErrReadOnly; диск не тот, что в показе, — ErrFilesChanged.
+// чтения — ErrReadOnly, проект в архиве — ErrProjectArchived; диск не тот, что в показе, — ErrFilesChanged.
 func (t *Trusted) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesInput) error {
 	if !slugPattern.MatchString(in.Slug) {
 		return ErrInvalidMapFolder
@@ -336,6 +369,9 @@ func (t *Trusted) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesInp
 		p, err := t.d.Projects.GetByID(txCtx, in.ProjectID)
 		if err != nil {
 			return err
+		}
+		if !p.CanWrite() {
+			return ErrProjectArchived
 		}
 		md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
 		if err != nil {

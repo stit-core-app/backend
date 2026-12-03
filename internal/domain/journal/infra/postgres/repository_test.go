@@ -118,6 +118,16 @@ func TestRepository(t *testing.T) {
 		_, _, err = repo.Request(canceled, j.ID, request)
 		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, journal.ErrNotFound)
+		slug, n, hash, err := repo.ProjectRequest(ctx, projectID, request)
+		require.NoError(t, err)
+		require.Equal(t, []any{"clinic", 5, "h1"}, []any{slug, n, hash}, "the key of the project leads to its map")
+		for _, key := range [][2]string{{projectID, other}, {projectID, "not-a-uuid"}, {"not-a-uuid", request}} {
+			_, _, _, err = repo.ProjectRequest(ctx, key[0], key[1])
+			require.ErrorIs(t, err, journal.ErrNotFound, "project %s, request %s", key[0], key[1])
+		}
+		_, _, _, err = repo.ProjectRequest(canceled, projectID, request)
+		require.ErrorIs(t, err, context.Canceled)
+		require.NotErrorIs(t, err, journal.ErrNotFound)
 		appendTx := func(j *journal.Journal, changes []journal.Change, key string) error {
 			return tx.WithTx(ctx, func(txCtx context.Context) error { return repo.Append(txCtx, j, changes, key, "") })
 		}

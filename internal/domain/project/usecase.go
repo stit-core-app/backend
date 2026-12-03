@@ -19,12 +19,14 @@ type ProjectRepository interface {
 	Insert(ctx context.Context, p *Project) error
 	GetByID(ctx context.Context, id string) (*Project, error)
 	GetByOrg(ctx context.Context, org string) (*Project, error)
-	// Update пишет путь и описание проекта, если версия в базе — версия p, и проставляет p новые версию и время.
+	// Update пишет путь, описание и состояние проекта, если версия в базе — версия p, и проставляет p новые версию и
+	// время.
 	Update(ctx context.Context, p *Project) error
-	// List — встроенные проекты первыми, организации builtin — по их порядку, за ними по имени в порядке русского
-	// алфавита, при равных именах — по организации.
-	List(ctx context.Context, page paging.Page, builtin []string) ([]*Project, error)
-	Count(ctx context.Context) (int, error)
+	// List — проекты в состоянии state (пусто — все): встроенные первыми, организации builtin — по их порядку, за ними
+	// по имени в порядке русского алфавита, при равных именах — по организации.
+	List(ctx context.Context, page paging.Page, builtin []string, state State) ([]*Project, error)
+	// Counts — сколько проектов устройства в работе и в архиве.
+	Counts(ctx context.Context) (StateCounts, error)
 }
 
 type MapFolderRepository interface {
@@ -96,6 +98,7 @@ type JournalHead struct {
 type Authorizer interface {
 	CanConnectProject(ctx context.Context, caller identity.Identity) policy.Decision
 	CanListProjects(ctx context.Context, caller identity.Identity) policy.Decision
+	CanChangeProjectState(ctx context.Context, caller identity.Identity) policy.Decision
 }
 
 type UsecaseDeps struct {
@@ -183,44 +186,47 @@ func (uc *Usecase) connect(ctx context.Context, in ConnectProjectInput) (*Projec
 }
 
 // ListProjects — страница проектов устройства карточками: встроенные первыми по порядку описи, за ними по имени, при
-// равных именах — по организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет.
-func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]ProjectCard, int, error) {
+// равных именах — по организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет;
+// state — только проекты в этом состоянии, пусто — все. Total — сколько проектов под отбором, Counts — сколько всех
+// проектов в работе и в архиве.
+func (uc *Usecase) ListProjects(ctx context.Context, org string, state State, page paging.Page) (*ProjectList, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
-		return nil, 0, &policy.ForbiddenError{Reason: "no identity"}
+		return nil, &policy.ForbiddenError{Reason: "no identity"}
 	}
 	if d := uc.d.Policy.CanListProjects(ctx, caller); !d.IsAllowed {
-		return nil, 0, &policy.ForbiddenError{Reason: d.Reason}
+		return nil, &policy.ForbiddenError{Reason: d.Reason}
 	}
-	list, total, err := uc.page(ctx, org, page.Normalize())
+	counts, err := uc.d.Projects.Counts(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, fmt.Errorf("count projects: %w", err)
+	}
+	list, total, err := uc.page(ctx, org, state, counts, page.Normalize())
+	if err != nil {
+		return nil, err
 	}
 	cards, err := uc.cards(ctx, list)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	return cards, total, nil
+	return &ProjectList{Cards: cards, Total: total, Counts: counts}, nil
 }
 
-// page — страница проектов устройства и сколько их всего; org — только проект этой организации.
-func (uc *Usecase) page(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
+// page — страница проектов устройства в состоянии state и сколько их под отбором: по счётчикам counts, а с org — только
+// проект этой организации.
+func (uc *Usecase) page(ctx context.Context, org string, state State, counts StateCounts, page paging.Page) ([]*Project, int, error) {
 	if org != "" {
-		return uc.projectOf(ctx, org, page)
+		return uc.projectOf(ctx, org, state, page)
 	}
-	total, err := uc.d.Projects.Count(ctx)
-	if err != nil {
-		return nil, 0, fmt.Errorf("count projects: %w", err)
-	}
-	list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs())
+	list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs(), state)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list projects: %w", err)
 	}
-	return list, total, nil
+	return list, countOf(counts, state), nil
 }
 
-// projectOf — проект организации org страницей списка: он на первой странице, дальше пусто.
-func (uc *Usecase) projectOf(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
+// projectOf — проект организации org в состоянии state страницей списка: он на первой странице, дальше пусто.
+func (uc *Usecase) projectOf(ctx context.Context, org string, state State, page paging.Page) ([]*Project, int, error) {
 	p, err := uc.d.Projects.GetByOrg(ctx, org)
 	if errors.Is(err, ErrNotFound) {
 		return []*Project{}, 0, nil
@@ -229,7 +235,57 @@ func (uc *Usecase) projectOf(ctx context.Context, org string, page paging.Page) 
 		return nil, 0, fmt.Errorf("get project by org: %w", err)
 	}
 	found := []*Project{p}
+	if state != "" && p.State != state {
+		found = found[:0]
+	}
 	return found[min(page.Offset(), len(found)):], len(found), nil
+}
+
+// countOf — сколько проектов в состоянии state по счётчикам counts; пусто — всех.
+func countOf(counts StateCounts, state State) int {
+	switch state {
+	case StateActive:
+		return counts.Active
+	case StateArchived:
+		return counts.Archived
+	}
+	return counts.Active + counts.Archived
+}
+
+// ChangeProjectState — проект id в архив (archived) или в работу на этом устройстве, карточкой перечня: архив в файлы
+// стратегии не пишется, карты проекта в архиве только читают. Проект уже в этом состоянии — та же карточка без записи;
+// встроенный в архив не уходит — ErrBuiltInArchive; запись изменилась параллельно — ErrConcurrentUpdate.
+func (uc *Usecase) ChangeProjectState(ctx context.Context, id string, archived bool) (*ProjectCard, error) {
+	caller, ok := identity.From(ctx)
+	if !ok {
+		return nil, &policy.ForbiddenError{Reason: "no identity"}
+	}
+	if d := uc.d.Policy.CanChangeProjectState(ctx, caller); !d.IsAllowed {
+		return nil, &policy.ForbiddenError{Reason: d.Reason}
+	}
+	p, err := uc.d.Projects.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if archived != (p.State == StateArchived) {
+		if archived {
+			err = p.Archive()
+		} else {
+			p.Unarchive()
+		}
+		if err == nil {
+			err = uc.d.Projects.Update(ctx, p)
+		}
+		if err != nil {
+			return nil, err
+		}
+		uc.d.Log.Info(ctx, "project state changed", "project_id", p.ID, "state", string(p.State))
+	}
+	cards, err := uc.cards(ctx, []*Project{p})
+	if err != nil {
+		return nil, err
+	}
+	return &cards[0], nil
 }
 
 // cards — проекты list карточками перечня: описание проекта; карт в работе — папки карт проекта в базе; неразобранные

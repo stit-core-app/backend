@@ -26,3 +26,24 @@ type LoadDiff struct {
 	Transfer []Item
 	Losses   []Item
 }
+
+// NewMapInput — новая карта по окну «Добавить карту»: название процесса и модальность, первый участник (пусто —
+// «Потребитель»), цель картирования, граница, контекст создания и парная карта другой модальности; пустое поле паспорта
+// в карту не идёт.
+type NewMapInput struct {
+	Name     string
+	Modality string
+	Actor    string
+	Purpose  string
+	Start    string
+	End      string
+	Context  string
+	Pair     string
+}
+
+// Created — новая карта: адрес, элементы первой правки её журнала — карта целиком — и карта для SaveMap.
+type Created struct {
+	Slug  string
+	Items []Item
+	Map   *Map
+}

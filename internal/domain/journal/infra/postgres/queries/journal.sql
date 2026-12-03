@@ -48,6 +48,14 @@ SELECT n, body_hash
 FROM journal_requests
 WHERE journal_id = $1 AND request_id = $2;
 
+-- name: GetProjectRequest :one
+SELECT j.map_ref, r.n, r.body_hash
+FROM journal_requests r
+JOIN journals j ON j.id = r.journal_id
+WHERE j.project_id = $1 AND r.request_id = $2
+ORDER BY j.map_ref
+LIMIT 1;
+
 -- name: ListJournalHeads :many
 SELECT j.map_ref,
        COALESCE(last.n, 0)::integer AS version,

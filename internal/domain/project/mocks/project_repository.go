@@ -39,23 +39,23 @@ func (_m *MockProjectRepository) EXPECT() *MockProjectRepository_Expecter {
 	return &MockProjectRepository_Expecter{mock: &_m.Mock}
 }
 
-// Count provides a mock function for the type MockProjectRepository
-func (_mock *MockProjectRepository) Count(ctx context.Context) (int, error) {
+// Counts provides a mock function for the type MockProjectRepository
+func (_mock *MockProjectRepository) Counts(ctx context.Context) (project.StateCounts, error) {
 	ret := _mock.Called(ctx)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Count")
+		panic("no return value specified for Counts")
 	}
 
-	var r0 int
+	var r0 project.StateCounts
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (project.StateCounts, error)); ok {
 		return returnFunc(ctx)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context) project.StateCounts); ok {
 		r0 = returnFunc(ctx)
 	} else {
-		r0 = ret.Get(0).(int)
+		r0 = ret.Get(0).(project.StateCounts)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
 		r1 = returnFunc(ctx)
@@ -65,18 +65,18 @@ func (_mock *MockProjectRepository) Count(ctx context.Context) (int, error) {
 	return r0, r1
 }
 
-// MockProjectRepository_Count_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Count'
-type MockProjectRepository_Count_Call struct {
+// MockProjectRepository_Counts_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Counts'
+type MockProjectRepository_Counts_Call struct {
 	*mock.Call
 }
 
-// Count is a helper method to define mock.On call
+// Counts is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockProjectRepository_Expecter) Count(ctx interface{}) *MockProjectRepository_Count_Call {
-	return &MockProjectRepository_Count_Call{Call: _e.mock.On("Count", ctx)}
+func (_e *MockProjectRepository_Expecter) Counts(ctx interface{}) *MockProjectRepository_Counts_Call {
+	return &MockProjectRepository_Counts_Call{Call: _e.mock.On("Counts", ctx)}
 }
 
-func (_c *MockProjectRepository_Count_Call) Run(run func(ctx context.Context)) *MockProjectRepository_Count_Call {
+func (_c *MockProjectRepository_Counts_Call) Run(run func(ctx context.Context)) *MockProjectRepository_Counts_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -89,12 +89,12 @@ func (_c *MockProjectRepository_Count_Call) Run(run func(ctx context.Context)) *
 	return _c
 }
 
-func (_c *MockProjectRepository_Count_Call) Return(n int, err error) *MockProjectRepository_Count_Call {
-	_c.Call.Return(n, err)
+func (_c *MockProjectRepository_Counts_Call) Return(stateCounts project.StateCounts, err error) *MockProjectRepository_Counts_Call {
+	_c.Call.Return(stateCounts, err)
 	return _c
 }
 
-func (_c *MockProjectRepository_Count_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *MockProjectRepository_Count_Call {
+func (_c *MockProjectRepository_Counts_Call) RunAndReturn(run func(ctx context.Context) (project.StateCounts, error)) *MockProjectRepository_Counts_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -293,8 +293,8 @@ func (_c *MockProjectRepository_Insert_Call) RunAndReturn(run func(ctx context.C
 }
 
 // List provides a mock function for the type MockProjectRepository
-func (_mock *MockProjectRepository) List(ctx context.Context, page paging.Page, builtin []string) ([]*project.Project, error) {
-	ret := _mock.Called(ctx, page, builtin)
+func (_mock *MockProjectRepository) List(ctx context.Context, page paging.Page, builtin []string, state project.State) ([]*project.Project, error) {
+	ret := _mock.Called(ctx, page, builtin, state)
 
 	if len(ret) == 0 {
 		panic("no return value specified for List")
@@ -302,18 +302,18 @@ func (_mock *MockProjectRepository) List(ctx context.Context, page paging.Page, 
 
 	var r0 []*project.Project
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, paging.Page, []string) ([]*project.Project, error)); ok {
-		return returnFunc(ctx, page, builtin)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, paging.Page, []string, project.State) ([]*project.Project, error)); ok {
+		return returnFunc(ctx, page, builtin, state)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, paging.Page, []string) []*project.Project); ok {
-		r0 = returnFunc(ctx, page, builtin)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, paging.Page, []string, project.State) []*project.Project); ok {
+		r0 = returnFunc(ctx, page, builtin, state)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]*project.Project)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, paging.Page, []string) error); ok {
-		r1 = returnFunc(ctx, page, builtin)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, paging.Page, []string, project.State) error); ok {
+		r1 = returnFunc(ctx, page, builtin, state)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -329,11 +329,12 @@ type MockProjectRepository_List_Call struct {
 //   - ctx context.Context
 //   - page paging.Page
 //   - builtin []string
-func (_e *MockProjectRepository_Expecter) List(ctx interface{}, page interface{}, builtin interface{}) *MockProjectRepository_List_Call {
-	return &MockProjectRepository_List_Call{Call: _e.mock.On("List", ctx, page, builtin)}
+//   - state project.State
+func (_e *MockProjectRepository_Expecter) List(ctx interface{}, page interface{}, builtin interface{}, state interface{}) *MockProjectRepository_List_Call {
+	return &MockProjectRepository_List_Call{Call: _e.mock.On("List", ctx, page, builtin, state)}
 }
 
-func (_c *MockProjectRepository_List_Call) Run(run func(ctx context.Context, page paging.Page, builtin []string)) *MockProjectRepository_List_Call {
+func (_c *MockProjectRepository_List_Call) Run(run func(ctx context.Context, page paging.Page, builtin []string, state project.State)) *MockProjectRepository_List_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -347,10 +348,15 @@ func (_c *MockProjectRepository_List_Call) Run(run func(ctx context.Context, pag
 		if args[2] != nil {
 			arg2 = args[2].([]string)
 		}
+		var arg3 project.State
+		if args[3] != nil {
+			arg3 = args[3].(project.State)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -361,7 +367,7 @@ func (_c *MockProjectRepository_List_Call) Return(projects []*project.Project, e
 	return _c
 }
 
-func (_c *MockProjectRepository_List_Call) RunAndReturn(run func(ctx context.Context, page paging.Page, builtin []string) ([]*project.Project, error)) *MockProjectRepository_List_Call {
+func (_c *MockProjectRepository_List_Call) RunAndReturn(run func(ctx context.Context, page paging.Page, builtin []string, state project.State) ([]*project.Project, error)) *MockProjectRepository_List_Call {
 	_c.Call.Return(run)
 	return _c
 }

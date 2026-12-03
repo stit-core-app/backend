@@ -85,3 +85,24 @@ func TestCheckEdit_Refused(t *testing.T) {
 	require.NoFileExists(t, record)
 	require.Empty(t, s.snapshots(t))
 }
+
+// Новой карты в форке ещё нет: утилита проверяет её файлы из правки, а папка в форке не заводится.
+func TestCheckEdit_NewMap(t *testing.T) {
+	t.Parallel()
+	record := filepath.Join(t.TempDir(), "call.json")
+	s := newSandbox(t, fake{Stdout: "[]", Record: record})
+
+	findings, err := s.tool(t).CheckEdit(t.Context(), s.fork, "novaya", []layertool.File{
+		{Name: "docs/xpm/novaya/map.yaml", Data: []byte("xpm: 4\nmap: {name: Новая}\n")},
+	})
+
+	require.NoError(t, err)
+	require.Empty(t, findings)
+	data, err := os.ReadFile(record)
+	require.NoError(t, err)
+	var got call
+	require.NoError(t, json.Unmarshal(data, &got))
+	require.Contains(t, got.Files, "docs/xpm/novaya/map.yaml", "the utility reads the map of the edit")
+	require.NoDirExists(t, filepath.Join(s.fork, "docs", "xpm", "novaya"))
+	require.Empty(t, s.snapshots(t))
+}

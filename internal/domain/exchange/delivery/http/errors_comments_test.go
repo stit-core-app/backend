@@ -19,7 +19,7 @@ func TestCommentErrorMaps(t *testing.T) {
 	gate := []error{
 		exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable, exchange.ErrFormatVersionMismatch,
 		exchange.ErrInvalidMapFiles, exchange.ErrNoSignature, exchange.ErrReadOnly, exchange.ErrFilesDiverged,
-		exchange.ErrStaleView, forbidden,
+		exchange.ErrStaleView, exchange.ErrProjectArchived, forbidden,
 	}
 	write := append([]error{exchange.ErrCommentNotFound, exchange.ErrInvalidPost}, gate...)
 	keyed := append([]error{exchange.ErrInvalidRequestID, exchange.ErrRequestReused}, write...)

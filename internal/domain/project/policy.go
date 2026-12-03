@@ -31,6 +31,10 @@ func (p *Policy) CanListProjects(_ context.Context, caller identity.Identity) po
 	return adminOnly(caller)
 }
 
+func (p *Policy) CanChangeProjectState(_ context.Context, caller identity.Identity) policy.Decision {
+	return adminOnly(caller)
+}
+
 func adminOnly(caller identity.Identity) policy.Decision {
 	if caller.Role == identity.RoleAdmin {
 		return policy.Allow()

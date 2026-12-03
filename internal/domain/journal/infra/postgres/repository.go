@@ -152,6 +152,25 @@ func (r *Repository) Request(ctx context.Context, journalID, requestID string) (
 	return int(row.N), row.BodyHash, nil
 }
 
+func (r *Repository) ProjectRequest(ctx context.Context, projectID, requestID string) (string, int, string, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return "", 0, "", journal.ErrNotFound
+	}
+	request, err := pgkit.ParseUUID(requestID)
+	if err != nil {
+		return "", 0, "", journal.ErrNotFound
+	}
+	row, err := r.q.GetProjectRequest(ctx, db.GetProjectRequestParams{ProjectID: id, RequestID: request})
+	if pgkit.IsNoRows(err) {
+		return "", 0, "", journal.ErrNotFound
+	}
+	if err != nil {
+		return "", 0, "", fmt.Errorf("journal repo: project request: %w", err)
+	}
+	return strings.TrimPrefix(row.MapRef, mapRefPrefix), int(row.N), row.BodyHash, nil
+}
+
 func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []journal.Change, requestID, hash string) error {
 	id, err := pgkit.ParseUUID(j.ID)
 	if err != nil {

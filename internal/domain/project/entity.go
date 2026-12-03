@@ -89,3 +89,19 @@ func (p *Project) Root() string {
 	}
 	return p.Strategy
 }
+
+// Archive — проект в архив на этом устройстве: его карты только читают. Встроенный проект в архив не уходит —
+// ErrBuiltInArchive.
+func (p *Project) Archive() error {
+	if p.Origin == OriginBuiltin {
+		return ErrBuiltInArchive
+	}
+	p.State = StateArchived
+	return nil
+}
+
+// Unarchive — проект снова в работе.
+func (p *Project) Unarchive() { p.State = StateActive }
+
+// CanWrite — в карты проекта пишут: проект в работе.
+func (p *Project) CanWrite() bool { return p.State == StateActive }

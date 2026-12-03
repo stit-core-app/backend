@@ -11,16 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countProjects = `-- name: CountProjects :one
-SELECT COUNT(*)
+const countProjectStates = `-- name: CountProjectStates :one
+SELECT COUNT(*) FILTER (WHERE state = 'active') AS active, COUNT(*) FILTER (WHERE state = 'archived') AS archived
 FROM projects
 `
 
-func (q *Queries) CountProjects(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countProjects)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountProjectStatesRow struct {
+	Active   int64
+	Archived int64
+}
+
+func (q *Queries) CountProjectStates(ctx context.Context) (CountProjectStatesRow, error) {
+	row := q.db.QueryRow(ctx, countProjectStates)
+	var i CountProjectStatesRow
+	err := row.Scan(&i.Active, &i.Archived)
+	return i, err
 }
 
 const getProjectByID = `-- name: GetProjectByID :one
@@ -115,12 +120,14 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) (I
 const listProjects = `-- name: ListProjects :many
 SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
-ORDER BY origin = 'builtin' DESC, array_position($1::text[], org), name COLLATE "ru-x-icu", org
-LIMIT $3
-OFFSET $2
+WHERE $1::text IS NULL OR state = $1::text
+ORDER BY origin = 'builtin' DESC, array_position($2::text[], org), name COLLATE "ru-x-icu", org
+LIMIT $4
+OFFSET $3
 `
 
 type ListProjectsParams struct {
+	State      *string
 	Builtin    []string
 	PageOffset int32
 	PageSize   int32
@@ -129,7 +136,12 @@ type ListProjectsParams struct {
 // Встроенные — по порядку описи образа. Имена — в порядке русского алфавита при любой локали базы: ё рядом с е,
 // латиница — после кириллицы.
 func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]Project, error) {
-	rows, err := q.db.Query(ctx, listProjects, arg.Builtin, arg.PageOffset, arg.PageSize)
+	rows, err := q.db.Query(ctx, listProjects,
+		arg.State,
+		arg.Builtin,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +173,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 
 const updateProject = `-- name: UpdateProject :one
 UPDATE projects
-SET strategy = $3, description = $4, version = version + 1, updated_at = NOW()
+SET strategy = $3, description = $4, state = $5, version = version + 1, updated_at = NOW()
 WHERE id = $1 AND version = $2
 RETURNING version, updated_at
 `
@@ -171,6 +183,7 @@ type UpdateProjectParams struct {
 	Version     int32
 	Strategy    string
 	Description *string
+	State       string
 }
 
 type UpdateProjectRow struct {
@@ -184,6 +197,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (U
 		arg.Version,
 		arg.Strategy,
 		arg.Description,
+		arg.State,
 	)
 	var i UpdateProjectRow
 	err := row.Scan(&i.Version, &i.UpdatedAt)

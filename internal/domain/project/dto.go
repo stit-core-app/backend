@@ -11,6 +11,20 @@ type ConnectProjectInput struct {
 
 // ProjectCard — проект в перечне проектов: описание (пусто — его нет), сколько карт в работе, неразобранные правки по
 // всем картам и время последней правки по картам строкой, как в файле (правок нет — пусто).
+// ProjectList — страница перечня проектов: карточки, сколько проектов под отбором и сколько всех проектов в работе и в
+// архиве — вкладки перечня.
+type ProjectList struct {
+	Cards  []ProjectCard
+	Total  int
+	Counts StateCounts
+}
+
+// StateCounts — сколько проектов устройства в работе и в архиве.
+type StateCounts struct {
+	Active   int
+	Archived int
+}
+
 type ProjectCard struct {
 	Project      *Project
 	Description  string

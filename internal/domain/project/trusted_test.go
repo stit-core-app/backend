@@ -155,6 +155,7 @@ func TestTrusted_RecordMapFolderSync(t *testing.T) {
 		t.Parallel()
 		tr, m := newTrusted(t)
 		want := &project.MapFolder{ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: []project.Fingerprint{}, Sync: project.SyncOK}
+		m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(stored(resolved), nil).Once()
 		m.folders.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
 
 		got, err := tr.RecordMapFolderSync(context.Background(), project.RecordMapFolderSyncInput{
@@ -170,6 +171,7 @@ func TestTrusted_RecordMapFolderSync(t *testing.T) {
 		files := disk(map[string]string{"map.yaml": "m2"})
 		want := loadedFolder(t)
 		require.NoError(t, want.RecordLoaded(files, stamp))
+		m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(stored(resolved), nil).Once()
 		m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(loadedFolder(t), nil).Once()
 		m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
 
@@ -179,6 +181,20 @@ func TestTrusted_RecordMapFolderSync(t *testing.T) {
 
 		require.NoError(t, err)
 		require.Equal(t, want, got)
+	})
+	t.Run("archived project", func(t *testing.T) {
+		t.Parallel()
+		tr, m := newTrusted(t)
+		archived := stored(resolved)
+		archived.State = project.StateArchived
+		m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(archived, nil).Once()
+
+		got, err := tr.RecordMapFolderSync(context.Background(), project.RecordMapFolderSyncInput{
+			ProjectID: "p1", Slug: "clinic", Outcome: project.OutcomeNew, Access: project.AccessEditable,
+		})
+
+		require.ErrorIs(t, err, project.ErrProjectArchived)
+		require.Nil(t, got, "no folder of an archived project is recorded")
 	})
 }
 
@@ -467,6 +483,18 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
 				return err
 			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				files, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				archived := stored(resolved)
+				archived.State = project.StateArchived
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(archived, nil).Once()
+				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
+				require.ErrorIs(t, err, project.ErrProjectArchived)
+				return err
+			}},
 			{forkErrs, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				_, f := onDisk(t, "xpm: 4\n")
@@ -648,6 +676,17 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
 				return tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
 			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				_, f := onDisk(t, "xpm: 4\n")
+				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
+				archived := stored(resolved)
+				archived.State = project.StateArchived
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(archived, nil).Once()
+				err := tr.OverwriteMapFiles(context.Background(), project.OverwriteMapFilesInput{WriteMapFilesInput: writeInput})
+				require.ErrorIs(t, err, project.ErrProjectArchived)
+				return err
+			}},
 			{forkErrs, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				_, f := onDisk(t, "xpm: 4\n")
@@ -700,6 +739,43 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				tr, m := newTrusted(t)
 				m.folders.EXPECT().ListBehind(mock.Anything).Return(nil, outcome).Once()
 				_, err := tr.BehindMapFolders(context.Background())
+				return err
+			}},
+		},
+		"CreateMapFolder": {
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.CreateMapFolder(context.Background(), "p1", "novaya")
+				return err
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				archived := stored(resolved)
+				archived.State = project.StateArchived
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(archived, nil).Once()
+				_, err := tr.CreateMapFolder(context.Background(), "p1", "novaya")
+				return err
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				_, err := tr.CreateMapFolder(context.Background(), "p1", "Novaya")
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound, project.ErrConcurrentUpdate}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(outcome).Once()
+				_, err := tr.CreateMapFolder(context.Background(), "p1", "novaya")
+				return err
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(nil).Once()
+				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
+				_, err := tr.CreateMapFolder(context.Background(), "p1", "novaya")
 				return err
 			}},
 		},
@@ -795,14 +871,16 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		},
 		"RecordMapFolderSync": {
 			{nil, func(t *testing.T, _ error) error {
-				tr, _ := newTrusted(t)
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				unknown := newFolder
 				unknown.Outcome = "removed"
 				_, err := tr.RecordMapFolderSync(context.Background(), unknown)
 				return err
 			}},
 			{nil, func(t *testing.T, _ error) error {
-				tr, _ := newTrusted(t)
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				bad := newFolder
 				bad.Slug = "Clinic"
 				_, err := tr.RecordMapFolderSync(context.Background(), bad)
@@ -810,18 +888,21 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			}},
 			{[]error{infra, project.ErrNotFound, project.ErrConcurrentUpdate}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(outcome).Once()
 				_, err := tr.RecordMapFolderSync(context.Background(), newFolder)
 				return err
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
 				_, err := tr.RecordMapFolderSync(context.Background(), loaded)
 				return err
 			}},
 			{nil, func(t *testing.T, _ error) error {
 				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(loadedFolder(t), nil).Once()
 				bad := loaded
 				bad.Stamp.By = ""
@@ -830,9 +911,25 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(loadedFolder(t), nil).Once()
 				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
 				_, err := tr.RecordMapFolderSync(context.Background(), loaded)
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.RecordMapFolderSync(context.Background(), newFolder)
+				return err
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				tr, m := newTrusted(t)
+				archived := stored(resolved)
+				archived.State = project.StateArchived
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(archived, nil).Once()
+				_, err := tr.RecordMapFolderSync(context.Background(), loaded)
+				require.ErrorIs(t, err, project.ErrProjectArchived)
 				return err
 			}},
 		},
@@ -927,4 +1024,22 @@ func TestTrusted_WriteMapFiles_CommitFails(t *testing.T) {
 
 	require.ErrorIs(t, err, errCommit)
 	require.False(t, ok, "files whose record did not commit are not written")
+}
+
+// Папка новой карты: правится, файлы отстают от базы — счётчик записей вырос, их пишет запись после транзакции.
+func TestTrusted_CreateMapFolder(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	inserted := m.folders.EXPECT().Insert(mock.Anything, mock.MatchedBy(func(f *project.MapFolder) bool {
+		return f.Slug == "novaya" && f.Access == project.AccessEditable && f.Revision == 0
+	})).Run(func(_ context.Context, f *project.MapFolder) { f.ID = "f1" }).Return(nil).Once()
+	m.folders.EXPECT().Update(mock.Anything, mock.MatchedBy(func(f *project.MapFolder) bool {
+		return f.ID == "f1" && f.Revision == 1 && f.Sync == project.SyncBehind
+	})).Return(nil).Once().NotBefore(inserted)
+
+	f, err := tr.CreateMapFolder(context.Background(), "p1", "novaya")
+
+	require.NoError(t, err)
+	require.True(t, f.Behind(), "the files of the new map are behind the base")
 }

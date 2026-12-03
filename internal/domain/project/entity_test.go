@@ -105,3 +105,24 @@ func TestProject_Describe(t *testing.T) {
 		})
 	}
 }
+
+// Подключённый проект уходит в архив и возвращается в работу; пишут только в карты проекта в работе. Встроенный в архив
+// не уходит: отказ, состояние то же.
+func TestProject_Archive(t *testing.T) {
+	t.Parallel()
+	p, err := project.NewProject("acme", "Акме", "/projects/acme/strategy")
+	require.NoError(t, err)
+	require.True(t, p.CanWrite())
+
+	require.NoError(t, p.Archive())
+	require.Equal(t, project.StateArchived, p.State)
+	require.False(t, p.CanWrite())
+	p.Unarchive()
+	require.Equal(t, project.StateActive, p.State)
+	require.True(t, p.CanWrite())
+
+	builtin, err := project.NewBuiltinProject("stit-core", "stit-core", "/data/builtin/stit-core")
+	require.NoError(t, err)
+	require.ErrorIs(t, builtin.Archive(), project.ErrBuiltInArchive)
+	require.Equal(t, project.StateActive, builtin.State)
+}

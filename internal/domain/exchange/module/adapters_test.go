@@ -37,7 +37,7 @@ func newProjectPorts(t *testing.T) (*projectAdapter, projectPorts) {
 	return newProjectAdapter(project.NewTrusted(project.TrustedDeps{Projects: m.projects, Folders: m.folders, Fork: m.fork, Tx: pgtest.Identity{}})), m
 }
 
-var acme = &project.Project{ID: "p1", Org: "acme", Strategy: "/projects/acme"}
+var acme = &project.Project{ID: "p1", Org: "acme", Strategy: "/projects/acme", State: project.StateActive}
 
 // Перечень карт, файлы, находки и папки в базе — поля project как есть в типах exchange.
 func TestProjectAdapter_Reads(t *testing.T) {
@@ -76,6 +76,7 @@ func TestProjectAdapter_Record(t *testing.T) {
 	files := []exchange.File{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
 	fresh, err := project.NewMapFolder("p1", "clinic", project.AccessEditable, "")
 	require.NoError(t, err)
+	m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(acme, nil).Twice()
 	m.folders.EXPECT().Insert(mock.MatchedBy(pgkit.InTx), fresh).Return(nil).Once()
 	m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(fresh, nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
@@ -104,8 +105,9 @@ func TestProjectAdapter_MapsProjectErrors(t *testing.T) {
 		project.ErrUnreadableMapFile:     exchange.ErrInvalidMapFiles,
 		project.ErrInvalidMapFolder:      exchange.ErrInvalidMapFiles,
 		project.ErrConcurrentUpdate:      exchange.ErrFilesChanged,
+		project.ErrProjectArchived:       exchange.ErrProjectArchived,
 	}
-	for _, method := range []string{"ListMaps", "ReadMap", "CheckMap", "ListMapFolders", "RecordMapFolderSync"} {
+	for _, method := range []string{"ListMaps", "ReadMap", "CheckMap", "ListMapFolders", "RecordMapFolderSync", "CreateMapFolder"} {
 		for _, err := range project.TrustedErrors[method] {
 			want, ok := translated[err]
 			require.True(t, ok, "%s: %v has no translation", method, err)
@@ -121,6 +123,7 @@ func TestProjectAdapter_MapsProjectErrors(t *testing.T) {
 
 	a, m := newProjectPorts(t)
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrNotFound).Times(3)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Once()
 	m.folders.EXPECT().Insert(mock.Anything, mock.Anything).Return(project.ErrConcurrentUpdate).Once()
 	ctx := context.Background()
 	_, err := a.Maps(ctx, "p1")

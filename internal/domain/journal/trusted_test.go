@@ -334,6 +334,18 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.Recorded(context.Background(), "p1", "clinic", "r1", "h1")
 			return err
 		}},
+		{"Created", []error{infra}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().ProjectRequest(mock.Anything, "p1", "r1").Return("", 0, "", outcome).Once()
+			_, err := tr.Created(context.Background(), "p1", "r1", "h1")
+			return err
+		}},
+		{"Created", []error{journal.ErrRequestReused}, func(t *testing.T, _ error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().ProjectRequest(mock.Anything, "p1", "r1").Return("clinic", 1, "h0", nil).Once()
+			_, err := tr.Created(context.Background(), "p1", "r1", "h1")
+			return err
+		}},
 	}
 	var methods []string
 	for m := range reflect.TypeFor[*journal.Trusted]().Methods() {
@@ -602,4 +614,23 @@ func TestTrusted_ListChanges(t *testing.T) {
 		{Change: legacy().Changes[1], Decides: []int{}},
 		{Change: first, Decides: []int{}},
 	}}, got)
+}
+
+// Ключ запроса новой карты — карта, которую он завёл первой правкой её журнала; ключа нет — пусто. Ключ с другим телом
+// и ключ не первой правки — им писали другое: ErrRequestReused.
+func TestTrusted_Created(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	repo.EXPECT().ProjectRequest(mock.Anything, "p1", "r1").Return("zapis", 1, "h1", nil).Once()
+	repo.EXPECT().ProjectRequest(mock.Anything, "p1", "r2").Return("", 0, "", journal.ErrNotFound).Once()
+	repo.EXPECT().ProjectRequest(mock.Anything, "p1", "r3").Return("zapis", 2, "h1", nil).Once()
+
+	slug, err := tr.Created(context.Background(), "p1", "r1", "h1")
+	require.NoError(t, err)
+	require.Equal(t, "zapis", slug)
+	none, err := tr.Created(context.Background(), "p1", "r2", "h1")
+	require.NoError(t, err)
+	require.Empty(t, none)
+	_, err = tr.Created(context.Background(), "p1", "r3", "h1")
+	require.ErrorIs(t, err, journal.ErrRequestReused, "the key of a later change wrote another thing")
 }

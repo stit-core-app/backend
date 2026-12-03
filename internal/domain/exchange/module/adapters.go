@@ -127,6 +127,12 @@ func (a *projectAdapter) Reload(ctx context.Context, projectID, slug string, fil
 	return mapProjectErr(err)
 }
 
+// Create — папка новой карты в транзакции вызывающего: её файлы отстают от базы до шага после записи.
+func (a *projectAdapter) Create(ctx context.Context, projectID, slug string) error {
+	_, err := a.projects.CreateMapFolder(ctx, projectID, slug)
+	return mapProjectErr(err)
+}
+
 // BeginWrite — запись в карту под замком папки в транзакции вызывающего: отметка последней загрузки, nil — загрузки не
 // было.
 func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, files exchange.MapExport) (*exchange.Stamp, error) {
@@ -257,6 +263,8 @@ func mapProjectErr(err error) error {
 		return exchange.ErrInvalidMapFiles
 	case errors.Is(err, project.ErrConcurrentUpdate):
 		return exchange.ErrFilesChanged
+	case errors.Is(err, project.ErrProjectArchived):
+		return exchange.ErrProjectArchived
 	}
 	return err
 }
@@ -372,6 +380,25 @@ func convert[To, From item](items []From) []To {
 		out[i] = To(it)
 	}
 	return out
+}
+
+// NewMap — новая карта через xpm.Trusted: адрес, первая правка журнала и файл карты — сразу, запись карты — возвращённой
+// Save. Почему карта не по схеме — текстом для лога.
+func (a *mapsAdapter) NewMap(ctx context.Context, projectID string, taken []string, in exchange.CreateMapInput) (*exchange.CreatedMap, error) {
+	created, err := a.maps.NewMap(ctx, projectID, taken, xpm.NewMapInput{
+		Name: in.Name, Modality: in.Modality, Actor: in.Actor, Purpose: in.Purpose, Start: in.Start, End: in.End,
+		Context: in.Context, Pair: in.Pair,
+	})
+	if errors.Is(err, xpm.ErrInvalidMap) {
+		return nil, fmt.Errorf("%w: %s", exchange.ErrInvalidMap, err.Error())
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &exchange.CreatedMap{
+		Slug: created.Slug, Items: convert[exchange.ChangeItem](created.Items), Source: created.Map.Source,
+		Save: func(ctx context.Context) error { return mapXPMErr(a.maps.SaveMap(ctx, created.Map)) },
+	}, nil
 }
 
 // LoadDiff — перенос и потери загрузки файла карты через xpm.Trusted.
@@ -544,6 +571,12 @@ func (a *journalsAdapter) Recorded(ctx context.Context, projectID, slug, request
 		return nil, mapWriterErr(err)
 	}
 	return recorded(rec), nil
+}
+
+// Created — адрес карты, которую завёл запрос проекта по ключу; запроса не было — пусто.
+func (a *journalsAdapter) Created(ctx context.Context, projectID, requestID, hash string) (string, error) {
+	slug, err := a.journals.Created(ctx, projectID, requestID, hash)
+	return slug, mapWriterErr(err)
 }
 
 // Record — правки в журнал карты в транзакции вызывающего: ответ — последняя из них, правка запроса.

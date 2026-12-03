@@ -106,6 +106,86 @@ func (_c *MockMapEditor_EditMap_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// NewMap provides a mock function for the type MockMapEditor
+func (_mock *MockMapEditor) NewMap(ctx context.Context, projectID string, taken []string, in exchange.CreateMapInput) (*exchange.CreatedMap, error) {
+	ret := _mock.Called(ctx, projectID, taken, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for NewMap")
+	}
+
+	var r0 *exchange.CreatedMap
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string, exchange.CreateMapInput) (*exchange.CreatedMap, error)); ok {
+		return returnFunc(ctx, projectID, taken, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string, exchange.CreateMapInput) *exchange.CreatedMap); ok {
+		r0 = returnFunc(ctx, projectID, taken, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.CreatedMap)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string, exchange.CreateMapInput) error); ok {
+		r1 = returnFunc(ctx, projectID, taken, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapEditor_NewMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'NewMap'
+type MockMapEditor_NewMap_Call struct {
+	*mock.Call
+}
+
+// NewMap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - taken []string
+//   - in exchange.CreateMapInput
+func (_e *MockMapEditor_Expecter) NewMap(ctx interface{}, projectID interface{}, taken interface{}, in interface{}) *MockMapEditor_NewMap_Call {
+	return &MockMapEditor_NewMap_Call{Call: _e.mock.On("NewMap", ctx, projectID, taken, in)}
+}
+
+func (_c *MockMapEditor_NewMap_Call) Run(run func(ctx context.Context, projectID string, taken []string, in exchange.CreateMapInput)) *MockMapEditor_NewMap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		var arg3 exchange.CreateMapInput
+		if args[3] != nil {
+			arg3 = args[3].(exchange.CreateMapInput)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapEditor_NewMap_Call) Return(createdMap *exchange.CreatedMap, err error) *MockMapEditor_NewMap_Call {
+	_c.Call.Return(createdMap, err)
+	return _c
+}
+
+func (_c *MockMapEditor_NewMap_Call) RunAndReturn(run func(ctx context.Context, projectID string, taken []string, in exchange.CreateMapInput) (*exchange.CreatedMap, error)) *MockMapEditor_NewMap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PlanView provides a mock function for the type MockMapEditor
 func (_mock *MockMapEditor) PlanView(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error) {
 	ret := _mock.Called(ctx, in)

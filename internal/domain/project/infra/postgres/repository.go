@@ -67,7 +67,7 @@ func (r *Repository) Update(ctx context.Context, p *project.Project) error {
 		return fmt.Errorf("project repo: update: %w", err)
 	}
 	row, err := r.q.UpdateProject(ctx, db.UpdateProjectParams{
-		ID: id, Version: int32(p.Version), Strategy: p.Strategy, Description: description(p.Description),
+		ID: id, Version: int32(p.Version), Strategy: p.Strategy, Description: description(p.Description), State: string(p.State),
 	})
 	if pgkit.IsNoRows(err) {
 		return project.ErrConcurrentUpdate
@@ -79,9 +79,9 @@ func (r *Repository) Update(ctx context.Context, p *project.Project) error {
 	return nil
 }
 
-func (r *Repository) List(ctx context.Context, page paging.Page, builtin []string) ([]*project.Project, error) {
+func (r *Repository) List(ctx context.Context, page paging.Page, builtin []string, state project.State) ([]*project.Project, error) {
 	rows, err := r.q.ListProjects(ctx, db.ListProjectsParams{
-		Builtin: builtin, PageSize: int32(page.Size), PageOffset: int32(page.Offset()),
+		Builtin: builtin, PageSize: int32(page.Size), PageOffset: int32(page.Offset()), State: stateFilter(state),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("project repo: list: %w", err)
@@ -93,12 +93,21 @@ func (r *Repository) List(ctx context.Context, page paging.Page, builtin []strin
 	return out, nil
 }
 
-func (r *Repository) Count(ctx context.Context) (int, error) {
-	n, err := r.q.CountProjects(ctx)
+func (r *Repository) Counts(ctx context.Context) (project.StateCounts, error) {
+	row, err := r.q.CountProjectStates(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("project repo: count: %w", err)
+		return project.StateCounts{}, fmt.Errorf("project repo: count: %w", err)
 	}
-	return int(n), nil
+	return project.StateCounts{Active: int(row.Active), Archived: int(row.Archived)}, nil
+}
+
+// stateFilter — отбор перечня по состоянию: пусто — без отбора.
+func stateFilter(state project.State) *string {
+	if state == "" {
+		return nil
+	}
+	s := string(state)
+	return &s
 }
 
 // uniqueErr — нарушение уникальности пути — форк держит другой проект; организации — её проект подключили

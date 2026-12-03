@@ -245,20 +245,37 @@ func TestConnectProject_Refused(t *testing.T) {
 	}
 }
 
-// Страница списка — нормализованная, встроенные проекты — по порядку описи, всего — число проектов.
+// Страница списка — нормализованная, встроенные проекты — по порядку описи; отбор по состоянию доходит до хранилища,
+// всего — проекты под отбором по счётчикам, счётчики в работе и в архиве — всех проектов.
 func TestListProjects(t *testing.T) {
 	t.Parallel()
-	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
-	builtin.EXPECT().Catalog().Return(guide).Once()
-	repo.EXPECT().Count(mock.Anything).Return(3, nil).Once()
-	repo.EXPECT().List(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}, []string{"stit-core", "clinic"}).
-		Return([]*project.Project{stored(resolved)}, nil).Once()
+	counts := project.StateCounts{Active: 2, Archived: 1}
+	for _, tc := range []struct {
+		name  string
+		state project.State
+		total int
+	}{
+		{"all", "", 3},
+		{"active", project.StateActive, 2},
+		{"archived", project.StateArchived, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
+			builtin.EXPECT().Catalog().Return(guide).Once()
+			repo.EXPECT().Counts(mock.Anything).Return(counts, nil).Once()
+			repo.EXPECT().List(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}, []string{"stit-core", "clinic"}, tc.state).
+				Return([]*project.Project{stored(resolved)}, nil).Once()
 
-	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t), one, builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+			list, err := newUC(t, repo, mocks.NewMockStrategyFork(t), one, builtin).
+				ListProjects(identitytest.Admin("a1"), "", tc.state, paging.Page{})
 
-	require.NoError(t, err)
-	require.Equal(t, 3, total)
-	require.Equal(t, []project.ProjectCard{*card(stored(resolved))}, list)
+			require.NoError(t, err)
+			require.Equal(t, &project.ProjectList{
+				Cards: []project.ProjectCard{*card(stored(resolved))}, Total: tc.total, Counts: counts,
+			}, list)
+		})
+	}
 }
 
 // Сводка карт проекта: описание — его; карт в работе — его папки; неразобранные правки — сумма по журналам; последняя
@@ -273,8 +290,8 @@ func TestListProjects_Cards(t *testing.T) {
 	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
 	folders, journals := mocks.NewMockMapFolderRepository(t), mocks.NewMockMapJournals(t)
 	builtin.EXPECT().Catalog().Return(catalogOf(0)).Once()
-	repo.EXPECT().Count(mock.Anything).Return(2, nil).Once()
-	repo.EXPECT().List(mock.Anything, mock.Anything, []string{"stit-core"}).
+	repo.EXPECT().Counts(mock.Anything).Return(project.StateCounts{Active: 2}, nil).Once()
+	repo.EXPECT().List(mock.Anything, mock.Anything, []string{"stit-core"}, project.State("")).
 		Return([]*project.Project{builtinProject, own}, nil).Once()
 	folder := func(slug string) *project.MapFolder { return &project.MapFolder{Slug: slug} }
 	folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{folder("kak-rabotat")}, nil).Once()
@@ -289,47 +306,52 @@ func TestListProjects_Cards(t *testing.T) {
 		"c": {At: "2026-12-02T11:30:00+03:00"},
 	}, nil).Once()
 
-	list, total, err := newCardsUC(repo, mocks.NewMockStrategyFork(t), builtin, folders, journals).
-		ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	list, err := newCardsUC(repo, mocks.NewMockStrategyFork(t), builtin, folders, journals).
+		ListProjects(identitytest.Admin("a1"), "", "", paging.Page{})
 
 	require.NoError(t, err)
-	require.Equal(t, 2, total)
+	require.Equal(t, 2, list.Total)
 	require.Equal(t, []project.ProjectCard{
 		{Project: builtinProject, Description: "Путь проекта", Maps: 1, Pending: 1, LastChangeAt: "2026-12-02T10:00:00+03:00"},
 		{Project: own, Description: "Запись пациентов", Maps: 4, Pending: 5, LastChangeAt: "2026-12-02T08:30:00Z"},
-	}, list)
+	}, list.Cards)
 }
 
-// Проект организации — тот, что под её ключом, на первой странице; нет такого — пусто; дальше первой страницы — пусто.
+// Проект организации — тот, что под её ключом, на первой странице; нет такого или он в другом состоянии, чем отбор, —
+// пусто; дальше первой страницы — пусто. Счётчики — всех проектов.
 func TestListProjects_Org(t *testing.T) {
 	t.Parallel()
+	counts := project.StateCounts{Active: 1, Archived: 2}
 	tests := []struct {
 		name  string
+		state project.State
 		page  paging.Page
 		found *project.Project
 		err   error
 		want  []project.ProjectCard
 		total int
 	}{
-		{"found", paging.Page{}, stored(resolved), nil, []project.ProjectCard{*card(stored(resolved))}, 1},
-		{"past the first page", paging.Page{Number: 2, Size: 1}, stored(resolved), nil, []project.ProjectCard{}, 1},
-		{"no project", paging.Page{}, nil, project.ErrNotFound, []project.ProjectCard{}, 0},
+		{"found", "", paging.Page{}, stored(resolved), nil, []project.ProjectCard{*card(stored(resolved))}, 1},
+		{"found in its state", project.StateActive, paging.Page{}, stored(resolved), nil, []project.ProjectCard{*card(stored(resolved))}, 1},
+		{"in the other state", project.StateArchived, paging.Page{}, stored(resolved), nil, []project.ProjectCard{}, 0},
+		{"past the first page", "", paging.Page{Number: 2, Size: 1}, stored(resolved), nil, []project.ProjectCard{}, 1},
+		{"no project", "", paging.Page{}, nil, project.ErrNotFound, []project.ProjectCard{}, 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := mocks.NewMockProjectRepository(t)
+			repo.EXPECT().Counts(mock.Anything).Return(counts, nil).Once()
 			repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(tc.found, tc.err).Once()
 			var ids []string
 			if len(tc.want) > 0 {
 				ids = one
 			}
 
-			list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t), ids).ListProjects(identitytest.Admin("a1"), "acme", tc.page)
+			list, err := newUC(t, repo, mocks.NewMockStrategyFork(t), ids).ListProjects(identitytest.Admin("a1"), "acme", tc.state, tc.page)
 
 			require.NoError(t, err)
-			require.Equal(t, tc.total, total)
-			require.Equal(t, tc.want, list)
+			require.Equal(t, &project.ProjectList{Cards: tc.want, Total: tc.total, Counts: counts}, list)
 		})
 	}
 }
@@ -338,25 +360,27 @@ func TestListProjects_Errors(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
 	repo := mocks.NewMockProjectRepository(t)
-	repo.EXPECT().Count(mock.Anything).Return(0, failure).Once()
-	_, _, err := newUC(t, repo, mocks.NewMockStrategyFork(t), nil).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	repo.EXPECT().Counts(mock.Anything).Return(project.StateCounts{}, failure).Once()
+	_, err := newUC(t, repo, mocks.NewMockStrategyFork(t), nil).ListProjects(identitytest.Admin("a1"), "", "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
 	builtin.EXPECT().Catalog().Return(project.BuiltinCatalog{}).Once()
-	repo.EXPECT().Count(mock.Anything).Return(1, nil).Once()
-	repo.EXPECT().List(mock.Anything, mock.Anything, []string{}).Return(nil, failure).Once()
-	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t), nil, builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	repo.EXPECT().Counts(mock.Anything).Return(project.StateCounts{Active: 1}, nil).Once()
+	repo.EXPECT().List(mock.Anything, mock.Anything, []string{}, project.State("")).Return(nil, failure).Once()
+	_, err = newUC(t, repo, mocks.NewMockStrategyFork(t), nil, builtin).ListProjects(identitytest.Admin("a1"), "", "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	repo = mocks.NewMockProjectRepository(t)
+	repo.EXPECT().Counts(mock.Anything).Return(project.StateCounts{Active: 1}, nil).Once()
 	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(nil, failure).Once()
-	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t), nil).ListProjects(identitytest.Admin("a1"), "acme", paging.Page{})
+	_, err = newUC(t, repo, mocks.NewMockStrategyFork(t), nil).ListProjects(identitytest.Admin("a1"), "acme", "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	// Сводка карт не прочитана — ни папок, ни журналов: отказ, а не карточка без сводки.
 	for _, journalsFail := range []bool{false, true} {
 		repo, folders, journals := mocks.NewMockProjectRepository(t), mocks.NewMockMapFolderRepository(t), mocks.NewMockMapJournals(t)
+		repo.EXPECT().Counts(mock.Anything).Return(project.StateCounts{Active: 1}, nil).Once()
 		repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(stored(resolved), nil).Once()
 		if journalsFail {
 			folders.EXPECT().List(mock.Anything, "id-1").Return([]*project.MapFolder{}, nil).Once()
@@ -364,15 +388,14 @@ func TestListProjects_Errors(t *testing.T) {
 		} else {
 			folders.EXPECT().List(mock.Anything, "id-1").Return(nil, failure).Once()
 		}
-		list, total, err := newCardsUC(repo, mocks.NewMockStrategyFork(t), mocks.NewMockBuiltinMaps(t), folders, journals).
-			ListProjects(identitytest.Admin("a1"), "acme", paging.Page{})
+		list, err := newCardsUC(repo, mocks.NewMockStrategyFork(t), mocks.NewMockBuiltinMaps(t), folders, journals).
+			ListProjects(identitytest.Admin("a1"), "acme", "", paging.Page{})
 		require.ErrorIs(t, err, failure)
 		require.Nil(t, list)
-		require.Zero(t, total)
 	}
 
 	for _, ctx := range []context.Context{identitytest.Client("u1"), identitytest.Anon()} {
-		_, _, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t), nil).ListProjects(ctx, "acme", paging.Page{})
+		_, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t), nil).ListProjects(ctx, "acme", "", paging.Page{})
 
 		var forbidden *policy.ForbiddenError
 		require.ErrorAs(t, err, &forbidden)

@@ -304,8 +304,8 @@ internal/domain/project/infra/postgres/queries/project.sql
 
 ## project-876 usecase — ListProjects: порядок описи не передан
 internal/domain/project/usecase.go
-- list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs())
-+ list, err := uc.d.Projects.List(ctx, page, nil)
+- list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs(), state)
++ list, err := uc.d.Projects.List(ctx, page, nil, state)
 
 ## project-877 strategyfork — readManifest: повтор организации принят
 internal/domain/project/infra/strategyfork/forks.go
@@ -2944,18 +2944,18 @@ internal/domain/project/usecase.go
 
 ## project-10 usecase — ListProjects: страница не нормализуется
 internal/domain/project/usecase.go
-- list, total, err := uc.page(ctx, org, page.Normalize())
-+ list, total, err := uc.page(ctx, org, page)
+- list, total, err := uc.page(ctx, org, state, counts, page.Normalize())
++ list, total, err := uc.page(ctx, org, state, counts, page)
 
 ## project-11 usecase — ListProjects: всего — длина страницы
 internal/domain/project/usecase.go
-- return list, total, nil
-+ return list, min(total, 0) + len(list), nil
+- return &ProjectList{Cards: cards, Total: total, Counts: counts}, nil
++ return &ProjectList{Cards: cards, Total: min(total, 0) + len(cards), Counts: counts}, nil
 
 ## project-12 usecase — ListProjects: сбой подсчёта глотается
 internal/domain/project/usecase.go
-- return nil, 0, fmt.Errorf("count projects: %w", err)
-+ return nil, 0, nil
+- return nil, fmt.Errorf("count projects: %w", err)
++ return nil, nil
 
 ## project-13 entity — NewProject: организация ровно в предел отвергнута (граница)
 internal/domain/project/entity.go
@@ -3080,13 +3080,13 @@ internal/domain/project/delivery/http/handler.go
 
 ## project-36 handler — listProjects: страница не доходит до usecase
 internal/domain/project/delivery/http/handler.go
-- list, total, err := h.uc.ListProjects(ctx, in.Org, in.Page)
-+ list, total, err := h.uc.ListProjects(ctx, in.Org, paging.Page{Number: in.Number})
+- list, err := h.uc.ListProjects(ctx, in.Org, project.State(in.State), in.Page)
++ list, err := h.uc.ListProjects(ctx, in.Org, project.State(in.State), paging.Page{Number: in.Number})
 
 ## project-37 handler — listProjects: всего — длина страницы
 internal/domain/project/delivery/http/handler.go
-- out.Body.Total = total
-+ out.Body.Total = min(total, 0) + len(list)
+- out.Body.Total = list.Total
++ out.Body.Total = min(list.Total, 0) + len(list.Cards)
 
 ## project-38 handler — listProjects: операция открыта без сессии
 internal/domain/project/delivery/http/handler.go
@@ -3214,8 +3214,8 @@ internal/domain/project/map_folder.go
 
 ## project-63 entity — Compare: любой пропавший файл — «нет файлов»
 internal/domain/project/map_folder.go
-- c.Missing = c.Missing || a.Name == layer && a.SHA256 == ""
-+ c.Missing = c.Missing || a.SHA256 == "" && layer != ""
+- c.Missing = c.Missing || a.Name == layer && a.SHA256 == "" && i >= 0
++ c.Missing = c.Missing || a.SHA256 == "" && layer != "" && i >= 0
 
 ## project-64 entity — Compare: файл, которого не было в записанном, не виден
 internal/domain/project/map_folder.go
@@ -5018,12 +5018,14 @@ internal/domain/project/trusted.go
 
 ## project-210 trusted — BeginMapWrite: запись мимо проверок папки
 internal/domain/project/trusted.go
-- if err := f.GateWrite(seen); err != nil {
-+ if err := f.GateWrite(seen); err != nil && false {
+- if err := f.GateWrite(p.CanWrite(), seen); err != nil {
++ if err := f.GateWrite(p.CanWrite(), seen); err != nil && false {
 
 ## project-211 trusted — BeginMapWrite: счётчик записей не растёт
 internal/domain/project/trusted.go
+- f.AdoptWritten(disk, own)
 - f.NoteWrite()
++ f.AdoptWritten(disk, own)
 
 ## project-212 trusted — BeginMapWrite: папка не сохраняется
 internal/domain/project/trusted.go
@@ -5038,8 +5040,16 @@ internal/domain/project/trusted.go
 - if err != nil {
 - return err
 - }
-- files, err := t.ReadMap(txCtx, projectID, slug)
-+ files, err := t.ReadMap(txCtx, projectID, slug)
+- p, err := t.d.Projects.GetByID(txCtx, projectID)
+- if err != nil {
+- return err
+- }
+- files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, slug)
++ p, err := t.d.Projects.GetByID(txCtx, projectID)
++ if err != nil {
++ return err
++ }
++ files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, slug)
 + if err != nil {
 + return err
 + }
@@ -5047,8 +5057,8 @@ internal/domain/project/trusted.go
 
 ## project-214 trusted — BeginMapWrite: файлы читаются вне транзакции
 internal/domain/project/trusted.go
-- files, err := t.ReadMap(txCtx, projectID, slug)
-+ files, err := t.ReadMap(ctx, projectID, slug)
+- files, err := t.d.Fork.ReadMap(txCtx, p.Strategy, slug)
++ files, err := t.d.Fork.ReadMap(ctx, p.Strategy, slug)
 
 ## xpm-200 elements — Explains: порядок дорожек не сверяется
 internal/domain/xpm/elements.go
@@ -6115,8 +6125,8 @@ internal/domain/xpm/edit.go
 
 ## xpm-457 edit — latin: имя предельной длины режется
 internal/domain/xpm/edit.go
-- if len(s) > maxLatin {
-+ if len(s) >= maxLatin {
+- if len(s) > limit {
++ if len(s) >= limit {
 
 ## xpm-458 edit — latin: длинное имя режется не по слову
 internal/domain/xpm/edit.go
@@ -6375,8 +6385,8 @@ internal/platform/layertool/layertool.go
 
 ## LT70 platform/layertool — replace: файл правки — мимо файла снимка
 internal/platform/layertool/layertool.go
-- if err := os.WriteFile(filepath.Join(s.dir, filepath.FromSlash(f.Name)), f.Data, 0o600); err != nil {
-+ if err := os.WriteFile(filepath.Join(s.dir, filepath.FromSlash(f.Name)+".edit"), f.Data, 0o600); err != nil {
+- dst := filepath.Join(s.dir, filepath.FromSlash(f.Name))
++ dst := filepath.Join(s.dir, filepath.FromSlash(f.Name)+".edit")
 
 ## LT71 platform/layertool — CheckEdit: снимок без файлов правки
 internal/platform/layertool/layertool.go
@@ -6763,8 +6773,8 @@ internal/domain/project/usecase.go
 
 ## project-114 handler — listProjects: организация не доходит до usecase
 internal/domain/project/delivery/http/handler.go
-- list, total, err := h.uc.ListProjects(ctx, in.Org, in.Page)
-+ list, total, err := h.uc.ListProjects(ctx, "", in.Page)
+- list, err := h.uc.ListProjects(ctx, in.Org, project.State(in.State), in.Page)
++ list, err := h.uc.ListProjects(ctx, "", project.State(in.State), in.Page)
 
 ## exchange-64 handler — FromView: занятые элементы потеряны
 internal/domain/exchange/delivery/http/dto.go
@@ -7361,9 +7371,12 @@ internal/platform/layertool/write.go
 
 ## LT90 layertool — sweep: отказ чтения папки теряется
 internal/platform/layertool/write.go
-- entries, err := fs.ReadDir(r.FS(), dir)
+- continue
+- }
 - errs = append(errs, writeErr(name, err))
-+ entries, _ := fs.ReadDir(r.FS(), dir)
++ continue
++ }
++ errs = append(errs, writeErr(name, nil))
 
 ## project-433 trusted — WriteMapFiles: остатки оборванной записи не убираются
 internal/domain/project/trusted.go
@@ -8571,7 +8584,9 @@ internal/domain/project/trusted.go
 ## project-911 entity — Root: у встроенного проекта есть корень
 internal/domain/project/entity.go
 - if p.Origin == OriginBuiltin {
+- return ""
 + if p.Origin != OriginBuiltin {
++ return ""
 
 ## exchange-901 usecase — fileKinds: map.md пишет агент
 internal/domain/exchange/usecase_browse.go
@@ -10231,10 +10246,20 @@ internal/domain/project/usecase.go
 
 ## project-925 usecase — ConnectProject: сбой сводки карт глотается
 internal/domain/project/usecase.go
+- return nil, err
+- }
 - cards, err := uc.cards(ctx, []*Project{p})
 - if err != nil {
+- return nil, err
+- }
+- return &cards[0], nil
++ return nil, err
++ }
 + cards, err := uc.cards(ctx, []*Project{p})
 + if err != nil && false {
++ return nil, err
++ }
++ return &cards[0], nil
 
 ## project-926 usecase — ListProjects: сбой сводки карт глотается
 internal/domain/project/usecase.go
@@ -10289,8 +10314,8 @@ internal/domain/project/infra/postgres/repository.go
 
 ## project-935 sql — UpdateProject: пустое описание прежнее не снимает
 internal/domain/project/infra/postgres/queries/project.sql
-- SET strategy = $3, description = $4, version = version + 1, updated_at = NOW()
-+ SET strategy = $3, description = COALESCE($4, description), version = version + 1, updated_at = NOW()
+- SET strategy = $3, description = $4, state = $5, version = version + 1, updated_at = NOW()
++ SET strategy = $3, description = COALESCE($4, description), state = $5, version = version + 1, updated_at = NOW()
 
 ## project-936 view — FromCard: нет описания — пустая строка вместо отсутствия поля
 internal/domain/project/delivery/http/view.go
@@ -10547,7 +10572,7 @@ internal/domain/project/trusted.go
 ## exchange-1010 usecase — export: файл комментариев не выгружается
 internal/domain/exchange/usecase_files.go
 - return MapExport{Source: m.Source, Changes: changes, Comments: comments}, nil
-+ return MapExport{Source: m.Source, Changes: changes}, nil
++ return MapExport{Source: m.Source, Changes: changes, Comments: append([]byte(nil), comments[:0]...)}, nil
 
 ## exchange-1011 usecase — export: отказ файла комментариев не останавливает
 internal/domain/exchange/usecase_files.go
@@ -10849,6 +10874,7 @@ internal/domain/exchange/usecase_comments.go
 ## exchange-1042 adapters — Head: сбой хранилища — пустая сводка без ошибки
 internal/domain/exchange/module/adapters_comment.go
 - return exchange.CommentsHead(h), err
++ _ = err
 + return exchange.CommentsHead(h), nil
 
 ## exchange-1043 adapters — Delete: подпись удаления не доходит
@@ -10890,3 +10916,449 @@ internal/domain/exchange/delivery/http/handler_comments.go
 internal/domain/exchange/delivery/http/dto.go
 - v.Comments = ExchangeCommentsHeadView{Open: m.Comments.Open, ChangedAt: m.Comments.ChangedAt}
 + v.Comments = ExchangeCommentsHeadView{Open: m.Comments.Open}
+
+## LT1100 layertool — stage: папка новой карты не заводится
+internal/platform/layertool/write.go
+- if err := r.MkdirAll(dir, 0o750); err != nil {
++ if err := error(nil); err != nil {
+
+## journal-1100 trusted — Created: ключ не первой правки ведёт к карте
+internal/domain/journal/trusted.go
+- if n != 1 || stored != hash {
++ if stored != hash {
+
+## journal-1101 trusted — Created: ключ с другим телом ведёт к карте
+internal/domain/journal/trusted.go
+- if n != 1 || stored != hash {
++ if n != 1 {
+
+## journal-1102 trusted — Created: ключа нет — отказ, а не новая карта
+internal/domain/journal/trusted.go
+- slug, n, stored, err := t.d.Journals.ProjectRequest(ctx, projectID, requestID)
+- if errors.Is(err, ErrNotFound) {
++ slug, n, stored, err := t.d.Journals.ProjectRequest(ctx, projectID, requestID)
++ if errors.Is(err, ErrNotFound) && false {
+
+## journal-1103 repository — ProjectRequest: адрес карты вместо slug
+internal/domain/journal/infra/postgres/repository.go
+- return strings.TrimPrefix(row.MapRef, mapRefPrefix), int(row.N), row.BodyHash, nil
++ return row.MapRef, int(row.N), row.BodyHash, nil
+
+## journal-1104 sql — GetProjectRequest: ключ — любой запрос проекта
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE j.project_id = $1 AND r.request_id = $2
++ WHERE j.project_id = $1 OR r.request_id = $2
+
+## xpm-1100 create — NewSlug: занятый адрес не обходится
+internal/domain/xpm/create.go
+- for k := 2; slices.Contains(taken, slug); k++ {
++ for k := 2; false; k++ {
+
+## xpm-1101 create — NewSlug: первый суффикс — -1
+internal/domain/xpm/create.go
+- for k := 2; slices.Contains(taken, slug); k++ {
++ for k := 1; slices.Contains(taken, slug); k++ {
+
+## xpm-1102 create — NewSlug: адрес через «_», а не kebab-case
+internal/domain/xpm/create.go
+- base := strings.ReplaceAll(latinCut(name, maxSlugName), "_", "-")
++ base := latinCut(name, maxSlugName)
+
+## xpm-1103 create — maxSlugName: предел адреса новой карты
+internal/domain/xpm/create.go
+- const maxSlugName = 48
++ const maxSlugName = 24
+
+## xpm-1104 create — NewMap: из названия не выходит адрес — карта без адреса
+internal/domain/xpm/create.go
+- if slug == "" {
++ if false {
+
+## xpm-1105 create — NewMap: пустой первый участник не заменяется «Потребителем»
+internal/domain/xpm/create.go
+- in.Actor = cmp.Or(strings.TrimSpace(in.Actor), defaultActor)
++ in.Actor = cmp.Or(in.Actor, defaultActor)
+
+## xpm-1106 create — NewMap: id дорожки — не латиницей
+internal/domain/xpm/create.go
+- source, err := t.d.Codec.New(in, cmp.Or(latin(in.Actor), "actor"))
++ source, err := t.d.Codec.New(in, cmp.Or(in.Actor, "actor"))
+
+## xpm-1107 create — NewMap: элементы первой правки — не карта целиком
+internal/domain/xpm/create.go
+- return &Created{Slug: slug, Items: Transfer(slug, Elements{}, cur), Map: m}, nil
++ return &Created{Slug: slug, Items: Transfer(slug, cur, cur), Map: m}, nil
+
+## xpm-1108 edit — latinCut: предел — всегда 24 знака
+internal/domain/xpm/edit.go
+- if len(s) > limit {
+- s = s[:limit]
++ if len(s) > maxLatin {
++ s = s[:maxLatin]
+
+## xpm-1109 mapfile — New: статус новой карты — stable
+internal/domain/xpm/infra/mapfile/new.go
+- fmt.Fprintf(&b, "xpm: %d\nmap:\n  name: %s\n  modality: %s\n  status: draft\n", xpm.FormatVersion,
++ fmt.Fprintf(&b, "xpm: %d\nmap:\n  name: %s\n  modality: %s\n  status: stable\n", xpm.FormatVersion,
+
+## xpm-1110 mapfile — New: пустое поле паспорта пишется пустой строкой
+internal/domain/xpm/infra/mapfile/new.go
+- for _, f := range [][2]string{{"purpose", in.Purpose}, {"context", in.Context}, {"pair", in.Pair}} {
+- if f[1] != "" {
++ for _, f := range [][2]string{{"purpose", in.Purpose}, {"context", in.Context}, {"pair", in.Pair}} {
++ if true {
+
+## xpm-1111 mapfile — New: граница без начала и конца пишется
+internal/domain/xpm/infra/mapfile/new.go
+- if in.Start != "" || in.End != "" {
++ if true {
+
+## xpm-1112 mapfile — New: граница — только с началом
+internal/domain/xpm/infra/mapfile/new.go
+- if in.Start != "" || in.End != "" {
++ if in.Start != "" {
+
+## xpm-1113 mapfile — New: дорожка — не актор
+internal/domain/xpm/infra/mapfile/new.go
+- fmt.Fprintf(&b, "lanes:\n  - id: %s\n    name: %s\n    kind: актор\nnodes: []\n", strconv.Quote(actorID),
++ fmt.Fprintf(&b, "lanes:\n  - id: %s\n    name: %s\n    kind: агент\nnodes: []\n", strconv.Quote(actorID),
+
+## LT1101 layertool — replace: папка новой карты в снимке не заводится
+internal/platform/layertool/layertool.go
+- if err := errors.Join(os.MkdirAll(filepath.Dir(dst), 0o700), os.WriteFile(dst, f.Data, 0o600)); err != nil {
++ if err := errors.Join(os.WriteFile(dst, f.Data, 0o600)); err != nil {
+
+## exchange-1100 usecase — CreateMap: не админ заводит карту
+internal/domain/exchange/usecase_create.go
+- if d := uc.d.Policy.CanEditMap(ctx, caller); !d.IsAllowed {
++ if d := uc.d.Policy.CanEditMap(ctx, caller); false && !d.IsAllowed {
+
+## exchange-1101 usecase — CreateMap: агент заводит карту
+internal/domain/exchange/usecase_create.go
+- if caller.Agent {
++ if false && caller.Agent {
+
+## exchange-1102 usecase — CreateMap: ключ запроса не UUID проходит
+internal/domain/exchange/usecase_create.go
+- if idkit.Validate(in.RequestID) != nil {
++ if idkit.Validate(in.RequestID) != nil && false {
+
+## exchange-1103 usecase — CreateMap: повтор ключа заводит карту снова
+internal/domain/exchange/usecase_create.go
+- if slug == "" {
++ if true {
+
+## exchange-1104 usecase — CreateMap: файлы новой карты не пишутся
+internal/domain/exchange/usecase_create.go
+- uc.writeFiles(context.WithoutCancel(ctx), in.ProjectID, slug)
+
+## exchange-1105 usecase — CreateMap: обрыв запроса останавливает запись файлов
+internal/domain/exchange/usecase_create.go
+- uc.writeFiles(context.WithoutCancel(ctx), in.ProjectID, slug)
++ uc.writeFiles(ctx, in.ProjectID, slug)
+
+## exchange-1106 usecase — create: адрес — мимо папок базы
+internal/domain/exchange/usecase_create.go
+- taken = append(taken, f.Slug)
++ taken = append(taken, f.Slug[:0])
+
+## exchange-1107 usecase — create: адрес — мимо карт форка
+internal/domain/exchange/usecase_create.go
+- folders, err := uc.d.Folders.List(ctx, in.ProjectID)
+- if err != nil {
+- return "", err
+- }
++ folders, err := uc.d.Folders.List(ctx, in.ProjectID)
++ taken = taken[:0]
++ if err != nil {
++ return "", err
++ }
+
+## exchange-1108 usecase — create: журнал пишется мимо транзакции
+internal/domain/exchange/usecase_create.go
+- if err := saveJournal(txCtx); err != nil {
++ if err := saveJournal(ctx); err != nil {
+
+## exchange-1109 usecase — create: отказ папки пропущен
+internal/domain/exchange/usecase_create.go
+- if err := uc.d.Folders.Create(txCtx, in.ProjectID, created.Slug); err != nil {
++ if err := uc.d.Folders.Create(txCtx, in.ProjectID, created.Slug); err != nil && false {
+
+## exchange-1110 usecase — create: первая правка — не add
+internal/domain/exchange/usecase_create.go
+- Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by, Action: actionAdd, Items: created.Items}},
++ Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by, Action: actionPull, Items: created.Items}},
+
+## exchange-1111 usecase — create: первая правка без подписи автора
+internal/domain/exchange/usecase_create.go
+- Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by, Action: actionAdd, Items: created.Items}},
++ Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by[:0], Action: actionAdd, Items: created.Items}},
+
+## exchange-1112 usecase — create: ключ запроса не ложится в журнал
+internal/domain/exchange/usecase_create.go
+- ProjectID: in.ProjectID, Slug: created.Slug, RequestID: in.RequestID, Hash: hash,
++ ProjectID: in.ProjectID, Slug: created.Slug, RequestID: in.RequestID[:0], Hash: hash,
+
+## exchange-1113 usecase — create: отказ проверки утилитой пропущен
+internal/domain/exchange/usecase_create.go
+- if err := uc.check(txCtx, in.ProjectID, created.Slug, created.Source); err != nil {
++ if err := uc.check(txCtx, in.ProjectID, created.Slug, created.Source); err != nil && false {
+
+## exchange-1114 usecase — create: карта не ложится в базу
+internal/domain/exchange/usecase_create.go
+- return created.Save(txCtx)
++ return nil
+
+## exchange-1115 usecase — card: карточка чужой карты
+internal/domain/exchange/usecase_create.go
+- i := slices.IndexFunc(folders, func(f Folder) bool { return f.Slug == slug })
++ i := slices.IndexFunc(folders, func(f Folder) bool { return f.Slug != slug })
+
+## exchange-1116 usecase — card: папки карты нет — не отказ
+internal/domain/exchange/usecase_create.go
+- if i < 0 {
++ if i < -1 {
+
+## exchange-1117 usecase — createHash: пара не в отпечатке
+internal/domain/exchange/usecase_create.go
+- in.Start, in.End, in.Context, in.Pair} {
++ in.Start, in.End, in.Context} {
+
+## exchange-1118 usecase — createHash: поля без кавычек сливаются
+internal/domain/exchange/usecase_create.go
+- b = strconv.AppendQuote(b, f)
++ b = append(b, f...)
+
+## exchange-1119 handler — createMap: края границы перепутаны
+internal/domain/exchange/delivery/http/handler_create.go
+- Start: in.Body.Boundary.Start, End: in.Body.Boundary.End,
++ Start: in.Body.Boundary.End, End: in.Body.Boundary.Start,
+
+## exchange-1120 handler — createMap: архив проекта — не 409
+internal/domain/exchange/delivery/http/handler.go
+- Err: exchange.ErrProjectArchived, Status: http.StatusConflict,
++ Err: exchange.ErrProjectArchived, Status: http.StatusUnprocessableEntity,
+
+## exchange-1121 handler — createMap: отказ карты не на поле названия
+internal/domain/exchange/delivery/http/handler.go
+- Field: "body.name"}
++ Field: "body.request_id"}
+
+## exchange-1122 adapter — Create: ошибки папки — без перевода
+internal/domain/exchange/module/adapters.go
+- _, err := a.projects.CreateMapFolder(ctx, projectID, slug)
+- return mapProjectErr(err)
++ _, err := a.projects.CreateMapFolder(ctx, projectID, slug)
++ return err
+
+## exchange-1123 adapter — mapProjectErr: архив проекта — как есть
+internal/domain/exchange/module/adapters.go
+- case errors.Is(err, project.ErrProjectArchived):
+- return exchange.ErrProjectArchived
++ case errors.Is(err, project.ErrProjectArchived):
++ return err
+
+## exchange-1124 adapter — NewMap: карта не по схеме — ошибка xpm
+internal/domain/exchange/module/adapters.go
+- if errors.Is(err, xpm.ErrInvalidMap) {
+- return nil, fmt.Errorf("%w: %s", exchange.ErrInvalidMap, err.Error())
++ if false && errors.Is(err, xpm.ErrInvalidMap) {
++ return nil, fmt.Errorf("%w: %s", exchange.ErrInvalidMap, err.Error())
+
+## exchange-1125 adapter — NewMap: края границы перепутаны
+internal/domain/exchange/module/adapters.go
+- Name: in.Name, Modality: in.Modality, Actor: in.Actor, Purpose: in.Purpose, Start: in.Start, End: in.End,
++ Name: in.Name, Modality: in.Modality, Actor: in.Actor, Purpose: in.Purpose, Start: in.End, End: in.Start,
+
+## exchange-1126 adapter — NewMap: контекст и пара перепутаны
+internal/domain/exchange/module/adapters.go
+- Context: in.Context, Pair: in.Pair,
++ Context: in.Pair, Pair: in.Context,
+
+## exchange-1127 adapter — NewMap: отказ записи карты — ошибка xpm
+internal/domain/exchange/module/adapters.go
+- Save: func(ctx context.Context) error { return mapXPMErr(a.maps.SaveMap(ctx, created.Map)) },
++ Save: func(ctx context.Context) error { return a.maps.SaveMap(ctx, created.Map) },
+
+## exchange-1128 adapter — Created: повтор ключа — ошибка journal
+internal/domain/exchange/module/adapters.go
+- slug, err := a.journals.Created(ctx, projectID, requestID, hash)
+- return slug, mapWriterErr(err)
++ slug, err := a.journals.Created(ctx, projectID, requestID, hash)
++ return slug, err
+
+## project-1100 trusted — CreateMapFolder: проект в архиве заводит карту
+internal/domain/project/trusted.go
+- if !p.CanWrite() {
+- return nil, ErrProjectArchived
+- }
+- f, err := NewMapFolder(projectID, slug, AccessEditable, "")
++ if false {
++ return nil, ErrProjectArchived
++ }
++ f, err := NewMapFolder(projectID, slug, AccessEditable, "")
+
+## project-1101 trusted — CreateMapFolder: файлы новой карты не отстают от базы
+internal/domain/project/trusted.go
+- f.NoteWrite()
+- return f, t.d.Folders.Update(ctx, f)
++ return f, t.d.Folders.Update(ctx, f)
+
+## project-1102 entity — Archive: встроенный проект уходит в архив
+internal/domain/project/entity.go
+- if p.Origin == OriginBuiltin {
+- return ErrBuiltInArchive
++ if false {
++ return ErrBuiltInArchive
+
+## project-1103 entity — Archive: проект не уходит в архив
+internal/domain/project/entity.go
+- p.State = StateArchived
++ p.State = StateActive
+
+## project-1104 entity — Unarchive: проект остаётся в архиве
+internal/domain/project/entity.go
+- func (p *Project) Unarchive() { p.State = StateActive }
++ func (p *Project) Unarchive() { p.State = StateArchived }
+
+## project-1105 entity — CanWrite: в карты архивного проекта пишут
+internal/domain/project/entity.go
+- func (p *Project) CanWrite() bool { return p.State == StateActive }
++ func (p *Project) CanWrite() bool { return p.State != "" }
+
+## project-1106 usecase — ListProjects: счётчиков в работе и в архиве нет в ответе
+internal/domain/project/usecase.go
+- return &ProjectList{Cards: cards, Total: total, Counts: counts}, nil
++ return &ProjectList{Cards: cards, Total: total, Counts: StateCounts{}}, nil
+
+## project-1107 usecase — page: отбор по состоянию не доходит до хранилища
+internal/domain/project/usecase.go
+- list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs(), state)
++ list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs(), "")
+
+## project-1108 usecase — page: всего — все проекты, а не под отбором
+internal/domain/project/usecase.go
+- return list, countOf(counts, state), nil
++ return list, countOf(counts, ""), nil
+
+## project-1109 usecase — countOf: в работе — все проекты
+internal/domain/project/usecase.go
+- case StateActive:
+- return counts.Active
++ case StateActive:
++ return counts.Active + counts.Archived
+
+## project-1110 usecase — countOf: в архиве — проекты в работе
+internal/domain/project/usecase.go
+- case StateArchived:
+- return counts.Archived
++ case StateArchived:
++ return counts.Active
+
+## project-1111 usecase — projectOf: проект организации в другом состоянии проходит отбор
+internal/domain/project/usecase.go
+- if state != "" && p.State != state {
++ if false {
+
+## project-1112 usecase — ChangeProjectState: то же состояние пишется заново
+internal/domain/project/usecase.go
+- if archived != (p.State == StateArchived) {
++ if true {
+
+## project-1113 usecase — ChangeProjectState: архив и возврат перепутаны
+internal/domain/project/usecase.go
+- if archived {
++ if !archived {
+
+## project-1114 usecase — ChangeProjectState: отказ встроенного проекта пропущен
+internal/domain/project/usecase.go
+- if err == nil {
+- err = uc.d.Projects.Update(ctx, p)
++ if true {
++ err = uc.d.Projects.Update(ctx, p)
+
+## project-1115 handler — changeProjectState: состояние из тела перевёрнуто
+internal/domain/project/delivery/http/handler.go
+- card, err := h.uc.ChangeProjectState(ctx, in.ID, in.Body.State == string(project.StateArchived))
++ card, err := h.uc.ChangeProjectState(ctx, in.ID, in.Body.State == string(project.StateActive))
+
+## project-1116 handler — listProjects: счётчики перепутаны
+internal/domain/project/delivery/http/handler.go
+- out.Body.Counts = ProjectCountsView{Active: list.Counts.Active, Archived: list.Counts.Archived}
++ out.Body.Counts = ProjectCountsView{Active: list.Counts.Archived, Archived: list.Counts.Active}
+
+## project-1117 handler — listProjects: отбор по состоянию не доходит до usecase
+internal/domain/project/delivery/http/handler.go
+- list, err := h.uc.ListProjects(ctx, in.Org, project.State(in.State), in.Page)
++ list, err := h.uc.ListProjects(ctx, in.Org, project.State(""), in.Page)
+
+## project-1118 repository — Update: состояние проекта не пишется
+internal/domain/project/infra/postgres/repository.go
+- Description: description(p.Description), State: string(p.State),
++ Description: description(p.Description), State: string(project.StateActive),
+
+## project-1119 repository — stateFilter: пустой отбор отбирает
+internal/domain/project/infra/postgres/repository.go
+- if state == "" {
++ if false {
+
+## project-1120 sql — ListProjects: отбор по состоянию не действует
+internal/domain/project/infra/postgres/queries/project.sql
+- WHERE sqlc.narg(state)::text IS NULL OR state = sqlc.narg(state)::text
++ WHERE sqlc.narg(state)::text IS NULL OR state = sqlc.narg(state)::text OR TRUE
+
+## project-1121 sql — CountProjectStates: архив в счёте работы
+internal/domain/project/infra/postgres/queries/project.sql
+- COUNT(*) FILTER (WHERE state = 'active') AS active,
++ COUNT(*) AS active,
+
+## project-1122 map_folder — GateWrite: проект в архиве принимает запись
+internal/domain/project/map_folder.go
+- case !projectWritable:
+- return ErrProjectArchived
++ case !projectWritable && false:
++ return ErrProjectArchived
+
+## project-1123 trusted — BeginMapWrite: архив проекта не закрывает запись
+internal/domain/project/trusted.go
+- if err := f.GateWrite(p.CanWrite(), seen); err != nil {
++ if err := f.GateWrite(true, seen); err != nil {
+
+## project-1124 trusted — RecordMapFolderSync: проект в архиве записывает папку
+internal/domain/project/trusted.go
+- if !p.CanWrite() {
+- return ErrProjectArchived
+- }
+- folder, err = syncFolder(txCtx, t.d.Folders, in)
++ if !p.CanWrite() && false {
++ return ErrProjectArchived
++ }
++ folder, err = syncFolder(txCtx, t.d.Folders, in)
+
+## project-1125 trusted — RecordMapFolderSync: проект читается вне транзакции
+internal/domain/project/trusted.go
+- err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+- p, err := t.d.Projects.GetByID(txCtx, in.ProjectID)
++ err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
++ p, err := t.d.Projects.GetByID(ctx, in.ProjectID)
+
+## project-1126 trusted — OverwriteMapFiles: проект в архиве перезаписывает файлы
+internal/domain/project/trusted.go
+- if !p.CanWrite() {
+- return ErrProjectArchived
+- }
+- md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
++ if !p.CanWrite() && false {
++ return ErrProjectArchived
++ }
++ md, err := t.d.Fork.Build(txCtx, p.Strategy, in.Slug, in.Source)
+
+## project-1127 map_folder — Compare: у новой карты файл слоя пропал
+internal/domain/project/map_folder.go
+- c.Missing = c.Missing || a.Name == layer && a.SHA256 == "" && i >= 0
++ c.Missing = c.Missing || a.Name == layer && a.SHA256 == ""
+
+## LT1120 layertool — sweep: папки новой карты нет — отказ
+internal/platform/layertool/write.go
+- if errors.Is(err, fs.ErrNotExist) {
++ if errors.Is(err, fs.ErrNotExist) && false {

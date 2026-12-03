@@ -94,6 +94,33 @@ func (q *Queries) GetJournalRequest(ctx context.Context, arg GetJournalRequestPa
 	return i, err
 }
 
+const getProjectRequest = `-- name: GetProjectRequest :one
+SELECT j.map_ref, r.n, r.body_hash
+FROM journal_requests r
+JOIN journals j ON j.id = r.journal_id
+WHERE j.project_id = $1 AND r.request_id = $2
+ORDER BY j.map_ref
+LIMIT 1
+`
+
+type GetProjectRequestParams struct {
+	ProjectID pgtype.UUID
+	RequestID pgtype.UUID
+}
+
+type GetProjectRequestRow struct {
+	MapRef   string
+	N        int32
+	BodyHash string
+}
+
+func (q *Queries) GetProjectRequest(ctx context.Context, arg GetProjectRequestParams) (GetProjectRequestRow, error) {
+	row := q.db.QueryRow(ctx, getProjectRequest, arg.ProjectID, arg.RequestID)
+	var i GetProjectRequestRow
+	err := row.Scan(&i.MapRef, &i.N, &i.BodyHash)
+	return i, err
+}
+
 const insertJournalChange = `-- name: InsertJournalChange :exec
 INSERT INTO journal_changes (journal_id, n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)

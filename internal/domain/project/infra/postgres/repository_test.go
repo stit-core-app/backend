@@ -100,17 +100,43 @@ func TestRepository(t *testing.T) {
 
 	t.Run("list and count", func(t *testing.T) {
 		require.NoError(t, repo.Insert(ctx, newProject(t, "alpha", "/projects/alpha")))
-		n, err := repo.Count(ctx)
+		counts, err := repo.Counts(ctx)
 		require.NoError(t, err)
-		require.Equal(t, 3, n)
+		require.Equal(t, project.StateCounts{Active: 3}, counts)
 
-		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 2}, nil)
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 2}, nil, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"acme", "alpha"}, orgs(list))
 		require.Equal(t, "/projects/acme-2", list[0].Strategy)
-		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2}, nil)
+		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 2}, nil, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"beta"}, orgs(list))
+	})
+
+	t.Run("the state is written and filters the list", func(t *testing.T) {
+		beta, err := repo.GetByOrg(ctx, "beta")
+		require.NoError(t, err)
+		require.NoError(t, beta.Archive())
+		require.NoError(t, repo.Update(ctx, beta))
+		got, err := repo.GetByOrg(ctx, "beta")
+		require.NoError(t, err)
+		require.Equal(t, project.StateArchived, got.State)
+		counts, err := repo.Counts(ctx)
+		require.NoError(t, err)
+		require.Equal(t, project.StateCounts{Active: 2, Archived: 1}, counts)
+
+		archived, err := repo.List(ctx, paging.Page{Number: 1, Size: 20}, nil, project.StateArchived)
+		require.NoError(t, err)
+		require.Equal(t, []string{"beta"}, orgs(archived))
+		active, err := repo.List(ctx, paging.Page{Number: 1, Size: 20}, nil, project.StateActive)
+		require.NoError(t, err)
+		require.Equal(t, []string{"acme", "alpha"}, orgs(active))
+
+		got.Unarchive()
+		require.NoError(t, repo.Update(ctx, got))
+		counts, err = repo.Counts(ctx)
+		require.NoError(t, err)
+		require.Equal(t, project.StateCounts{Active: 3}, counts)
 	})
 
 	t.Run("built-in projects first, in the order of the manifest", func(t *testing.T) {
@@ -124,16 +150,16 @@ func TestRepository(t *testing.T) {
 		require.Equal(t, project.OriginBuiltin, got.Origin)
 		manifest := []string{"stit-core", "clinic"}
 
-		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 3}, manifest)
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 3}, manifest, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"stit-core", "clinic", "acme"}, orgs(list))
-		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 3}, manifest)
+		list, err = repo.List(ctx, paging.Page{Number: 2, Size: 3}, manifest, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"alpha", "beta"}, orgs(list))
-		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 2}, []string{"clinic", "stit-core"})
+		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 2}, []string{"clinic", "stit-core"}, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"clinic", "stit-core"}, orgs(list), "the order of the manifest, not of the names")
-		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 3}, []string{"stit-core"})
+		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 3}, []string{"stit-core"}, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"stit-core", "clinic", "acme"}, orgs(list), "a built-in project outside the manifest goes after it")
 	})
@@ -148,11 +174,11 @@ func TestRepository(t *testing.T) {
 			require.NoError(t, repo.Insert(ctx, p))
 		}
 
-		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 20}, []string{"stit-core", "clinic"})
+		list, err := repo.List(ctx, paging.Page{Number: 1, Size: 20}, []string{"stit-core", "clinic"}, "")
 
 		require.NoError(t, err)
 		require.Equal(t, []string{"stit-core", "clinic", "apteka", "yozh", "el-a", "el-b", "acme", "alpha", "beta", "acme-ltd"}, orgs(list))
-		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 3}, []string{"stit-core"})
+		list, err = repo.List(ctx, paging.Page{Number: 1, Size: 3}, []string{"stit-core"}, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"stit-core", "clinic", "apteka"}, orgs(list), "a built-in project outside the manifest goes before the customers")
 	})
@@ -168,9 +194,9 @@ func TestRepository(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, project.ErrNotFound)
 		require.ErrorIs(t, repo.Update(canceled, acme), context.Canceled)
-		_, err = repo.List(canceled, paging.Page{Number: 1, Size: 2}, nil)
+		_, err = repo.List(canceled, paging.Page{Number: 1, Size: 2}, nil, "")
 		require.ErrorIs(t, err, context.Canceled)
-		_, err = repo.Count(canceled)
+		_, err = repo.Counts(canceled)
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }

@@ -161,6 +161,10 @@ func stage(r *os.Root, f File, modes map[string]fs.FileMode) (*staged, error) {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, writeErr(f.Name, err)
 	}
+	// Папки новой карты на диске ещё нет: её заводит первая запись файлов карты.
+	if err := r.MkdirAll(dir, 0o750); err != nil {
+		return nil, writeErr(f.Name, err)
+	}
 	tmp := tempName(f.Name)
 	h, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -240,6 +244,10 @@ func sweep(r *os.Root, files []string, before time.Time) error {
 	for _, name := range files {
 		dir := path.Dir(name)
 		entries, err := fs.ReadDir(r.FS(), dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			// Папки новой карты ещё нет: подметать нечего, её заводит запись.
+			continue
+		}
 		errs = append(errs, writeErr(name, err))
 		for _, e := range entries {
 			info, err := e.Info()

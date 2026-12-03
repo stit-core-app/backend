@@ -35,4 +35,7 @@ type MapCodec interface {
 	// Apply — map.yaml карты slug после элементов правки по порядку, в виде писателя файлов слоя: комментарии и вид
 	// неизменённых значений — на месте. Элемент, который не встаёт, — ErrInvalidMap.
 	Apply(data []byte, slug string, items []Item) ([]byte, error)
+	// New — map.yaml новой карты in в виде писателя файлов слоя, как у xpm.py new: паспорт со статусом draft без пустых
+	// полей, первая дорожка-актор с id actorID и пустой список узлов. Карта не по схеме — ошибки Parse.
+	New(in NewMapInput, actorID string) ([]byte, error)
 }

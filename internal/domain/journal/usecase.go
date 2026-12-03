@@ -12,6 +12,9 @@ type JournalRepository interface {
 	// Request — номер правки, записанной по ключу запроса requestID в журнал journalID, и отпечаток тела запроса
 	// (пусто — ключ записан без него); нет такого — ErrNotFound.
 	Request(ctx context.Context, journalID, requestID string) (int, string, error)
+	// ProjectRequest — карта проекта, в журнал которой записан ключ запроса requestID, номер правки и отпечаток тела
+	// запроса; нет такого — ErrNotFound.
+	ProjectRequest(ctx context.Context, projectID, requestID string) (string, int, string, error)
 	// Append дописывает правки changes и файл правок журнала в транзакции вызывающего; requestID — ключ запроса
 	// последней из них, пусто — без ключа, hash — отпечаток тела запроса.
 	Append(ctx context.Context, j *Journal, changes []Change, requestID, hash string) error

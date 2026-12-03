@@ -664,3 +664,27 @@ type CommentRefInput struct {
 	N         int
 	Seen      *time.Time
 }
+
+// CreateMapInput — новая карта проекта по окну «Добавить карту»: название процесса и модальность, первый участник
+// (пусто — «Потребитель»), цель, граница, контекст создания и парная карта другой модальности; RequestID — ключ запроса.
+type CreateMapInput struct {
+	ProjectID string
+	Name      string
+	Modality  string
+	Actor     string
+	Purpose   string
+	Start     string
+	End       string
+	Context   string
+	Pair      string
+	RequestID string
+}
+
+// CreatedMap — новая карта до записи: адрес, элементы первой правки журнала — карта целиком, — файл карты и её запись в
+// базу в транзакции вызывающего.
+type CreatedMap struct {
+	Slug   string
+	Items  []ChangeItem
+	Source []byte
+	Save   Save
+}

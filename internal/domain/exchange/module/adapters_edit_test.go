@@ -72,6 +72,7 @@ func TestProjectAdapter_BeginWriteErrors(t *testing.T) {
 		project.ErrReadOnly:            exchange.ErrReadOnly,
 		project.ErrFilesChanged:        exchange.ErrFilesDiverged,
 		project.ErrStaleView:           exchange.ErrStaleView,
+		project.ErrProjectArchived:     exchange.ErrProjectArchived,
 	}
 	for _, err := range project.TrustedErrors["BeginMapWrite"] {
 		want, ok := translated[err]

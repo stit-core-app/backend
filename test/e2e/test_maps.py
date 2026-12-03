@@ -386,3 +386,105 @@ def test_load_map_folder(admin: Api) -> None:
     assert "loaded" not in done, "the same files load nothing"
     after = admin.expect("GET", view, expected=200).json()["data"]["folder"]
     assert after.get("loaded") == before.get("loaded")
+
+
+@pytest.mark.e2e
+def test_create_map(admin: Api) -> None:
+    """В конце файла: новые карты ложатся в том форка, а перечень карт форка в начале файла —
+    ровно clinic."""
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    maps = f"/api/projects/{pid}/maps"
+    body = {
+        "name": "Запись к врачу онлайн",
+        "modality": "как будет",
+        "purpose": "Убрать звонки",
+        "boundary": {"start": "Пациент решил записаться", "end": "Запись подтверждена"},
+        "request_id": str(uuid.uuid4()),
+    }
+
+    card = admin.expect("POST", maps, json=body, expected=200).json()["data"]
+    assert card["map"] == "zapis-k-vrachu-onlayn"
+    assert card["ref"] == "xpm:map:zapis-k-vrachu-onlayn"
+    assert (card["status"], card["version"], card["modality"]) == ("draft", 1, "как будет")
+    assert card["purpose"] == "Убрать звонки"
+    assert card["folder"]["access"] == "editable"
+    assert card["last_change"]["by"]
+    again = admin.expect("POST", maps, json=body, expected=200).json()["data"]
+    assert again["map"] == card["map"] and again["version"] == 1, "the same request is the same map"
+    other = {**body, "name": "Отгрузка"}
+    refused = admin.expect("POST", maps, json=other, expected=422).json()
+    assert refused["code"] == "EXCHANGE_REQUEST_ID_REUSED"
+    twin = {**body, "request_id": str(uuid.uuid4())}
+    second = admin.expect("POST", maps, json=twin, expected=200).json()["data"]
+    assert second["map"] == "zapis-k-vrachu-onlayn-2", "a taken address gets a suffix"
+    blank = {**body, "name": "«!»", "request_id": str(uuid.uuid4())}
+    invalid = admin.expect("POST", maps, json=blank, expected=422).json()
+    assert invalid["code"] == "EXCHANGE_INVALID_MAP"
+
+    path = f"{maps}/{card['map']}"
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    assert view["content"]["map"]["boundary"] == body["boundary"]
+    actor = {"id": "potrebitel", "name": "Потребитель", "kind": "актор"}
+    assert view["content"]["lanes"] == [actor], "the first lane is the default actor"
+    assert view["content"]["nodes"] == []
+    assert view["folder"]["sync"] == "ok", "the files of the new map follow the base"
+    assert "loaded" not in view["folder"]
+    [first] = admin.expect("GET", f"{path}/changes", expected=200).json()["data"]["changes"]
+    assert (first["n"], first["action"], first["by"]) == (1, "add", card["last_change"]["by"])
+    files = admin.expect("GET", f"{path}/files", expected=200).json()["data"]
+    states = {f["name"]: f["state"] for g in files["groups"] for f in g["files"]}
+    assert states["map.yaml"] == states["map.changes.yaml"] == "written"
+
+    point = {
+        "action": "add",
+        "target": {"ref": f"xpm:point:{card['map']}"},
+        "value": {"lane": "potrebitel", "name": "Решил записаться"},
+        "expected_version": 1,
+        "seen_load": None,
+        "request_id": str(uuid.uuid4()),
+    }
+    done = admin.expect("POST", f"{path}/changes", json=point, expected=200).json()["data"]
+    assert done["version"] == 2, "the first change explains the map: no pull before the edit"
+
+
+@pytest.mark.e2e
+def test_archive_project(admin: Api) -> None:
+    """После новой карты: проект в архиве только читают — комментарий и новая карта отвечают 409,
+    карта читается, вкладки перечня считают проекты; из архива проект возвращается в работу."""
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+    seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
+    state = f"/api/projects/{pid}/state"
+
+    card = admin.expect("POST", state, json={"state": "archived"}, expected=200).json()["data"]
+    assert (card["id"], card["state"]) == (pid, "archived")
+    again = admin.expect("POST", state, json={"state": "archived"}, expected=200).json()["data"]
+    assert again == card, "the same state writes nothing"
+    archived = admin.expect("GET", "/api/projects?state=archived", expected=200).json()
+    assert pid in [p["id"] for p in archived["data"]]
+    assert archived["total"] == archived["counts"]["archived"] == len(archived["data"])
+    active = admin.expect("GET", "/api/projects?state=active", expected=200).json()
+    assert pid not in [p["id"] for p in active["data"]]
+    assert active["counts"] == archived["counts"]
+
+    post = {
+        "ref": "xpm:point:clinic/1",
+        "field": "name",
+        "text": "Кто звонит пациенту?",
+        "seen_load": seen,
+        "request_id": str(uuid.uuid4()),
+    }
+    refused = admin.expect("POST", f"{path}/comments", json=post, expected=409).json()
+    assert refused["code"] == "EXCHANGE_PROJECT_ARCHIVED"
+    new_map = {"name": "Отгрузка", "modality": "как есть", "request_id": str(uuid.uuid4())}
+    maps = f"/api/projects/{pid}/maps"
+    refused = admin.expect("POST", maps, json=new_map, expected=409).json()
+    assert refused["code"] == "EXCHANGE_PROJECT_ARCHIVED"
+    assert admin.expect("GET", path, expected=200).json()["data"]["content"]["lanes"]
+
+    back = admin.expect("POST", state, json={"state": "active"}, expected=200).json()["data"]
+    assert back["state"] == "active"
+    posted = admin.expect("POST", f"{path}/comments", json=post, expected=200).json()["data"]
+    assert posted["state"] == "открыт", "the project takes writes again"

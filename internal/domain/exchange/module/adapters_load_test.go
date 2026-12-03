@@ -31,6 +31,7 @@ func TestProjectAdapter_Reload(t *testing.T) {
 	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	files := []exchange.File{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
 	folder := &project.MapFolder{ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncChanged, Revision: 3}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Twice()
 	m.folders.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(folder, nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
 		return *f.Loaded == project.LoadStamp{By: "Аналитик", At: at} && f.Sync == project.SyncOK && f.WrittenRevision == 3 &&

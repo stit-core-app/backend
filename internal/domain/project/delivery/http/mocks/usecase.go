@@ -39,6 +39,80 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
 }
 
+// ChangeProjectState provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ChangeProjectState(ctx context.Context, id string, archived bool) (*project.ProjectCard, error) {
+	ret := _mock.Called(ctx, id, archived)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ChangeProjectState")
+	}
+
+	var r0 *project.ProjectCard
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) (*project.ProjectCard, error)); ok {
+		return returnFunc(ctx, id, archived)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) *project.ProjectCard); ok {
+		r0 = returnFunc(ctx, id, archived)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*project.ProjectCard)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, bool) error); ok {
+		r1 = returnFunc(ctx, id, archived)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ChangeProjectState_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ChangeProjectState'
+type MockUsecase_ChangeProjectState_Call struct {
+	*mock.Call
+}
+
+// ChangeProjectState is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - archived bool
+func (_e *MockUsecase_Expecter) ChangeProjectState(ctx interface{}, id interface{}, archived interface{}) *MockUsecase_ChangeProjectState_Call {
+	return &MockUsecase_ChangeProjectState_Call{Call: _e.mock.On("ChangeProjectState", ctx, id, archived)}
+}
+
+func (_c *MockUsecase_ChangeProjectState_Call) Run(run func(ctx context.Context, id string, archived bool)) *MockUsecase_ChangeProjectState_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ChangeProjectState_Call) Return(projectCard *project.ProjectCard, err error) *MockUsecase_ChangeProjectState_Call {
+	_c.Call.Return(projectCard, err)
+	return _c
+}
+
+func (_c *MockUsecase_ChangeProjectState_Call) RunAndReturn(run func(ctx context.Context, id string, archived bool) (*project.ProjectCard, error)) *MockUsecase_ChangeProjectState_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ConnectProject provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) ConnectProject(ctx context.Context, in project.ConnectProjectInput) (*project.ProjectCard, error) {
 	ret := _mock.Called(ctx, in)
@@ -108,37 +182,31 @@ func (_c *MockUsecase_ConnectProject_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // ListProjects provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]project.ProjectCard, int, error) {
-	ret := _mock.Called(ctx, org, page)
+func (_mock *MockUsecase) ListProjects(ctx context.Context, org string, state project.State, page paging.Page) (*project.ProjectList, error) {
+	ret := _mock.Called(ctx, org, state, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListProjects")
 	}
 
-	var r0 []project.ProjectCard
-	var r1 int
-	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) ([]project.ProjectCard, int, error)); ok {
-		return returnFunc(ctx, org, page)
+	var r0 *project.ProjectList
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, project.State, paging.Page) (*project.ProjectList, error)); ok {
+		return returnFunc(ctx, org, state, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, paging.Page) []project.ProjectCard); ok {
-		r0 = returnFunc(ctx, org, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, project.State, paging.Page) *project.ProjectList); ok {
+		r0 = returnFunc(ctx, org, state, page)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]project.ProjectCard)
+			r0 = ret.Get(0).(*project.ProjectList)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, paging.Page) int); ok {
-		r1 = returnFunc(ctx, org, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, project.State, paging.Page) error); ok {
+		r1 = returnFunc(ctx, org, state, page)
 	} else {
-		r1 = ret.Get(1).(int)
+		r1 = ret.Error(1)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, string, paging.Page) error); ok {
-		r2 = returnFunc(ctx, org, page)
-	} else {
-		r2 = ret.Error(2)
-	}
-	return r0, r1, r2
+	return r0, r1
 }
 
 // MockUsecase_ListProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListProjects'
@@ -149,12 +217,13 @@ type MockUsecase_ListProjects_Call struct {
 // ListProjects is a helper method to define mock.On call
 //   - ctx context.Context
 //   - org string
+//   - state project.State
 //   - page paging.Page
-func (_e *MockUsecase_Expecter) ListProjects(ctx interface{}, org interface{}, page interface{}) *MockUsecase_ListProjects_Call {
-	return &MockUsecase_ListProjects_Call{Call: _e.mock.On("ListProjects", ctx, org, page)}
+func (_e *MockUsecase_Expecter) ListProjects(ctx interface{}, org interface{}, state interface{}, page interface{}) *MockUsecase_ListProjects_Call {
+	return &MockUsecase_ListProjects_Call{Call: _e.mock.On("ListProjects", ctx, org, state, page)}
 }
 
-func (_c *MockUsecase_ListProjects_Call) Run(run func(ctx context.Context, org string, page paging.Page)) *MockUsecase_ListProjects_Call {
+func (_c *MockUsecase_ListProjects_Call) Run(run func(ctx context.Context, org string, state project.State, page paging.Page)) *MockUsecase_ListProjects_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -164,25 +233,30 @@ func (_c *MockUsecase_ListProjects_Call) Run(run func(ctx context.Context, org s
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 paging.Page
+		var arg2 project.State
 		if args[2] != nil {
-			arg2 = args[2].(paging.Page)
+			arg2 = args[2].(project.State)
+		}
+		var arg3 paging.Page
+		if args[3] != nil {
+			arg3 = args[3].(paging.Page)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockUsecase_ListProjects_Call) Return(projectCards []project.ProjectCard, n int, err error) *MockUsecase_ListProjects_Call {
-	_c.Call.Return(projectCards, n, err)
+func (_c *MockUsecase_ListProjects_Call) Return(projectList *project.ProjectList, err error) *MockUsecase_ListProjects_Call {
+	_c.Call.Return(projectList, err)
 	return _c
 }
 
-func (_c *MockUsecase_ListProjects_Call) RunAndReturn(run func(ctx context.Context, org string, page paging.Page) ([]project.ProjectCard, int, error)) *MockUsecase_ListProjects_Call {
+func (_c *MockUsecase_ListProjects_Call) RunAndReturn(run func(ctx context.Context, org string, state project.State, page paging.Page) (*project.ProjectList, error)) *MockUsecase_ListProjects_Call {
 	_c.Call.Return(run)
 	return _c
 }

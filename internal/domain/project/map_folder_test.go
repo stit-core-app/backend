@@ -203,6 +203,8 @@ func TestMapFolder_Compare(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, project.Comparison{Changed: []string{"docs/xpm/clinic/map.yaml"}},
 		fresh.Compare(disk(map[string]string{"map.yaml": "m1"})), "a folder without loads sees every file on the disk as new")
+	require.Equal(t, project.Comparison{Changed: []string{}}, fresh.Compare(disk(nil)),
+		"a new map waits for its first write: no file of it is missing")
 }
 
 // Итог сверки: нет файла слоя — нет файлов, изменения — изменены, записи без файлов — отстают, иначе — в порядке.
@@ -300,14 +302,27 @@ func TestMapFolder_GateWrite(t *testing.T) {
 			tc.folder(f)
 			before := *f
 
-			err := f.GateWrite(tc.seen)
+			err := f.GateWrite(true, tc.seen)
 
 			require.ErrorIs(t, err, tc.want)
 			require.Equal(t, &before, f, "the gate does not change the folder")
 		})
 	}
 	same := stamp.At.In(time.FixedZone("MSK", 3*3600))
-	require.NoError(t, loadedFolder(t).GateWrite(&same), "the same instant in another zone is the same load")
+	require.NoError(t, loadedFolder(t).GateWrite(true, &same), "the same instant in another zone is the same load")
+}
+
+// Проект в архиве закрывает запись раньше прочих причин — и у правимой карты, и у карты только для чтения.
+func TestMapFolder_GateWrite_Archived(t *testing.T) {
+	t.Parallel()
+	seen := stamp.At
+	f := loadedFolder(t)
+	before := *f
+
+	require.ErrorIs(t, f.GateWrite(false, &seen), project.ErrProjectArchived)
+	require.Equal(t, &before, f, "the gate does not change the folder")
+	f.Access, f.Sync = project.AccessReadOnly, project.SyncChanged
+	require.ErrorIs(t, f.GateWrite(false, nil), project.ErrProjectArchived)
 }
 
 // Запись в карту: счётчик записей растёт, файлы отстают от базы до следующей записи файлов.

@@ -60,6 +60,9 @@ type Folders interface {
 	// OverwriteFiles заменяет файлы карты файлами из базы files в транзакции вызывающего — и изменённые мимо
 	// приложения, — когда диск тот, что видели в показе (seen), иначе ErrPreviewStale.
 	OverwriteFiles(ctx context.Context, projectID, slug string, files MapExport, seen []Fingerprint, at time.Time) error
+	// Create заводит папку новой карты slug проекта в транзакции вызывающего: файлы отстают от базы. Проект в архиве —
+	// ErrProjectArchived.
+	Create(ctx context.Context, projectID, slug string) error
 	// Reload запоминает загруженные файлы карты slug проекта в транзакции вызывающего: у папки — их отпечатки и новая
 	// отметка загрузки stamp, файлы совпадают с базой.
 	Reload(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
@@ -148,6 +151,9 @@ type MapEditor interface {
 	// PlanView — перенос из файлов и элементы правки на карте, какой её видел автор (in.View); карту в базе не меняет:
 	// Source и Save пусты.
 	PlanView(ctx context.Context, in MapEditInput) (*MapEdit, error)
+	// NewMap — новая карта проекта по окну «Добавить карту» с адресом мимо занятых taken; карта не по схеме или из
+	// названия не выходит адрес — ErrInvalidMap.
+	NewMap(ctx context.Context, projectID string, taken []string, in CreateMapInput) (*CreatedMap, error)
 }
 
 // MapPlanner — что загрузка файла карты сделает с картой в базе.
@@ -176,6 +182,9 @@ type JournalWriter interface {
 	Record(ctx context.Context, in RecordInput) (*EditMapOutput, error)
 	// File — файл правок карты slug проекта в транзакции вызывающего: с правками, которые она записала.
 	File(ctx context.Context, projectID, slug string) ([]byte, error)
+	// Created — карта проекта, которую завёл ключ запроса requestID; ключа нет — пусто, тело с другим отпечатком hash —
+	// ErrRequestReused.
+	Created(ctx context.Context, projectID, requestID, hash string) (string, error)
 }
 
 // Signatures — подпись правки человека: имя его учётной записи.

@@ -41,6 +41,7 @@ var TrustedErrors = map[string][]error{
 	"Replay":      {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 	"Collides":    {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 	"Recorded":    {ErrNotFound, ErrRequestReused},
+	"Created":     {ErrRequestReused},
 	"ListChanges": {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 }
 
@@ -181,6 +182,22 @@ func (t *Trusted) Recorded(ctx context.Context, projectID, slug, requestID, hash
 		return nil, ErrNotFound
 	}
 	return replayOf(j.Changes[n-1], stored, hash)
+}
+
+// Created — карта проекта, которую завёл ключ запроса requestID первой правкой её журнала; ключа в журналах проекта нет
+// — "". Ключ с другим отпечатком тела hash или ключ не первой правки — ErrRequestReused: им писали другое.
+func (t *Trusted) Created(ctx context.Context, projectID, requestID, hash string) (string, error) {
+	slug, n, stored, err := t.d.Journals.ProjectRequest(ctx, projectID, requestID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if n != 1 || stored != hash {
+		return "", ErrRequestReused
+	}
+	return slug, nil
 }
 
 // replayOf — правка ключа запроса для его повтора. Версия — сразу после неё, а не журнала сейчас: следующая правка

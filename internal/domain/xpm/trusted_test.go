@@ -200,6 +200,32 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.EditMap(context.Background(), editInput(rename()))
 			return err
 		}},
+		{"NewMap", []error{xpm.ErrInvalidMap}, func(t *testing.T, _ error) error {
+			tr, _, _ := newTrusted(t)
+			_, err := tr.NewMap(context.Background(), "p1", nil, xpm.NewMapInput{Name: "«!»", Modality: "как есть"})
+			return err
+		}},
+		{"NewMap", []error{xpm.ErrInvalidMap, infra}, func(t *testing.T, outcome error) error {
+			tr, _, codec := newTrusted(t)
+			codec.EXPECT().New(mock.Anything, "potrebitel").Return(nil, outcome).Once()
+			_, err := tr.NewMap(context.Background(), "p1", nil, xpm.NewMapInput{Name: "Отгрузка", Modality: "как есть"})
+			return err
+		}},
+		{"NewMap", []error{infra}, func(t *testing.T, outcome error) error {
+			tr, _, codec := newTrusted(t)
+			codec.EXPECT().New(mock.Anything, "potrebitel").Return([]byte("xpm: 4\n"), nil).Once()
+			codec.EXPECT().Parse([]byte("xpm: 4\n")).Return(xpm.MapDocument{}, outcome).Once()
+			_, err := tr.NewMap(context.Background(), "p1", nil, xpm.NewMapInput{Name: "Отгрузка", Modality: "как есть"})
+			return err
+		}},
+		{"NewMap", []error{infra}, func(t *testing.T, outcome error) error {
+			tr, _, codec := newTrusted(t)
+			codec.EXPECT().New(mock.Anything, "potrebitel").Return([]byte("xpm: 4\n"), nil).Once()
+			codec.EXPECT().Parse([]byte("xpm: 4\n")).Return(sample(), nil).Once()
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "otgruzka").Return(xpm.Elements{}, outcome).Once()
+			_, err := tr.NewMap(context.Background(), "p1", nil, xpm.NewMapInput{Name: "Отгрузка", Modality: "как есть"})
+			return err
+		}},
 	}
 	var methods []string
 	for m := range reflect.TypeFor[*xpm.Trusted]().Methods() {
@@ -221,7 +247,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			produced[p.method] = append(produced[p.method], line[i])
 		}
 	}
-	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap", "LoadDiff", "PlanView", "Values"} {
+	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap", "LoadDiff", "PlanView", "Values", "NewMap"} {
 		for _, listed := range xpm.TrustedErrors[method] {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
@@ -573,4 +599,47 @@ func TestTrusted_Values(t *testing.T) {
 	require.Equal(t, []json.RawMessage{
 		raw(`"Рекомендации на руках"`), cur.Values["xpm:point:clinic/17"], raw(`"doctor"`), nil, nil, nil,
 	}, got)
+}
+
+// Адрес новой карты — по правилу xpm.py new: транслит в kebab-case до 48 знаков по границе слова, занятый — с суффиксом
+// -2, -3; из названия без букв и цифр адреса нет.
+func TestNewSlug(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, "zapis-k-vrachu", xpm.NewSlug("Запись к врачу", []string{"atlas"}))
+	require.Equal(t, "zapis-k-vrachu-2", xpm.NewSlug("Запись к врачу", []string{"zapis-k-vrachu"}))
+	require.Equal(t, "zapis-k-vrachu-3", xpm.NewSlug("Запись к врачу", []string{"zapis-k-vrachu", "zapis-k-vrachu-2"}))
+	require.Equal(t, "ochen-dlinnoe-nazvanie-protsessa-zapisi",
+		xpm.NewSlug("Очень длинное название процесса записи пациента к врачу через сайт", nil))
+	require.Equal(t, "elka-i-shchuka-2026", xpm.NewSlug("Ёлка и «щука» 2026", nil))
+	require.Empty(t, xpm.NewSlug("«!»", nil))
+}
+
+// Новая карта: адрес мимо занятых, первая дорожка — «Потребитель», когда окно её не назвало, id дорожки — латиницей;
+// элементы первой правки — карта целиком, добавлением с пустой карты; карта — разобранная из нового файла.
+func TestTrusted_NewMap(t *testing.T) {
+	t.Parallel()
+	tr, _, codec := newTrusted(t)
+	source := []byte("xpm: 4\n")
+	in := xpm.NewMapInput{Name: "Запись к врачу", Modality: "как есть", Actor: " ", Purpose: "Найти потери"}
+	defaulted := in
+	defaulted.Actor = "Потребитель"
+	codec.EXPECT().New(defaulted, "potrebitel").Return(source, nil).Once()
+	codec.EXPECT().Parse(source).Return(sample(), nil).Once()
+	codec.EXPECT().Elements(source, "zapis-k-vrachu-2").Return(xpm.Elements{
+		Refs: []string{"xpm:map:zapis-k-vrachu-2", "xpm:lane:zapis-k-vrachu-2/potrebitel"},
+		Values: map[string]json.RawMessage{
+			"xpm:map:zapis-k-vrachu-2":             json.RawMessage(`{"name":"Запись к врачу"}`),
+			"xpm:lane:zapis-k-vrachu-2/potrebitel": json.RawMessage(`{"id":"potrebitel"}`),
+		},
+	}, nil).Once()
+	want, err := xpm.NewMap("p1", "zapis-k-vrachu-2", sample(), source)
+	require.NoError(t, err)
+
+	got, err := tr.NewMap(context.Background(), "p1", []string{"zapis-k-vrachu"}, in)
+
+	require.NoError(t, err)
+	require.Equal(t, &xpm.Created{Slug: "zapis-k-vrachu-2", Map: want, Items: []xpm.Item{
+		{Ref: "xpm:map:zapis-k-vrachu-2", Op: xpm.OpAdd, After: json.RawMessage(`{"name":"Запись к врачу"}`)},
+		{Ref: "xpm:lane:zapis-k-vrachu-2/potrebitel", Op: xpm.OpAdd, After: json.RawMessage(`{"id":"potrebitel"}`)},
+	}}, got)
 }

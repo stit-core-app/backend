@@ -37,4 +37,8 @@ var (
 	ErrStaleView = errors.New("project: map view older than the last load")
 	// ErrBuiltInProject — организация — встроенного проекта приложения: его не подключают и не переносят.
 	ErrBuiltInProject = errors.New("project: organization of the built-in project")
+	// ErrProjectArchived — проект в архиве на этом устройстве: его карты только читают.
+	ErrProjectArchived = errors.New("project: project is archived")
+	// ErrBuiltInArchive — встроенный проект приходит с приложением: его не убирают в архив.
+	ErrBuiltInArchive = errors.New("project: the built-in project is not archived")
 )

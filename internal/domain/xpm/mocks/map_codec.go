@@ -291,6 +291,74 @@ func (_c *MockMapCodec_Format_Call) RunAndReturn(run func(data []byte) ([]byte, 
 	return _c
 }
 
+// New provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) New(in xpm.NewMapInput, actorID string) ([]byte, error) {
+	ret := _mock.Called(in, actorID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for New")
+	}
+
+	var r0 []byte
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(xpm.NewMapInput, string) ([]byte, error)); ok {
+		return returnFunc(in, actorID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(xpm.NewMapInput, string) []byte); ok {
+		r0 = returnFunc(in, actorID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(xpm.NewMapInput, string) error); ok {
+		r1 = returnFunc(in, actorID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapCodec_New_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'New'
+type MockMapCodec_New_Call struct {
+	*mock.Call
+}
+
+// New is a helper method to define mock.On call
+//   - in xpm.NewMapInput
+//   - actorID string
+func (_e *MockMapCodec_Expecter) New(in interface{}, actorID interface{}) *MockMapCodec_New_Call {
+	return &MockMapCodec_New_Call{Call: _e.mock.On("New", in, actorID)}
+}
+
+func (_c *MockMapCodec_New_Call) Run(run func(in xpm.NewMapInput, actorID string)) *MockMapCodec_New_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 xpm.NewMapInput
+		if args[0] != nil {
+			arg0 = args[0].(xpm.NewMapInput)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_New_Call) Return(bytes []byte, err error) *MockMapCodec_New_Call {
+	_c.Call.Return(bytes, err)
+	return _c
+}
+
+func (_c *MockMapCodec_New_Call) RunAndReturn(run func(in xpm.NewMapInput, actorID string) ([]byte, error)) *MockMapCodec_New_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Parse provides a mock function for the type MockMapCodec
 func (_mock *MockMapCodec) Parse(data []byte) (xpm.MapDocument, error) {
 	ret := _mock.Called(data)

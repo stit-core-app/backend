@@ -99,7 +99,7 @@ func TestBuild_Fails(t *testing.T) {
 
 // Запись — временный файл рядом и переименование: прежний файл — со своими правами, новый — с правами первого файла
 // записи в своей папке, который уже есть, а без такого — 0644; файл с тем же содержимым не переписывается; временных
-// файлов не остаётся.
+// файлов не остаётся; папку новой карты заводит её первая запись.
 func TestWrite(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t, fake{})
@@ -140,11 +140,16 @@ func TestWrite(t *testing.T) {
 	info, err := os.Stat(filepath.Join(other, "map.md"))
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o644), info.Mode().Perm(), "no file of the write is there: 0644")
+
+	require.NoError(t, s.tool(t).Write(t.Context(), s.fork, []layertool.File{{Name: "docs/xpm/novaya/map.yaml", Data: []byte("xpm: 4\n")}}, nil))
+	data, err := os.ReadFile(filepath.Join(s.fork, "docs", "xpm", "novaya", "map.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, "xpm: 4\n", string(data), "the folder of a new map is made by its first write")
 }
 
 // Сбой до переименований — на диске ничего не меняется; сбой переименования — файлы до него новые целиком, его файл —
-// прежний; временных файлов не остаётся. «Файла нет» и путь не по форме — отказ до записи; форк вне папки проектов —
-// свой отказ.
+// прежний; временных файлов не остаётся. «Файла нет» и путь не по форме — отказ до записи, папку, которую не завести, —
+// тоже; форк вне папки проектов — свой отказ.
 func TestWrite_Fails(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t, fake{})
@@ -153,7 +158,6 @@ func TestWrite_Fails(t *testing.T) {
 	edited := layertool.File{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")}
 
 	for _, bad := range []layertool.File{
-		{Name: "docs/xpm/other/map.yaml", Data: []byte("x")},
 		{Name: "docs/xpm/clinic/map.yaml/x", Data: []byte("x")},
 		{Name: "../outside/map.yaml", Data: []byte("x")},
 		{Name: "docs/xpm/clinic/./map.md", Data: []byte("x")},
@@ -175,12 +179,20 @@ func TestWrite_Fails(t *testing.T) {
 	require.Equal(t, string(edited.Data), string(disk), "a file renamed before the failure is whole")
 	require.Equal(t, []string{"map.md", "map.yaml"}, names(t, dir), "no temp files are left")
 
+	ro := filepath.Join(s.fork, "docs", "xpm", "ro")
+	require.NoError(t, os.Mkdir(ro, 0o555))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(ro, 0o755)) })
+	err = tool.Write(t.Context(), s.fork, []layertool.File{{Name: "docs/xpm/ro/novaya/map.yaml", Data: []byte("x")}}, nil)
+	require.ErrorContains(t, err, "write docs/xpm/ro/novaya/map.yaml", "a folder that cannot be made")
+	err = tool.Write(t.Context(), s.fork, []layertool.File{{Name: "docs/xpm/ro/map.yaml", Data: []byte("x")}}, nil)
+	require.ErrorContains(t, err, "write docs/xpm/ro/map.yaml", "a folder that cannot be written")
+
 	require.ErrorIs(t, tool.Write(t.Context(), t.TempDir(), []layertool.File{edited}, nil), layertool.ErrOutsideProjects)
 }
 
 // Sweep убирает только остатки оборванной записи: временный файл одного из файлов записи по образцу имени, обычный и
 // изменённый раньше порога. Свежий временный файл, чужие имена, имя не по образцу и папка с таким именем остаются;
-// папки нет — отказ с именем файла, форк вне папки проектов — свой отказ.
+// папки нет — подметать нечего, вместо папки файл — отказ с именем файла, форк вне папки проектов — свой отказ.
 func TestSweep(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t, fake{})
@@ -211,7 +223,8 @@ func TestSweep(t *testing.T) {
 		".map.comments.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ.tmp", ".map.md.ZYXWVUTSRQPONMLKJIHGFEDCBA.tmp",
 		".map.yaml.ABC.tmp", ".map.yaml.ABCDEFGHIJKLMNOPQRSTUVWXYZ", ".map.yaml.abcdefghijklmnopqrstuvwxyz.tmp", "map.yaml",
 	}, names(t, dir), "only stale temp files of the written files are gone")
-	require.ErrorContains(t, s.tool(t).Sweep(s.fork, []string{"docs/xpm/none/map.yaml"}, before), "docs/xpm/none/map.yaml")
+	require.NoError(t, s.tool(t).Sweep(s.fork, []string{"docs/xpm/none/map.yaml"}, before), "a new map has no folder yet")
+	require.ErrorContains(t, s.tool(t).Sweep(s.fork, []string{"docs/xpm/clinic/map.yaml/x"}, before), "docs/xpm/clinic/map.yaml/x")
 	require.ErrorIs(t, s.tool(t).Sweep(t.TempDir(), files, before), layertool.ErrOutsideProjects)
 }
 

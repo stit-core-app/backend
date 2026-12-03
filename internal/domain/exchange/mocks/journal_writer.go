@@ -122,6 +122,84 @@ func (_c *MockJournalWriter_Collides_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// Created provides a mock function for the type MockJournalWriter
+func (_mock *MockJournalWriter) Created(ctx context.Context, projectID string, requestID string, hash string) (string, error) {
+	ret := _mock.Called(ctx, projectID, requestID, hash)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Created")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (string, error)); ok {
+		return returnFunc(ctx, projectID, requestID, hash)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) string); ok {
+		r0 = returnFunc(ctx, projectID, requestID, hash)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, requestID, hash)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalWriter_Created_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Created'
+type MockJournalWriter_Created_Call struct {
+	*mock.Call
+}
+
+// Created is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - requestID string
+//   - hash string
+func (_e *MockJournalWriter_Expecter) Created(ctx interface{}, projectID interface{}, requestID interface{}, hash interface{}) *MockJournalWriter_Created_Call {
+	return &MockJournalWriter_Created_Call{Call: _e.mock.On("Created", ctx, projectID, requestID, hash)}
+}
+
+func (_c *MockJournalWriter_Created_Call) Run(run func(ctx context.Context, projectID string, requestID string, hash string)) *MockJournalWriter_Created_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalWriter_Created_Call) Return(s string, err error) *MockJournalWriter_Created_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *MockJournalWriter_Created_Call) RunAndReturn(run func(ctx context.Context, projectID string, requestID string, hash string) (string, error)) *MockJournalWriter_Created_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Decide provides a mock function for the type MockJournalWriter
 func (_mock *MockJournalWriter) Decide(ctx context.Context, in exchange.DecideInput) (*exchange.EditMapOutput, error) {
 	ret := _mock.Called(ctx, in)

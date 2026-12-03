@@ -32,6 +32,7 @@ var TrustedErrors = map[string][]error{
 	"Refs":       {ErrNotFound, ErrInvalidMap},
 	"Fields":     {},
 	"LoadDiff":   {ErrInvalidMap},
+	"NewMap":     {ErrInvalidMap},
 	"EditMap": {
 		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
 		ErrNothingChanged, ErrMapStable, ErrLinkExists, ErrElementChanged,

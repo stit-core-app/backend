@@ -173,8 +173,9 @@ func (f *MapFolder) Compare(actual []Fingerprint) Comparison {
 	layer := MapFiles(f.Slug)[0]
 	c := Comparison{Changed: []string{}}
 	for _, a := range actual {
-		c.Missing = c.Missing || a.Name == layer && a.SHA256 == ""
 		i := slices.IndexFunc(f.Files, func(r Fingerprint) bool { return r.Name == a.Name })
+		// Файла слоя нет: пропал, если папка его знала; у новой карты его кладёт первая запись файлов.
+		c.Missing = c.Missing || a.Name == layer && a.SHA256 == "" && i >= 0
 		if i < 0 && a.SHA256 != "" || i >= 0 && f.Files[i].SHA256 != a.SHA256 {
 			c.Changed = append(c.Changed, a.Name)
 		}
@@ -235,10 +236,13 @@ func (f *MapFolder) RecordLoaded(files []Fingerprint, stamp LoadStamp) error {
 	return nil
 }
 
-// GateWrite — можно ли писать в карту с вида, открытого после загрузки seen (nil — загрузки не было): только для чтения
-// — ErrReadOnly, файлы изменились или пропали — ErrFilesChanged, вид открыт до последней загрузки — ErrStaleView.
-func (f *MapFolder) GateWrite(seen *time.Time) error {
+// GateWrite — можно ли писать в карту проекта, в который пишут (projectWritable), с вида, открытого после загрузки seen
+// (nil — загрузки не было): проект в архиве — ErrProjectArchived, только для чтения — ErrReadOnly, файлы изменились или
+// пропали — ErrFilesChanged, вид открыт до последней загрузки — ErrStaleView.
+func (f *MapFolder) GateWrite(projectWritable bool, seen *time.Time) error {
 	switch {
+	case !projectWritable:
+		return ErrProjectArchived
 	case f.Access == AccessReadOnly:
 		return ErrReadOnly
 	case f.Sync == SyncChanged || f.Sync == SyncMissing:

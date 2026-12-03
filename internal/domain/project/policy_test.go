@@ -27,6 +27,7 @@ func TestPolicy(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, tc.want, p.CanConnectProject(context.Background(), tc.caller).IsAllowed)
 			require.Equal(t, tc.want, p.CanListProjects(context.Background(), tc.caller).IsAllowed)
+			require.Equal(t, tc.want, p.CanChangeProjectState(context.Background(), tc.caller).IsAllowed)
 		})
 	}
 }

@@ -14,7 +14,8 @@ import (
 
 type Usecase interface {
 	ConnectProject(ctx context.Context, in project.ConnectProjectInput) (*project.ProjectCard, error)
-	ListProjects(ctx context.Context, org string, page paging.Page) ([]project.ProjectCard, int, error)
+	ListProjects(ctx context.Context, org string, state project.State, page paging.Page) (*project.ProjectList, error)
+	ChangeProjectState(ctx context.Context, id string, archived bool) (*project.ProjectCard, error)
 }
 
 type Handler struct {
@@ -42,8 +43,20 @@ func Register(api huma.API, h *Handler) {
 		Path:        "/api/projects",
 		Tags:        []string{"projects"},
 		Summary:     "Проекты устройства",
-		Description: "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации. У проекта — описание (у встроенного — из описи образа; нет — поля нет), maps — сколько карт в работе, pending — неразобранные правки агента по всем его картам, last_change.at — самая поздняя правка по картам (правок нет — поля нет).",
+		Description: "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации. У проекта — описание (у встроенного — из описи образа; нет — поля нет), maps — сколько карт в работе, pending — неразобранные правки агента по всем его картам, last_change.at — самая поздняя правка по картам (правок нет — поля нет). state — только проекты в работе (active) или в архиве (archived), без него — все; total — сколько проектов под отбором, counts — сколько всех проектов в работе и в архиве: вкладки перечня. Встроенные проекты всегда в работе.",
 	})), h.listProjects)
+
+	huma.Register(api, changeProjectStateErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "changeProjectState",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/state",
+		Tags:        []string{"projects"},
+		Summary:     "Убрать проект в архив или вернуть в работу",
+		Description: "Архив — только на этом устройстве: в файлы стратегии он не пишется, на другом устройстве проект " +
+			"подключается в работе. Карты проекта в архиве только читают: запись в них — 409 EXCHANGE_PROJECT_ARCHIVED, " +
+			"файлы карт догоняют базу, как и раньше. Проект уже в этом состоянии — та же карточка без записи. " +
+			"Встроенный проект в архив не уходит — 409 PROJECT_BUILTIN. Ответ — карточка проекта, как в перечне.",
+	})), h.changeProjectState)
 }
 
 func (h *Handler) connectProject(ctx context.Context, in *ProjectConnectInput) (*ProjectConnectOutput, error) {
@@ -59,18 +72,29 @@ func (h *Handler) connectProject(ctx context.Context, in *ProjectConnectInput) (
 }
 
 func (h *Handler) listProjects(ctx context.Context, in *ProjectListInput) (*ProjectListOutput, error) {
-	list, total, err := h.uc.ListProjects(ctx, in.Org, in.Page)
+	list, err := h.uc.ListProjects(ctx, in.Org, project.State(in.State), in.Page)
 	if err != nil {
 		return nil, projectErrors.Map(err)
 	}
 	out := &ProjectListOutput{}
-	out.Body.Total = total
+	out.Body.Total = list.Total
+	out.Body.Counts = ProjectCountsView{Active: list.Counts.Active, Archived: list.Counts.Archived}
 	out.Body.Page = in.Number
 	out.Body.Size = in.Size
-	out.Body.Data = make([]ProjectView, len(list))
-	for i := range list {
-		out.Body.Data[i].FromCard(&list[i])
+	out.Body.Data = make([]ProjectView, len(list.Cards))
+	for i := range list.Cards {
+		out.Body.Data[i].FromCard(&list.Cards[i])
 	}
+	return out, nil
+}
+
+func (h *Handler) changeProjectState(ctx context.Context, in *ProjectStateInput) (*ProjectStateOutput, error) {
+	card, err := h.uc.ChangeProjectState(ctx, in.ID, in.Body.State == string(project.StateArchived))
+	if err != nil {
+		return nil, projectErrors.Map(err)
+	}
+	out := &ProjectStateOutput{}
+	out.Body.Data.FromCard(card)
 	return out, nil
 }
 
@@ -96,14 +120,17 @@ var (
 	readOnlyRule        = httpkit.ErrorRule{Err: project.ErrReadOnly, Status: http.StatusConflict, Code: "PROJECT_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
 	filesChangedRule    = httpkit.ErrorRule{Err: project.ErrFilesChanged, Status: http.StatusConflict, Code: "PROJECT_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}
 	staleViewRule       = httpkit.ErrorRule{Err: project.ErrStaleView, Status: http.StatusConflict, Code: "PROJECT_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
+	builtinArchiveRule  = httpkit.ErrorRule{Err: project.ErrBuiltInArchive, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Встроенный проект и его карты не архивируют: они приходят с приложением."}
+	archivedRule        = httpkit.ErrorRule{Err: project.ErrProjectArchived, Status: http.StatusConflict, Code: "PROJECT_ARCHIVED", Detail: "Проект в архиве, его только читают. Верните его из архива в списке проектов."}
 	builtinRule         = httpkit.ErrorRule{Err: project.ErrBuiltInProject, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Эта организация — у встроенного проекта приложения: его не подключают и не переносят. Укажите организацию своего форка."}
 
 	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidDescriptionRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,
 		checkFailedRule, utilityFailedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule, builtinRule,
-		authgate.ForbiddenRule)
+		builtinArchiveRule, archivedRule, authgate.ForbiddenRule)
 
 	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidDescriptionRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, builtinRule, authgate.ForbiddenRule)
-	listProjectsErrors = httpkit.NewErrorMap(authgate.ForbiddenRule)
+	listProjectsErrors       = httpkit.NewErrorMap(authgate.ForbiddenRule)
+	changeProjectStateErrors = httpkit.NewErrorMap(notFoundRule, builtinArchiveRule, concurrentRule, authgate.ForbiddenRule)
 )

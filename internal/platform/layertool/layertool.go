@@ -187,6 +187,10 @@ func (t *Tool) run(ctx context.Context, r *os.Root, dir, slug string, names []st
 	if err := s.replace(edited); err != nil {
 		return nil, nil, err
 	}
+	// Карта — из форка или своя в edited: новой карты в форке ещё нет, её файлы пишет запись после проверки.
+	if _, err := os.Lstat(filepath.Join(s.dir, "docs", "xpm", slug, "map.yaml")); err != nil {
+		return nil, nil, fmt.Errorf("layertool: docs/xpm/%s/map.yaml: %w", slug, fs.ErrNotExist)
+	}
 	ctx, cancel := context.WithTimeout(ctx, t.cfg.Timeout)
 	defer cancel()
 	script := filepath.Join(t.cfg.ToolsDir, "xpm-deep-dive", "scripts", "xpm.py")
@@ -363,9 +367,6 @@ func (s *snapshot) take(slug string) error {
 			return err
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(s.dir, "docs", "xpm", slug, "map.yaml")); err != nil {
-		return fmt.Errorf("layertool: docs/xpm/%s/map.yaml: %w", slug, fs.ErrNotExist)
-	}
 	return s.copyIfExists(path.Join(".claude/skills/entrypoint/state/xpm", slug, "prep.yaml"))
 }
 
@@ -403,7 +404,8 @@ func (s *snapshot) files(names []string) ([]File, error) {
 // replace — файлы edited в снимке вместо файлов форка: папку карты снимок уже завёл.
 func (s *snapshot) replace(edited []File) error {
 	for _, f := range edited {
-		if err := os.WriteFile(filepath.Join(s.dir, filepath.FromSlash(f.Name)), f.Data, 0o600); err != nil {
+		dst := filepath.Join(s.dir, filepath.FromSlash(f.Name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(dst), 0o700), os.WriteFile(dst, f.Data, 0o600)); err != nil {
 			return fmt.Errorf("layertool: snapshot: %w", err)
 		}
 	}

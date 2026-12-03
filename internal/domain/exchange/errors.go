@@ -97,4 +97,8 @@ var (
 	ErrNotResolved = errors.New("exchange: comment thread not resolved")
 	// ErrRestoreUnavailable — удалённую ветку не вернуть: загрузка карты из файлов заменила ветки.
 	ErrRestoreUnavailable = errors.New("exchange: deleted comment thread is gone")
+	// ErrProjectArchived — проект в архиве на этом устройстве: его карты только читают.
+	ErrProjectArchived = errors.New("exchange: project is archived")
+	// ErrInvalidMap — новая карта не по схеме слоя или из её названия не выходит адрес.
+	ErrInvalidMap = errors.New("exchange: the new map is not by the layer schema")
 )

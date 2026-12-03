@@ -15,6 +15,7 @@ import (
 type Usecase interface {
 	LoadProject(ctx context.Context, projectID string) (*exchange.LoadReport, error)
 	ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error)
+	CreateMap(ctx context.Context, in exchange.CreateMapInput) (*exchange.MapCard, error)
 	GetMap(ctx context.Context, projectID, slug string) (*exchange.MapView, error)
 	EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error)
 	DecideMapChange(ctx context.Context, in exchange.DecideMapInput) (*exchange.DecideMapOutput, error)
@@ -58,6 +59,22 @@ func Register(api huma.API, h *Handler) {
 			"загрузки; total — сколько карт всего. default — у карты по умолчанию встроенного проекта stit-core, в " +
 			"перечне других проектов её нет.",
 	})), h.listMaps)
+
+	huma.Register(api, createMapErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "createMap",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps",
+		Tags:        []string{"maps"},
+		Summary:     "Новая карта проекта",
+		Description: "Карта по окну «Добавить карту». Адрес — из названия транслитом в kebab-case до 48 знаков по границе " +
+			"слова; адрес, занятый картой проекта в базе или в файлах форка, получает суффикс -2, -3. Паспорт — " +
+			"название, модальность и статус draft, а цель, граница, контекст и пара — если заданы; первая дорожка — " +
+			"актор actor (по умолчанию «Потребитель»), узлов нет. Первая правка журнала add — карта целиком с подписью " +
+			"учётной записи; итог проверяет утилита слоя, папку, журнал и карту база записывает одной транзакцией, " +
+			"файлы карты пишет шаг после записи. Ответ — карточка карты, как в listMaps. Повтор ключа request_id с " +
+			"тем же телом отдаёт ту же карту; с другим телом — 422 EXCHANGE_REQUEST_ID_REUSED. Проект в архиве — 409 " +
+			"EXCHANGE_PROJECT_ARCHIVED.",
+	})), h.createMap)
 
 	huma.Register(api, getMapErrors.Declare(authgate.Secured(huma.Operation{
 		OperationID: "getMap",
@@ -435,6 +452,8 @@ var (
 	alreadyResolvedRule  = httpkit.ErrorRule{Err: exchange.ErrAlreadyResolved, Status: http.StatusConflict, Code: "COMMENT_ALREADY_RESOLVED", Detail: "Ветка уже решена. Обновите комментарии карты."}
 	notResolvedRule      = httpkit.ErrorRule{Err: exchange.ErrNotResolved, Status: http.StatusConflict, Code: "COMMENT_NOT_RESOLVED", Detail: "Ветка уже открыта. Обновите комментарии карты."}
 	restoreGoneRule      = httpkit.ErrorRule{Err: exchange.ErrRestoreUnavailable, Status: http.StatusConflict, Code: "COMMENT_RESTORE_UNAVAILABLE", Detail: "Ветку не вернуть: карту загрузили из файлов, удалённых веток в базе больше нет."}
+	projectArchivedRule  = httpkit.ErrorRule{Err: exchange.ErrProjectArchived, Status: http.StatusConflict, Code: "EXCHANGE_PROJECT_ARCHIVED", Detail: "Проект в архиве, его только читают. Верните его из архива в списке проектов."}
+	invalidMapRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidMap, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP", Detail: "Карта не заведена: из названия не выходит адрес или паспорт не по схеме слоя. Назовите карту буквами или цифрами и проверьте поля паспорта.", Field: "body.name"}
 	brokenReferenceRule  = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
@@ -444,15 +463,18 @@ var (
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
 		overwriteDeniedRule, previewStaleRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule, loadStaleRule,
 		fileNotFoundRule, unreadableFileRule, commentNotFoundRule, invalidPostRule, alreadyResolvedRule, notResolvedRule,
-		restoreGoneRule, authgate.ForbiddenRule)
+		restoreGoneRule, projectArchivedRule, invalidMapRule, authgate.ForbiddenRule)
 
+	createMapErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, utilityFailedRule, invalidFilesRule,
+		filesChangedRule, agentEditsRule, requestIDRule, requestReusedRule, noSignatureRule, editCheckFailedRule,
+		projectArchivedRule, invalidMapRule, authgate.ForbiddenRule)
 	loadMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, noSignatureRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule,
-		loadStaleRule, authgate.ForbiddenRule)
+		loadStaleRule, projectArchivedRule, authgate.ForbiddenRule)
 	overwriteMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
-		invalidFilesRule, readOnlyRule, overwriteDeniedRule, previewStaleRule, authgate.ForbiddenRule)
+		invalidFilesRule, readOnlyRule, overwriteDeniedRule, previewStaleRule, projectArchivedRule, authgate.ForbiddenRule)
 	loadProjectErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
-		invalidFilesRule, filesChangedRule, authgate.ForbiddenRule)
+		invalidFilesRule, filesChangedRule, projectArchivedRule, authgate.ForbiddenRule)
 	listMapFilesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, authgate.ForbiddenRule)
 	getMapFileErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, fileNotFoundRule, unreadableFileRule,
 		authgate.ForbiddenRule)
@@ -462,18 +484,18 @@ var (
 		authgate.ForbiddenRule)
 	postCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
 		requestIDRule, requestReusedRule, noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule,
-		invalidPostRule, authgate.ForbiddenRule)
+		invalidPostRule, projectArchivedRule, authgate.ForbiddenRule)
 	replyCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
 		requestIDRule, requestReusedRule, noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule,
-		invalidPostRule, authgate.ForbiddenRule)
+		invalidPostRule, projectArchivedRule, authgate.ForbiddenRule)
 	setCommentStateErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
 		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule, invalidPostRule,
-		alreadyResolvedRule, notResolvedRule, authgate.ForbiddenRule)
+		alreadyResolvedRule, notResolvedRule, projectArchivedRule, authgate.ForbiddenRule)
 	deleteCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
 		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule, invalidPostRule,
-		authgate.ForbiddenRule)
+		projectArchivedRule, authgate.ForbiddenRule)
 	restoreCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
-		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, restoreGoneRule, authgate.ForbiddenRule)
+		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, restoreGoneRule, projectArchivedRule, authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	editMapErrors  = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
@@ -481,10 +503,10 @@ var (
 		readOnlyRule,
 		filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule, mapStableRule,
 		editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
-		authgate.ForbiddenRule)
+		projectArchivedRule, authgate.ForbiddenRule)
 	decideMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
 		invalidFilesRule, agentDecideRule, requestIDRule, requestReusedRule, noSignatureRule, changeNotFoundRule,
 		changeDecidedRule, changeNotPendingRule, elementLockedRule, readOnlyRule, filesDivergedRule, staleViewRule,
 		invalidEditRule, elementNotFoundRule, mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule,
-		authgate.ForbiddenRule)
+		projectArchivedRule, authgate.ForbiddenRule)
 )

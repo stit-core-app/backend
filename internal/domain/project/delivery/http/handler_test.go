@@ -150,16 +150,19 @@ func TestConnectProject_SchemaRefusesOrg(t *testing.T) {
 func TestListProjects_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().ListProjects(mock.Anything, "", paging.Page{Number: 2, Size: 5}).Return([]project.ProjectCard{*connected, bare}, 6, nil).Once()
+	uc.EXPECT().ListProjects(mock.Anything, "", project.State(""), paging.Page{Number: 2, Size: 5}).Return(&project.ProjectList{
+		Cards: []project.ProjectCard{*connected, bare}, Total: 6, Counts: project.StateCounts{Active: 6, Archived: 2},
+	}, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects?page=2&size=5")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	var body struct {
-		Data  []view `json:"data"`
-		Total int    `json:"total"`
-		Page  int    `json:"page"`
-		Size  int    `json:"size"`
+		Data   []view         `json:"data"`
+		Total  int            `json:"total"`
+		Counts map[string]int `json:"counts"`
+		Page   int            `json:"page"`
+		Size   int            `json:"size"`
 	}
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
 	require.Equal(t, []view{connectedView, bareView}, body.Data)
@@ -170,16 +173,32 @@ func TestListProjects_OK(t *testing.T) {
 	require.NotContains(t, raw.Data[1], "description")
 	require.NotContains(t, raw.Data[1], "last_change")
 	require.Equal(t, 6, body.Total)
+	require.Equal(t, map[string]int{"active": 6, "archived": 2}, body.Counts)
 	require.Equal(t, 2, body.Page)
 	require.Equal(t, 5, body.Size)
+}
+
+// Отбор по состоянию доходит до usecase; не из словаря — 422 до usecase.
+func TestListProjects_State(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	uc.EXPECT().ListProjects(mock.Anything, "", project.StateArchived, paging.Page{Number: 1, Size: paging.DefaultSize}).
+		Return(&project.ProjectList{Cards: []project.ProjectCard{}, Total: 0, Counts: project.StateCounts{Active: 3}}, nil).Once()
+	api := setup(t, uc)
+
+	resp := api.GetCtx(identitytest.Admin("a1"), "/api/projects?state=archived")
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	require.JSONEq(t, `{"data":[],"total":0,"counts":{"active":3,"archived":0},"page":1,"size":20}`, resp.Body.String())
+	handlertest.AssertStatus(t, api.GetCtx(identitytest.Admin("a1"), "/api/projects?state=deleted"), http.StatusUnprocessableEntity)
 }
 
 // Организация из запроса доходит до usecase; не по образцу — 422 до usecase.
 func TestListProjects_Org(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().ListProjects(mock.Anything, "acme", paging.Page{Number: 1, Size: paging.DefaultSize}).
-		Return([]project.ProjectCard{*connected}, 1, nil).Once()
+	uc.EXPECT().ListProjects(mock.Anything, "acme", project.State(""), paging.Page{Number: 1, Size: paging.DefaultSize}).
+		Return(&project.ProjectList{Cards: []project.ProjectCard{*connected}, Total: 1, Counts: project.StateCounts{Active: 1}}, nil).Once()
 	api := setup(t, uc)
 
 	resp := api.GetCtx(identitytest.Admin("a1"), "/api/projects?org=acme")
@@ -198,10 +217,69 @@ func TestListProjects_Org(t *testing.T) {
 func TestListProjects_Forbidden(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
-	uc.EXPECT().ListProjects(mock.Anything, "", paging.Page{Number: 1, Size: paging.DefaultSize}).
-		Return(nil, 0, &policy.ForbiddenError{Reason: "admin only"}).Once()
+	uc.EXPECT().ListProjects(mock.Anything, "", project.State(""), paging.Page{Number: 1, Size: paging.DefaultSize}).
+		Return(nil, &policy.ForbiddenError{Reason: "admin only"}).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Client("u1"), "/api/projects")
 
 	handlertest.AssertAPIError(t, resp, http.StatusForbidden, "FORBIDDEN")
+}
+
+// Архив и возврат: состояние из тела — флаг usecase, ответ — карточка проекта, как в перечне.
+func TestChangeProjectState_OK(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		state    string
+		archived bool
+	}{
+		{"archived", true},
+		{"active", false},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			t.Parallel()
+			uc := mocks.NewMockUsecase(t)
+			uc.EXPECT().ChangeProjectState(mock.Anything, "id-1", tc.archived).Return(connected, nil).Once()
+
+			resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/id-1/state", strings.NewReader(`{"state":"`+tc.state+`"}`))
+
+			handlertest.AssertStatus(t, resp, http.StatusOK)
+			var body struct {
+				Data view `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
+			require.Equal(t, connectedView, body.Data)
+		})
+	}
+}
+
+// Отказы: встроенный проект — PROJECT_BUILTIN с текстом про архив, нет проекта, запись изменилась параллельно, не
+// админ; состояние не из словаря — 422 до usecase.
+func TestChangeProjectState_Errors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{project.ErrBuiltInArchive, http.StatusConflict, "PROJECT_BUILTIN"},
+		{project.ErrNotFound, http.StatusNotFound, "PROJECT_NOT_FOUND"},
+		{project.ErrConcurrentUpdate, http.StatusConflict, "PROJECT_CONCURRENT_UPDATE"},
+		{&policy.ForbiddenError{Reason: "admin only"}, http.StatusForbidden, "FORBIDDEN"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			t.Parallel()
+			uc := mocks.NewMockUsecase(t)
+			uc.EXPECT().ChangeProjectState(mock.Anything, "id-1", true).Return(nil, tc.err).Once()
+
+			resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/id-1/state", strings.NewReader(`{"state":"archived"}`))
+
+			handlertest.AssertAPIError(t, resp, tc.status, tc.code)
+		})
+	}
+	uc := mocks.NewMockUsecase(t)
+	uc.EXPECT().ChangeProjectState(mock.Anything, "id-1", true).Return(nil, project.ErrBuiltInArchive).Once()
+	resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/id-1/state", strings.NewReader(`{"state":"archived"}`))
+	require.Equal(t, "Встроенный проект и его карты не архивируют: они приходят с приложением.", handlertest.DecodeAPIError(t, resp).Detail)
+	resp = setup(t, mocks.NewMockUsecase(t)).PostCtx(identitytest.Admin("a1"), "/api/projects/id-1/state", strings.NewReader(`{"state":"deleted"}`))
+	handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
 }
