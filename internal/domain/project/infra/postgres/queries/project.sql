@@ -1,26 +1,26 @@
 -- name: InsertProject :one
-INSERT INTO projects (org, name, strategy, state, origin)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO projects (org, name, strategy, state, origin, description)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, version, created_at, updated_at;
 
 -- name: GetProjectByID :one
-SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
 WHERE id = $1;
 
 -- name: GetProjectByOrg :one
-SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
 WHERE org = $1;
 
--- name: UpdateProjectStrategy :one
+-- name: UpdateProject :one
 UPDATE projects
-SET strategy = $3, version = version + 1, updated_at = NOW()
+SET strategy = $3, description = $4, version = version + 1, updated_at = NOW()
 WHERE id = $1 AND version = $2
 RETURNING version, updated_at;
 
 -- name: ListProjects :many
-SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
 -- Встроенные — по порядку описи образа. Имена — в порядке русского алфавита при любой локали базы: ё рядом с е,
 -- латиница — после кириллицы.

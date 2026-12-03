@@ -133,6 +133,41 @@ func TestTrusted_EnsureBuiltinProjects_NextStart(t *testing.T) {
 	require.Equal(t, []*project.Project{builtinStored(builtinRoot), clinicStored()}, got)
 }
 
+// Описание встроенного проекта — из описи: новый проект заводится с ним, у заведённого новое описание описи пишется,
+// путь остаётся.
+func TestTrusted_EnsureBuiltinProjects_Description(t *testing.T) {
+	t.Parallel()
+	catalog := catalogOf(0)
+	catalog.Projects[0].Description = "Путь проекта"
+	described := func(text string) *project.Project {
+		p := builtinStored(builtinRoot)
+		p.Description = text
+		return p
+	}
+
+	tr, m, builtin := newBuiltinTrusted(t, catalog, 1)
+	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(nil, project.ErrNotFound).Once()
+	builtin.EXPECT().Place(mock.Anything, "stit-core", []string{"kak-rabotat"}).Return(nil).Once()
+	m.projects.EXPECT().Insert(mock.Anything, &project.Project{
+		Org: "stit-core", Name: "stit-core", Strategy: builtinRoot, Description: "Путь проекта", State: project.StateActive,
+		Origin: project.OriginBuiltin,
+	}).RunAndReturn(inserted("b1")).Once()
+	got, err := tr.EnsureBuiltinProjects(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []*project.Project{described("Путь проекта")}, got)
+
+	tr, m, builtin = newBuiltinTrusted(t, catalog, 1)
+	m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(described("Старое"), nil).Once()
+	m.folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{
+		builtinFolder(t, "b1", "kak-rabotat", project.AccessEditable, ""),
+	}, nil).Once()
+	builtin.EXPECT().Place(mock.Anything, "stit-core", []string{}).Return(nil).Once()
+	m.projects.EXPECT().Update(mock.Anything, described("Путь проекта")).Return(nil).Once()
+	got, err = tr.EnsureBuiltinProjects(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []*project.Project{described("Путь проекта")}, got)
+}
+
 // Папку данных приложения перенесли: путь проекта — новая папка, карты все в базе — класть нечего.
 func TestTrusted_EnsureBuiltinProjects_Moved(t *testing.T) {
 	t.Parallel()
@@ -142,7 +177,7 @@ func TestTrusted_EnsureBuiltinProjects_Moved(t *testing.T) {
 		builtinFolder(t, "b1", "kak-rabotat", project.AccessEditable, ""),
 	}, nil).Once()
 	builtin.EXPECT().Place(mock.Anything, "stit-core", []string{}).Return(nil).Once()
-	m.projects.EXPECT().UpdateStrategy(mock.Anything, builtinStored(builtinRoot)).RunAndReturn(func(_ context.Context, p *project.Project) error {
+	m.projects.EXPECT().Update(mock.Anything, builtinStored(builtinRoot)).RunAndReturn(func(_ context.Context, p *project.Project) error {
 		p.Version = 2
 		return nil
 	}).Once()
@@ -396,7 +431,7 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 					m.projects.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtinStored("/old"), nil).Once()
 					m.folders.EXPECT().List(mock.Anything, "b1").Return(nil, nil).Once()
 					b.EXPECT().Place(mock.Anything, "stit-core", mock.Anything).Return(nil).Once()
-					m.projects.EXPECT().UpdateStrategy(mock.Anything, mock.Anything).Return(outcome).Once()
+					m.projects.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
 				})
 			}},
 		},

@@ -78,3 +78,30 @@ func TestProject_Root(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, builtin.Root())
 }
+
+// Описание проекта: пробелы по краям срезаются, пустое — описания нет; на пределе 160 знаков — да, сверх и с NUL — отказ,
+// прежнее описание остаётся.
+func TestProject_Describe(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, text, want string
+		err              error
+	}{
+		{"trimmed", "  Запись пациентов\n", "Запись пациентов", nil},
+		{"empty", " \t", "", nil},
+		{"at the limit", strings.Repeat("я", 160), strings.Repeat("я", 160), nil},
+		{"over the limit", strings.Repeat("я", 161), "прежнее", project.ErrInvalidDescription},
+		{"NUL", "a\x00b", "прежнее", project.ErrInvalidDescription},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := &project.Project{Description: "прежнее"}
+
+			err := p.Describe(tc.text)
+
+			require.ErrorIs(t, err, tc.err)
+			require.Equal(t, tc.want, p.Description)
+		})
+	}
+}

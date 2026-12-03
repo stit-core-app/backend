@@ -7,7 +7,8 @@ import (
 )
 
 // EnsureBuiltinProjects — встроенные проекты из описи образа по её порядку: заведены, путь каждого — его папка в папке
-// данных приложения, файлы карт описи, которых нет в базе, лежат в ней (лежащие файлы не трогаются). Пусто — встроенных
+// данных приложения, описание — из описи, файлы карт описи, которых нет в базе, лежат в ней (лежащие файлы не
+// трогаются). Пусто — встроенных
 // проектов на этом устройстве нет; организацию держит подключённый проект — ErrBuiltInProject.
 func (t *Trusted) EnsureBuiltinProjects(ctx context.Context) ([]*Project, error) {
 	out := []*Project{}
@@ -21,7 +22,8 @@ func (t *Trusted) EnsureBuiltinProjects(ctx context.Context) ([]*Project, error)
 	return out, nil
 }
 
-// ensureBuiltin — встроенный проект bp описи: заведён, путь — его папка, файлы карт, которых нет в базе, — в ней.
+// ensureBuiltin — встроенный проект bp описи: заведён, путь — его папка, описание — из описи, файлы карт, которых нет
+// в базе, — в ней.
 func ensureBuiltin(ctx context.Context, d TrustedDeps, bp BuiltinProject) (*Project, error) {
 	p, err := d.Projects.GetByOrg(ctx, bp.Org)
 	inBase := []*MapFolder{}
@@ -41,10 +43,11 @@ func ensureBuiltin(ctx context.Context, d TrustedDeps, bp BuiltinProject) (*Proj
 	}
 	switch {
 	case p.ID == "":
+		p.Description = bp.Description
 		err = d.Projects.Insert(ctx, p)
-	case p.Strategy != bp.Root:
-		p.Strategy = bp.Root
-		err = d.Projects.UpdateStrategy(ctx, p)
+	case p.Strategy != bp.Root || p.Description != bp.Description:
+		p.Strategy, p.Description = bp.Root, bp.Description
+		err = d.Projects.Update(ctx, p)
 	}
 	if err != nil {
 		return nil, err

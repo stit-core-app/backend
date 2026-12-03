@@ -3,6 +3,7 @@ package module
 import (
 	"go.uber.org/fx"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
 	"git.stit.tech/stit-core-app/backend/internal/domain/project"
 	projecthttp "git.stit.tech/stit-core-app/backend/internal/domain/project/delivery/http"
 	projectpg "git.stit.tech/stit-core-app/backend/internal/domain/project/infra/postgres"
@@ -32,5 +33,6 @@ var Module = fx.Module(
 		strategyfork.NewForks,
 		func(f *strategyfork.Forks) project.StrategyFork { return f },
 		func(f *strategyfork.Forks) project.BuiltinMaps { return f },
+		func(j *journal.Trusted) project.MapJournals { return journalsAdapter{journals: j} },
 	),
 )

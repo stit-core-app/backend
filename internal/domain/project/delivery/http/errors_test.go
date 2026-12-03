@@ -22,7 +22,7 @@ func TestErrorMaps(t *testing.T) {
 		errs []error
 	}{
 		{"connectProject", connectProjectErrors, []error{
-			project.ErrInvalidOrg, project.ErrInvalidName, project.ErrInvalidStrategy, project.ErrOutsideProjects,
+			project.ErrInvalidOrg, project.ErrInvalidName, project.ErrInvalidDescription, project.ErrInvalidStrategy, project.ErrOutsideProjects,
 			project.ErrStrategyNotFound, project.ErrFormatVersionMismatch, project.ErrStrategyUnavailable,
 			project.ErrStrategyTaken, project.ErrConcurrentUpdate, project.ErrBuiltInProject, forbidden,
 		}},

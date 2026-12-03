@@ -1731,9 +1731,27 @@
         ],
         "type": "object"
       },
+      "ProjectChangeView": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "Когда — строкой, как в файле правок карты",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
       "ProjectConnectInputBody": {
         "additionalProperties": false,
         "properties": {
+          "description": {
+            "description": "Описание проекта для перечня: что за проект, одной строкой. Новое заменяет прежнее, без него прежнее остаётся",
+            "maxLength": 160,
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -1810,9 +1828,22 @@
             "format": "date-time",
             "type": "string"
           },
+          "description": {
+            "description": "Описание проекта: у встроенного — из описи образа, у подключённого — от агента при подключении; нет — поля нет",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "last_change": {
+            "$ref": "#/components/schemas/ProjectChangeView",
+            "description": "Последняя правка по картам проекта; правок нет — поля нет"
+          },
+          "maps": {
+            "description": "Сколько карт в работе",
+            "format": "int64",
+            "type": "integer"
           },
           "name": {
             "type": "string"
@@ -1826,6 +1857,11 @@
               "builtin"
             ],
             "type": "string"
+          },
+          "pending": {
+            "description": "Неразобранные правки агента по всем картам проекта",
+            "format": "int64",
+            "type": "integer"
           },
           "state": {
             "enum": [
@@ -1855,7 +1891,9 @@
           "origin",
           "version",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "maps",
+          "pending"
         ],
         "type": "object"
       },
@@ -2471,7 +2509,7 @@
     },
     "/api/projects": {
       "get": {
-        "description": "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации.",
+        "description": "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации. У проекта — описание (у встроенного — из описи образа; нет — поля нет), maps — сколько карт в работе, pending — неразобранные правки агента по всем его картам, last_change.at — самая поздняя правка по картам (правок нет — поля нет).",
         "operationId": "listProjects",
         "parameters": [
           {
@@ -2613,7 +2651,7 @@
         ]
       },
       "post": {
-        "description": "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, другой путь проекта той же организации — проект переносится на него. Организацию встроенного проекта не подключают.",
+        "description": "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, другой путь проекта той же организации — проект переносится на него. Описание — строка для перечня проектов: новое заменяет прежнее, без него прежнее остаётся. Организацию встроенного проекта не подключают. Ответ — карточка проекта, как в перечне.",
         "operationId": "connectProject",
         "requestBody": {
           "content": {
@@ -2693,7 +2731,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity: PROJECT_INVALID_ORG, PROJECT_INVALID_NAME, PROJECT_INVALID_STRATEGY, PROJECT_STRATEGY_NOT_FOUND, PROJECT_FORMAT_VERSION_MISMATCH"
+            "description": "Unprocessable Entity: PROJECT_INVALID_ORG, PROJECT_INVALID_NAME, PROJECT_INVALID_DESCRIPTION, PROJECT_INVALID_STRATEGY, PROJECT_STRATEGY_NOT_FOUND, PROJECT_FORMAT_VERSION_MISMATCH"
           },
           "429": {
             "content": {

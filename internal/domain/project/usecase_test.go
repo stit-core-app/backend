@@ -24,14 +24,38 @@ var connect = project.ConnectProjectInput{Org: "acme", Name: "Акме", Strateg
 
 const resolved = "/projects/acme/strategy"
 
-// newUC — usecase на строгих моках репозитория и форков и настоящей policy: вызов, которого тест не ждёт, — провал.
-func newUC(t *testing.T, repo *mocks.MockProjectRepository, fork *mocks.MockStrategyFork, builtin ...*mocks.MockBuiltinMaps) *project.Usecase {
+// newUC — usecase на строгих моках репозитория, форков, папок и журналов и настоящей policy: вызов, которого тест не
+// ждёт, — провал. Сводку карт проектов ids тест ждёт пустой: папок и журналов у них нет.
+func newUC(t *testing.T, repo *mocks.MockProjectRepository, fork *mocks.MockStrategyFork, ids []string, builtin ...*mocks.MockBuiltinMaps) *project.Usecase {
 	t.Helper()
 	b := mocks.NewMockBuiltinMaps(t)
 	if len(builtin) > 0 {
 		b = builtin[0]
 	}
-	return project.NewUsecase(project.UsecaseDeps{Projects: repo, Fork: fork, Builtin: b, Policy: project.NewPolicy(), Log: logkit.Nop()})
+	folders, journals := mocks.NewMockMapFolderRepository(t), mocks.NewMockMapJournals(t)
+	for _, id := range ids {
+		folders.EXPECT().List(mock.Anything, id).Return([]*project.MapFolder{}, nil).Once()
+		journals.EXPECT().Heads(mock.Anything, id, []string{}).Return(map[string]project.JournalHead{}, nil).Once()
+	}
+	return newCardsUC(repo, fork, b, folders, journals)
+}
+
+// one — сводка карт одного проекта id-1.
+var one = []string{"id-1"}
+
+// newCardsUC — usecase, чья сводка карт — по моку папок folders и моку журналов journals.
+func newCardsUC(repo *mocks.MockProjectRepository, fork *mocks.MockStrategyFork, builtin *mocks.MockBuiltinMaps,
+	folders *mocks.MockMapFolderRepository, journals *mocks.MockMapJournals,
+) *project.Usecase {
+	return project.NewUsecase(project.UsecaseDeps{
+		Projects: repo, Folders: folders, Journals: journals, Fork: fork, Builtin: builtin, Policy: project.NewPolicy(),
+		Log: logkit.Nop(),
+	})
+}
+
+// card — карточка проекта p без карт и правок.
+func card(p *project.Project) *project.ProjectCard {
+	return &project.ProjectCard{Project: p, Description: p.Description}
 }
 
 func stored(strategy string) *project.Project {
@@ -54,10 +78,29 @@ func TestConnectProject_New(t *testing.T) {
 		return nil
 	}).Once()
 
-	got, err := newUC(t, repo, fork).ConnectProject(identitytest.Admin("a1"), connect)
+	got, err := newUC(t, repo, fork, one).ConnectProject(identitytest.Admin("a1"), connect)
 
 	require.NoError(t, err)
-	require.Equal(t, stored(resolved), got)
+	require.Equal(t, card(stored(resolved)), got)
+}
+
+// Описание подключения сохраняется с новым проектом без пробелов по краям.
+func TestConnectProject_NewDescribed(t *testing.T) {
+	t.Parallel()
+	repo, fork := mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)
+	fork.EXPECT().Inspect(mock.Anything, connect.Strategy).Return(resolved, nil).Once()
+	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(nil, project.ErrNotFound).Once()
+	repo.EXPECT().Insert(mock.Anything, &project.Project{
+		Org: "acme", Name: "Акме", Strategy: resolved, Description: "Запись пациентов", State: project.StateActive,
+		Origin: project.OriginConnected,
+	}).Return(nil).Once()
+	in := connect
+	in.Description = "  Запись пациентов\n"
+
+	got, err := newUC(t, repo, fork, []string{""}).ConnectProject(identitytest.Admin("a1"), in)
+
+	require.NoError(t, err)
+	require.Equal(t, "Запись пациентов", got.Description)
 }
 
 // Тот же форк — проект как есть, без записи: повтор подключения ничего не меняет.
@@ -67,10 +110,50 @@ func TestConnectProject_SamePath(t *testing.T) {
 	fork.EXPECT().Inspect(mock.Anything, connect.Strategy).Return(resolved, nil).Once()
 	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(stored(resolved), nil).Once()
 
-	got, err := newUC(t, repo, fork).ConnectProject(identitytest.Admin("a1"), connect)
+	got, err := newUC(t, repo, fork, one).ConnectProject(identitytest.Admin("a1"), connect)
 
 	require.NoError(t, err)
-	require.Equal(t, stored(resolved), got)
+	require.Equal(t, card(stored(resolved)), got)
+}
+
+// Описание у того же форка: новое пишется, то же и пустое — без записи, прежнее остаётся; перенос без описания
+// прежнее описание не стирает.
+func TestConnectProject_Redescribed(t *testing.T) {
+	t.Parallel()
+	described := func(path, text string) *project.Project {
+		p := stored(path)
+		p.Description = text
+		return p
+	}
+	tests := []struct {
+		name, path, was, given string
+		write                  bool
+		want                   string
+	}{
+		{"new description", resolved, "Старое", "Новое", true, "Новое"},
+		{"same description", resolved, "Старое", "Старое", false, "Старое"},
+		{"no description", resolved, "Старое", "", false, "Старое"},
+		{"moved without description", "/projects/old", "Старое", "", true, "Старое"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo, fork := mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)
+			fork.EXPECT().Inspect(mock.Anything, connect.Strategy).Return(resolved, nil).Once()
+			repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(described(tc.path, tc.was), nil).Once()
+			if tc.write {
+				repo.EXPECT().Update(mock.Anything, described(resolved, tc.want)).Return(nil).Once()
+			}
+			in := connect
+			in.Description = tc.given
+
+			got, err := newUC(t, repo, fork, one).ConnectProject(identitytest.Admin("a1"), in)
+
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got.Project.Description)
+			require.Equal(t, tc.want, got.Description)
+		})
+	}
 }
 
 // Проект той же организации по другому пути переносится на него — версия прежняя до записи, новая после.
@@ -79,17 +162,17 @@ func TestConnectProject_Moved(t *testing.T) {
 	repo, fork := mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)
 	fork.EXPECT().Inspect(mock.Anything, connect.Strategy).Return(resolved, nil).Once()
 	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(stored("/projects/old"), nil).Once()
-	repo.EXPECT().UpdateStrategy(mock.Anything, stored(resolved)).RunAndReturn(func(_ context.Context, p *project.Project) error {
+	repo.EXPECT().Update(mock.Anything, stored(resolved)).RunAndReturn(func(_ context.Context, p *project.Project) error {
 		p.Version = 2
 		return nil
 	}).Once()
 
-	got, err := newUC(t, repo, fork).ConnectProject(identitytest.Admin("a1"), connect)
+	got, err := newUC(t, repo, fork, one).ConnectProject(identitytest.Admin("a1"), connect)
 
 	require.NoError(t, err)
 	want := stored(resolved)
 	want.Version = 2
-	require.Equal(t, want, got)
+	require.Equal(t, card(want), got)
 }
 
 // Отказ форка и сбой репозитория доходят до вызывающего как есть; после отказа ничего не пишется.
@@ -116,7 +199,7 @@ func TestConnectProject_Errors(t *testing.T) {
 		{"update failed", func(repo *mocks.MockProjectRepository, fork *mocks.MockStrategyFork) {
 			fork.EXPECT().Inspect(mock.Anything, connect.Strategy).Return(resolved, nil).Once()
 			repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(stored("/projects/old"), nil).Once()
-			repo.EXPECT().UpdateStrategy(mock.Anything, mock.Anything).Return(project.ErrConcurrentUpdate).Once()
+			repo.EXPECT().Update(mock.Anything, mock.Anything).Return(project.ErrConcurrentUpdate).Once()
 		}, project.ErrConcurrentUpdate},
 	}
 	for _, tc := range tests {
@@ -125,7 +208,7 @@ func TestConnectProject_Errors(t *testing.T) {
 			repo, fork := mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)
 			tc.setup(repo, fork)
 
-			got, err := newUC(t, repo, fork).ConnectProject(identitytest.Admin("a1"), connect)
+			got, err := newUC(t, repo, fork, nil).ConnectProject(identitytest.Admin("a1"), connect)
 
 			require.ErrorIs(t, err, tc.want)
 			require.Nil(t, got)
@@ -144,17 +227,18 @@ func TestConnectProject_Refused(t *testing.T) {
 	}{
 		{"invalid org", identitytest.Admin("a1"), project.ConnectProjectInput{Org: "Acme", Name: "Акме", Strategy: resolved}, project.ErrInvalidOrg},
 		{"invalid path", identitytest.Admin("a1"), project.ConnectProjectInput{Org: "acme", Name: "Акме", Strategy: "acme"}, project.ErrInvalidStrategy},
+		{"invalid description", identitytest.Admin("a1"), project.ConnectProjectInput{Org: "acme", Name: "Акме", Strategy: resolved, Description: "a\x00"}, project.ErrInvalidDescription},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)).ConnectProject(tc.ctx, tc.in)
+			_, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t), nil).ConnectProject(tc.ctx, tc.in)
 
 			require.ErrorIs(t, err, tc.want)
 		})
 	}
 	for _, ctx := range []context.Context{identitytest.Client("u1"), identitytest.Anon()} {
-		_, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)).ConnectProject(ctx, connect)
+		_, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t), nil).ConnectProject(ctx, connect)
 
 		var forbidden *policy.ForbiddenError
 		require.ErrorAs(t, err, &forbidden)
@@ -170,11 +254,50 @@ func TestListProjects(t *testing.T) {
 	repo.EXPECT().List(mock.Anything, paging.Page{Number: 1, Size: paging.DefaultSize}, []string{"stit-core", "clinic"}).
 		Return([]*project.Project{stored(resolved)}, nil).Once()
 
-	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t), builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t), one, builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 
 	require.NoError(t, err)
 	require.Equal(t, 3, total)
-	require.Equal(t, []*project.Project{stored(resolved)}, list)
+	require.Equal(t, []project.ProjectCard{*card(stored(resolved))}, list)
+}
+
+// Сводка карт проекта: описание — его; карт в работе — его папки; неразобранные правки — сумма по журналам; последняя
+// правка — самая поздняя по времени, а не по строке, при равном времени — первой карты.
+func TestListProjects_Cards(t *testing.T) {
+	t.Parallel()
+	builtinProject := &project.Project{
+		ID: "b1", Org: "stit-core", Name: "stit-core", Description: "Путь проекта", Origin: project.OriginBuiltin,
+	}
+	own := stored(resolved)
+	own.Description = "Запись пациентов"
+	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
+	folders, journals := mocks.NewMockMapFolderRepository(t), mocks.NewMockMapJournals(t)
+	builtin.EXPECT().Catalog().Return(catalogOf(0)).Once()
+	repo.EXPECT().Count(mock.Anything).Return(2, nil).Once()
+	repo.EXPECT().List(mock.Anything, mock.Anything, []string{"stit-core"}).
+		Return([]*project.Project{builtinProject, own}, nil).Once()
+	folder := func(slug string) *project.MapFolder { return &project.MapFolder{Slug: slug} }
+	folders.EXPECT().List(mock.Anything, "b1").Return([]*project.MapFolder{folder("kak-rabotat")}, nil).Once()
+	journals.EXPECT().Heads(mock.Anything, "b1", []string{"kak-rabotat"}).Return(map[string]project.JournalHead{
+		"kak-rabotat": {At: "2026-12-02T10:00:00+03:00", Pending: 1},
+	}, nil).Once()
+	folders.EXPECT().List(mock.Anything, "id-1").
+		Return([]*project.MapFolder{folder("a"), folder("b"), folder("c"), folder("d")}, nil).Once()
+	journals.EXPECT().Heads(mock.Anything, "id-1", []string{"a", "b", "c", "d"}).Return(map[string]project.JournalHead{
+		"a": {At: "2026-12-02T10:00:00+03:00", Pending: 2},
+		"b": {At: "2026-12-02T08:30:00Z", Pending: 3},
+		"c": {At: "2026-12-02T11:30:00+03:00"},
+	}, nil).Once()
+
+	list, total, err := newCardsUC(repo, mocks.NewMockStrategyFork(t), builtin, folders, journals).
+		ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	require.Equal(t, []project.ProjectCard{
+		{Project: builtinProject, Description: "Путь проекта", Maps: 1, Pending: 1, LastChangeAt: "2026-12-02T10:00:00+03:00"},
+		{Project: own, Description: "Запись пациентов", Maps: 4, Pending: 5, LastChangeAt: "2026-12-02T08:30:00Z"},
+	}, list)
 }
 
 // Проект организации — тот, что под её ключом, на первой странице; нет такого — пусто; дальше первой страницы — пусто.
@@ -185,20 +308,24 @@ func TestListProjects_Org(t *testing.T) {
 		page  paging.Page
 		found *project.Project
 		err   error
-		want  []*project.Project
+		want  []project.ProjectCard
 		total int
 	}{
-		{"found", paging.Page{}, stored(resolved), nil, []*project.Project{stored(resolved)}, 1},
-		{"past the first page", paging.Page{Number: 2, Size: 1}, stored(resolved), nil, []*project.Project{}, 1},
-		{"no project", paging.Page{}, nil, project.ErrNotFound, []*project.Project{}, 0},
+		{"found", paging.Page{}, stored(resolved), nil, []project.ProjectCard{*card(stored(resolved))}, 1},
+		{"past the first page", paging.Page{Number: 2, Size: 1}, stored(resolved), nil, []project.ProjectCard{}, 1},
+		{"no project", paging.Page{}, nil, project.ErrNotFound, []project.ProjectCard{}, 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := mocks.NewMockProjectRepository(t)
 			repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(tc.found, tc.err).Once()
+			var ids []string
+			if len(tc.want) > 0 {
+				ids = one
+			}
 
-			list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "acme", tc.page)
+			list, total, err := newUC(t, repo, mocks.NewMockStrategyFork(t), ids).ListProjects(identitytest.Admin("a1"), "acme", tc.page)
 
 			require.NoError(t, err)
 			require.Equal(t, tc.total, total)
@@ -212,27 +339,60 @@ func TestListProjects_Errors(t *testing.T) {
 	failure := errors.New("db down")
 	repo := mocks.NewMockProjectRepository(t)
 	repo.EXPECT().Count(mock.Anything).Return(0, failure).Once()
-	_, _, err := newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	_, _, err := newUC(t, repo, mocks.NewMockStrategyFork(t), nil).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	repo, builtin := mocks.NewMockProjectRepository(t), mocks.NewMockBuiltinMaps(t)
 	builtin.EXPECT().Catalog().Return(project.BuiltinCatalog{}).Once()
 	repo.EXPECT().Count(mock.Anything).Return(1, nil).Once()
 	repo.EXPECT().List(mock.Anything, mock.Anything, []string{}).Return(nil, failure).Once()
-	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t), builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
+	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t), nil, builtin).ListProjects(identitytest.Admin("a1"), "", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
 	repo = mocks.NewMockProjectRepository(t)
 	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(nil, failure).Once()
-	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t)).ListProjects(identitytest.Admin("a1"), "acme", paging.Page{})
+	_, _, err = newUC(t, repo, mocks.NewMockStrategyFork(t), nil).ListProjects(identitytest.Admin("a1"), "acme", paging.Page{})
 	require.ErrorIs(t, err, failure)
 
+	// Сводка карт не прочитана — ни папок, ни журналов: отказ, а не карточка без сводки.
+	for _, journalsFail := range []bool{false, true} {
+		repo, folders, journals := mocks.NewMockProjectRepository(t), mocks.NewMockMapFolderRepository(t), mocks.NewMockMapJournals(t)
+		repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(stored(resolved), nil).Once()
+		if journalsFail {
+			folders.EXPECT().List(mock.Anything, "id-1").Return([]*project.MapFolder{}, nil).Once()
+			journals.EXPECT().Heads(mock.Anything, "id-1", []string{}).Return(nil, failure).Once()
+		} else {
+			folders.EXPECT().List(mock.Anything, "id-1").Return(nil, failure).Once()
+		}
+		list, total, err := newCardsUC(repo, mocks.NewMockStrategyFork(t), mocks.NewMockBuiltinMaps(t), folders, journals).
+			ListProjects(identitytest.Admin("a1"), "acme", paging.Page{})
+		require.ErrorIs(t, err, failure)
+		require.Nil(t, list)
+		require.Zero(t, total)
+	}
+
 	for _, ctx := range []context.Context{identitytest.Client("u1"), identitytest.Anon()} {
-		_, _, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t)).ListProjects(ctx, "acme", paging.Page{})
+		_, _, err := newUC(t, mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t), nil).ListProjects(ctx, "acme", paging.Page{})
 
 		var forbidden *policy.ForbiddenError
 		require.ErrorAs(t, err, &forbidden)
 	}
+}
+
+// Подключение записано, а сводку карт не прочитать — отказ, а не карточка без сводки.
+func TestConnectProject_CardsFailed(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("db down")
+	repo, fork, folders := mocks.NewMockProjectRepository(t), mocks.NewMockStrategyFork(t), mocks.NewMockMapFolderRepository(t)
+	fork.EXPECT().Inspect(mock.Anything, connect.Strategy).Return(resolved, nil).Once()
+	repo.EXPECT().GetByOrg(mock.Anything, "acme").Return(stored(resolved), nil).Once()
+	folders.EXPECT().List(mock.Anything, "id-1").Return(nil, failure).Once()
+
+	got, err := newCardsUC(repo, fork, mocks.NewMockBuiltinMaps(t), folders, mocks.NewMockMapJournals(t)).
+		ConnectProject(identitytest.Admin("a1"), connect)
+
+	require.ErrorIs(t, err, failure)
+	require.Nil(t, got)
 }
 
 // Организация встроенного проекта не подключается и не переносится: отказ до записи.
@@ -244,7 +404,7 @@ func TestConnectProject_Builtin(t *testing.T) {
 	builtin := &project.Project{ID: "b1", Org: "stit-core", Strategy: "/data/projects/stit-core", Origin: project.OriginBuiltin}
 	repo.EXPECT().GetByOrg(mock.Anything, "stit-core").Return(builtin, nil).Once()
 
-	got, err := newUC(t, repo, fork).ConnectProject(identitytest.Admin("a1"), in)
+	got, err := newUC(t, repo, fork, nil).ConnectProject(identitytest.Admin("a1"), in)
 
 	require.ErrorIs(t, err, project.ErrBuiltInProject)
 	require.Nil(t, got)

@@ -15,10 +15,10 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
 )
 
-// guideManifest — опись: stit-core с картой по умолчанию, клиника — с картой только для чтения и правимой, проект без
-// карт.
+// guideManifest — опись: stit-core с описанием и картой по умолчанию, клиника — с картой только для чтения и правимой,
+// проект без карт.
 const guideManifest = `{"projects": [
-	{"org": "stit-core", "name": "stit-core", "maps": [
+	{"org": "stit-core", "name": "stit-core", "description": "Путь проекта", "maps": [
 		{"slug": "kak-rabotat", "access": "editable", "default": true, "source": "тест"}
 	]},
 	{"org": "clinic", "name": "Сеть клиник", "maps": [
@@ -81,7 +81,7 @@ func TestForks_Builtin(t *testing.T) {
 	f := newForks(t, projectsDir(t), appData, image(t, guideManifest))
 	root, clinic := filepath.Join(appData, "projects", "stit-core"), filepath.Join(appData, "projects", "clinic")
 	require.Equal(t, project.BuiltinCatalog{Projects: []project.BuiltinProject{
-		{Org: "stit-core", Name: "stit-core", Root: root, Maps: []project.BuiltinMap{
+		{Org: "stit-core", Name: "stit-core", Description: "Путь проекта", Root: root, Maps: []project.BuiltinMap{
 			{Slug: "kak-rabotat", Access: project.AccessEditable, Default: true},
 		}},
 		{Org: "clinic", Name: "Сеть клиник", Root: clinic, Maps: []project.BuiltinMap{
@@ -180,6 +180,7 @@ func TestNewForks_Refused(t *testing.T) {
 		{"organization not kebab-case", strings.Replace(valid, `"org": "stit-core"`, `"org": "stit core"`, 1), "", nil, `project "stit core"`},
 		{"organization repeated", strings.Replace(valid, `"org": "clinic"`, `"org": "stit-core"`, 1), "", nil, `project "stit-core"`},
 		{"no name", strings.Replace(valid, `"name": "Сеть клиник"`, `"name": ""`, 1), "", nil, `project "clinic"`},
+		{"description over the limit", strings.Replace(valid, `"Путь проекта"`, `"`+strings.Repeat("я", 161)+`"`, 1), "", nil, `project "stit-core": project: invalid description`},
 		{"two default maps", strings.Replace(valid, `"read-only"`, `"read-only", "default": true`, 1), "", nil, "several default maps"},
 		{"no map file", valid, "", func(t *testing.T, dir string, _ *layertool.Config) {
 			require.NoError(t, os.Remove(filepath.Join(dir, "maps", "clinic", "zapis-k-vrachu", "map.yaml")))

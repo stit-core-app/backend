@@ -19,8 +19,8 @@ type ProjectRepository interface {
 	Insert(ctx context.Context, p *Project) error
 	GetByID(ctx context.Context, id string) (*Project, error)
 	GetByOrg(ctx context.Context, org string) (*Project, error)
-	// UpdateStrategy пишет путь проекта, если версия в базе — версия p, и проставляет p новые версию и время.
-	UpdateStrategy(ctx context.Context, p *Project) error
+	// Update пишет путь и описание проекта, если версия в базе — версия p, и проставляет p новые версию и время.
+	Update(ctx context.Context, p *Project) error
 	// List — встроенные проекты первыми, организации builtin — по их порядку, за ними по имени в порядке русского
 	// алфавита, при равных именах — по организации.
 	List(ctx context.Context, page paging.Page, builtin []string) ([]*Project, error)
@@ -79,6 +79,20 @@ type BuiltinMaps interface {
 	Place(ctx context.Context, org string, slugs []string) error
 }
 
+// MapJournals — журналы карт проекта: сводка карт в перечне проектов.
+type MapJournals interface {
+	// Heads — журналы карт slugs проекта по slug: время последней правки строкой, как в файле (правок нет — пусто), и
+	// число неразобранных правок; журналов, которых нет в базе, в ответе нет.
+	Heads(ctx context.Context, projectID string, slugs []string) (map[string]JournalHead, error)
+}
+
+// JournalHead — журнал карты в сводке: время последней правки строкой, как в файле (правок нет — пусто), и число
+// неразобранных правок.
+type JournalHead struct {
+	At      string
+	Pending int
+}
+
 type Authorizer interface {
 	CanConnectProject(ctx context.Context, caller identity.Identity) policy.Decision
 	CanListProjects(ctx context.Context, caller identity.Identity) policy.Decision
@@ -88,6 +102,8 @@ type UsecaseDeps struct {
 	fx.In
 
 	Projects ProjectRepository
+	Folders  MapFolderRepository
+	Journals MapJournals
 	Fork     StrategyFork
 	Builtin  BuiltinMaps
 	Policy   Authorizer
@@ -103,10 +119,24 @@ func NewUsecase(d UsecaseDeps) *Usecase {
 	return &Usecase{d: d}
 }
 
-// ConnectProject — проект организации по пути к форку: новый — подключается, тот же путь — как есть, другой путь того же
-// проекта — переносится на него. Путь хранится без ссылок: два пути к одному форку — один проект. Организация
-// встроенного проекта — ErrBuiltInProject.
-func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (*Project, error) {
+// ConnectProject — проект организации по пути к форку карточкой перечня: новый — подключается, тот же путь — как есть,
+// другой путь того же проекта — переносится на него. Путь хранится без ссылок: два пути к одному форку — один проект.
+// Описание подключения заменяет прежнее, без описания прежнее остаётся. Организация встроенного проекта —
+// ErrBuiltInProject.
+func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (*ProjectCard, error) {
+	p, err := uc.connect(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	cards, err := uc.cards(ctx, []*Project{p})
+	if err != nil {
+		return nil, err
+	}
+	return &cards[0], nil
+}
+
+// connect — проект организации по пути к форку: новый, как есть или с новыми путём и описанием.
+func (uc *Usecase) connect(ctx context.Context, in ConnectProjectInput) (*Project, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
 		return nil, &policy.ForbiddenError{Reason: "no identity"}
@@ -116,6 +146,9 @@ func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (
 	}
 	p, err := NewProject(in.Org, in.Name, in.Strategy)
 	if err != nil {
+		return nil, err
+	}
+	if err := p.Describe(in.Description); err != nil {
 		return nil, err
 	}
 	strategy, err := uc.d.Fork.Inspect(ctx, p.Strategy)
@@ -135,20 +168,23 @@ func (uc *Usecase) ConnectProject(ctx context.Context, in ConnectProjectInput) (
 		return nil, err
 	case existing.Origin == OriginBuiltin:
 		return nil, ErrBuiltInProject
-	case existing.Strategy == strategy:
+	case existing.Strategy == strategy && (p.Description == "" || p.Description == existing.Description):
 		return existing, nil
 	}
 	existing.Strategy = strategy
-	if err := uc.d.Projects.UpdateStrategy(ctx, existing); err != nil {
+	if p.Description != "" {
+		existing.Description = p.Description
+	}
+	if err := uc.d.Projects.Update(ctx, existing); err != nil {
 		return nil, err
 	}
-	uc.d.Log.Info(ctx, "project moved to another path", "project_id", existing.ID)
+	uc.d.Log.Info(ctx, "project path or description updated", "project_id", existing.ID)
 	return existing, nil
 }
 
-// ListProjects — страница проектов устройства: встроенные первыми по порядку описи, за ними по имени, при равных именах
-// — по организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет.
-func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
+// ListProjects — страница проектов устройства карточками: встроенные первыми по порядку описи, за ними по имени, при
+// равных именах — по организации; org — только проект этой организации: она ключ проекта, поэтому он один или его нет.
+func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Page) ([]ProjectCard, int, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
 		return nil, 0, &policy.ForbiddenError{Reason: "no identity"}
@@ -156,14 +192,27 @@ func (uc *Usecase) ListProjects(ctx context.Context, org string, page paging.Pag
 	if d := uc.d.Policy.CanListProjects(ctx, caller); !d.IsAllowed {
 		return nil, 0, &policy.ForbiddenError{Reason: d.Reason}
 	}
+	list, total, err := uc.page(ctx, org, page.Normalize())
+	if err != nil {
+		return nil, 0, err
+	}
+	cards, err := uc.cards(ctx, list)
+	if err != nil {
+		return nil, 0, err
+	}
+	return cards, total, nil
+}
+
+// page — страница проектов устройства и сколько их всего; org — только проект этой организации.
+func (uc *Usecase) page(ctx context.Context, org string, page paging.Page) ([]*Project, int, error) {
 	if org != "" {
-		return uc.projectOf(ctx, org, page.Normalize())
+		return uc.projectOf(ctx, org, page)
 	}
 	total, err := uc.d.Projects.Count(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count projects: %w", err)
 	}
-	list, err := uc.d.Projects.List(ctx, page.Normalize(), uc.d.Builtin.Catalog().orgs())
+	list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list projects: %w", err)
 	}
@@ -181,4 +230,48 @@ func (uc *Usecase) projectOf(ctx context.Context, org string, page paging.Page) 
 	}
 	found := []*Project{p}
 	return found[min(page.Offset(), len(found)):], len(found), nil
+}
+
+// cards — проекты list карточками перечня: описание проекта; карт в работе — папки карт проекта в базе; неразобранные
+// правки — по журналам всех его карт; последняя правка — самая поздняя из последних правок карт.
+func (uc *Usecase) cards(ctx context.Context, list []*Project) ([]ProjectCard, error) {
+	out := make([]ProjectCard, 0, len(list))
+	for _, p := range list {
+		folders, err := uc.d.Folders.List(ctx, p.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list map folders: %w", err)
+		}
+		slugs := make([]string, len(folders))
+		for i, f := range folders {
+			slugs[i] = f.Slug
+		}
+		heads, err := uc.d.Journals.Heads(ctx, p.ID, slugs)
+		if err != nil {
+			return nil, fmt.Errorf("map journals: %w", err)
+		}
+		card := ProjectCard{Project: p, Description: p.Description, Maps: len(folders)}
+		for _, slug := range slugs {
+			card.Pending += heads[slug].Pending
+			card.LastChangeAt = later(card.LastChangeAt, heads[slug].At)
+		}
+		out = append(out, card)
+	}
+	return out, nil
+}
+
+// later — из двух времён правки строкой, как в файле, — более позднее по времени, а не по строке; пустое — правки нет;
+// при равных — первое.
+func later(a, b string) string {
+	if instant(b).After(instant(a)) {
+		return b
+	}
+	return a
+}
+
+// instant — время правки строкой, как в файле; пустое — нулевое: раньше любой правки.
+func instant(s string) time.Time {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t
+	}
+	return time.Time{}
 }

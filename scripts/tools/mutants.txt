@@ -68,21 +68,20 @@ internal/domain/project/trusted_builtin.go
 
 ## project-811 trusted — EnsureBuiltinProjects: путь проекта не следует за папкой данных
 internal/domain/project/trusted_builtin.go
-- case p.Strategy != bp.Root:
-+ case false:
+- case p.Strategy != bp.Root || p.Description != bp.Description:
++ case p.Description != bp.Description:
 
 ## project-812 trusted — EnsureBuiltinProjects: новый путь не ставится
 internal/domain/project/trusted_builtin.go
-- p.Strategy = bp.Root
-- err = d.Projects.UpdateStrategy(ctx, p)
-+ err = d.Projects.UpdateStrategy(ctx, p)
+- p.Strategy, p.Description = bp.Root, bp.Description
++ p.Description = bp.Description
 
 ## project-813 trusted — EnsureBuiltinProjects: отказ записи проекта пропущен
 internal/domain/project/trusted_builtin.go
-- err = d.Projects.UpdateStrategy(ctx, p)
+- err = d.Projects.Update(ctx, p)
 - }
 - if err != nil {
-+ err = d.Projects.UpdateStrategy(ctx, p)
++ err = d.Projects.Update(ctx, p)
 + }
 + if err != nil && false {
 
@@ -202,8 +201,8 @@ internal/domain/project/infra/strategyfork/forks.go
 
 ## project-835 strategyfork — NewForks: папки встроенного проекта нет в описи
 internal/domain/project/infra/strategyfork/forks.go
-- bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Root: filepath.Join(projectsDir, mp.Org)}
-+ bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Root: filepath.Join(projectsDir, mp.Org)[:0]}
+- bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Description: mp.Description, Root: filepath.Join(projectsDir, mp.Org)}
++ bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Description: mp.Description, Root: filepath.Join(projectsDir, mp.Org)[:0]}
 
 ## project-836 strategyfork — NewForks: папку данных не создать — пропущено
 internal/domain/project/infra/strategyfork/forks.go
@@ -305,8 +304,8 @@ internal/domain/project/infra/postgres/queries/project.sql
 
 ## project-876 usecase — ListProjects: порядок описи не передан
 internal/domain/project/usecase.go
-- list, err := uc.d.Projects.List(ctx, page.Normalize(), uc.d.Builtin.Catalog().orgs())
-+ list, err := uc.d.Projects.List(ctx, page.Normalize(), nil)
+- list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs())
++ list, err := uc.d.Projects.List(ctx, page, nil)
 
 ## project-877 strategyfork — readManifest: повтор организации принят
 internal/domain/project/infra/strategyfork/forks.go
@@ -2915,8 +2914,8 @@ internal/domain/project/usecase.go
 
 ## project-04 usecase — ConnectProject: тот же путь пишется заново
 internal/domain/project/usecase.go
-- case existing.Strategy == strategy:
-+ case existing.Strategy == strategy && false:
+- case existing.Strategy == strategy && (p.Description == "" || p.Description == existing.Description):
++ case existing.Strategy == strategy && (p.Description == "" || p.Description == existing.Description) && false:
 
 ## project-05 usecase — ConnectProject: перенос не меняет путь
 internal/domain/project/usecase.go
@@ -2929,8 +2928,8 @@ internal/domain/project/usecase.go
 
 ## project-07 usecase — ConnectProject: сбой переноса глотается
 internal/domain/project/usecase.go
-- if err := uc.d.Projects.UpdateStrategy(ctx, existing); err != nil {
-+ if err := uc.d.Projects.UpdateStrategy(ctx, existing); err != nil && ctx.Err() != nil {
+- if err := uc.d.Projects.Update(ctx, existing); err != nil {
++ if err := uc.d.Projects.Update(ctx, existing); err != nil && ctx.Err() != nil {
 
 ## project-08 usecase — ConnectProject: отказ форка не останавливает подключение
 internal/domain/project/usecase.go
@@ -2945,8 +2944,8 @@ internal/domain/project/usecase.go
 
 ## project-10 usecase — ListProjects: страница не нормализуется
 internal/domain/project/usecase.go
-- list, err := uc.d.Projects.List(ctx, page.Normalize(), uc.d.Builtin.Catalog().orgs())
-+ list, err := uc.d.Projects.List(ctx, page, uc.d.Builtin.Catalog().orgs())
+- list, total, err := uc.page(ctx, org, page.Normalize())
++ list, total, err := uc.page(ctx, org, page)
 
 ## project-11 usecase — ListProjects: всего — длина страницы
 internal/domain/project/usecase.go
@@ -3076,8 +3075,8 @@ migrations/0010_projects.up.sql
 
 ## project-35 handler — connectProject: путь не доходит до usecase
 internal/domain/project/delivery/http/handler.go
-- Strategy: in.Body.Strategy})
-+ Strategy: in.Body.Org})
+- Strategy: in.Body.Strategy, Description:
++ Strategy: in.Body.Org, Description:
 
 ## project-36 handler — listProjects: страница не доходит до usecase
 internal/domain/project/delivery/http/handler.go
@@ -9092,3 +9091,161 @@ internal/domain/xpm/trusted.go
 internal/domain/xpm/trusted.go
 - return els.Refs, nil
 + return []string{}, err
+
+## project-915 usecase — cards: неразобранные правки не суммируются, берётся последняя карта
+internal/domain/project/usecase.go
+- card.Pending += heads[slug].Pending
++ card.Pending = heads[slug].Pending
+
+## project-916 usecase — cards: при равном времени последней правки берётся последняя карта
+internal/domain/project/usecase.go
+- card.LastChangeAt = later(card.LastChangeAt, heads[slug].At)
++ card.LastChangeAt = later(heads[slug].At, card.LastChangeAt)
+
+## project-917 usecase — later: при равном времени — второе
+internal/domain/project/usecase.go
+- if instant(b).After(instant(a)) {
++ if !instant(b).Before(instant(a)) {
+
+## project-918 usecase — later: самое раннее вместо самого позднего
+internal/domain/project/usecase.go
+- if instant(b).After(instant(a)) {
++ if instant(a).After(instant(b)) {
+
+## project-919 usecase — cards: карт в работе — нуль
+internal/domain/project/usecase.go
+- card := ProjectCard{Project: p, Description: p.Description, Maps: len(folders)}
++ card := ProjectCard{Project: p, Description: p.Description, Maps: 0}
+
+## project-923 usecase — cards: сбой чтения папок глотается
+internal/domain/project/usecase.go
+- folders, err := uc.d.Folders.List(ctx, p.ID)
+- if err != nil {
++ folders, err := uc.d.Folders.List(ctx, p.ID)
++ if err != nil && false {
+
+## project-924 usecase — cards: сбой чтения журналов глотается
+internal/domain/project/usecase.go
+- heads, err := uc.d.Journals.Heads(ctx, p.ID, slugs)
+- if err != nil {
++ heads, err := uc.d.Journals.Heads(ctx, p.ID, slugs)
++ if err != nil && false {
+
+## project-925 usecase — ConnectProject: сбой сводки карт глотается
+internal/domain/project/usecase.go
+- cards, err := uc.cards(ctx, []*Project{p})
+- if err != nil {
++ cards, err := uc.cards(ctx, []*Project{p})
++ if err != nil && false {
+
+## project-926 usecase — ListProjects: сбой сводки карт глотается
+internal/domain/project/usecase.go
+- cards, err := uc.cards(ctx, list)
+- if err != nil {
++ cards, err := uc.cards(ctx, list)
++ if err != nil && false {
+
+## project-927 usecase — ConnectProject: новое описание у того же форка не пишется
+internal/domain/project/usecase.go
+- case existing.Strategy == strategy && (p.Description == "" || p.Description == existing.Description):
++ case existing.Strategy == strategy:
+
+## project-928 usecase — ConnectProject: подключение без описания стирает прежнее
+internal/domain/project/usecase.go
+- if p.Description != "" {
+- existing.Description = p.Description
++ if true {
++ existing.Description = p.Description
+
+## project-929 usecase — ConnectProject: описание не проверяется
+internal/domain/project/usecase.go
+- if err := p.Describe(in.Description); err != nil {
++ if err := p.Describe(in.Description); err != nil && false {
+
+## project-930 entity — Describe: пробелы по краям остаются
+internal/domain/project/entity.go
+- text = strings.TrimSpace(text)
++ text = strings.Clone(text)
+
+## project-931 entity — Describe: описание ровно на пределе — отказ
+internal/domain/project/entity.go
+- if utf8.RuneCountInString(text) > maxDescriptionLen || strings.ContainsRune(text, 0) {
++ if utf8.RuneCountInString(text) >= maxDescriptionLen || strings.ContainsRune(text, 0) {
+
+## project-932 entity — Describe: NUL в описании проходит
+internal/domain/project/entity.go
+- if utf8.RuneCountInString(text) > maxDescriptionLen || strings.ContainsRune(text, 0) {
++ if utf8.RuneCountInString(text) > maxDescriptionLen {
+
+## project-933 repository — rowToProject: описание из базы не читается
+internal/domain/project/infra/postgres/repository.go
+- p.Description = *row.Description
++ _ = row.Description
+
+## project-934 repository — Insert: описание не пишется
+internal/domain/project/infra/postgres/repository.go
+- Org: p.Org, Name: p.Name, Strategy: p.Strategy, State: string(p.State), Origin: string(p.Origin),
+- Description: description(p.Description),
++ Org: p.Org, Name: p.Name, Strategy: p.Strategy, State: string(p.State), Origin: string(p.Origin),
++ Description: nil,
+
+## project-935 sql — UpdateProject: пустое описание прежнее не снимает
+internal/domain/project/infra/postgres/queries/project.sql
+- SET strategy = $3, description = $4, version = version + 1, updated_at = NOW()
++ SET strategy = $3, description = COALESCE($4, description), version = version + 1, updated_at = NOW()
+
+## project-936 view — FromCard: нет описания — пустая строка вместо отсутствия поля
+internal/domain/project/delivery/http/view.go
+- if c.Description != "" {
++ if true {
+
+## project-937 view — FromCard: нет правок — пустая правка вместо отсутствия поля
+internal/domain/project/delivery/http/view.go
+- if c.LastChangeAt != "" {
++ if true {
+
+## project-938 view — FromCard: карты и правки перепутаны
+internal/domain/project/delivery/http/view.go
+- v.Maps, v.Pending = c.Maps, c.Pending
++ v.Maps, v.Pending = c.Pending, c.Maps
+
+## project-939 module — journalsAdapter: проект без журналов — отказ перечня
+internal/domain/project/module/adapters.go
+- if errors.Is(err, journal.ErrNotFound) {
++ if errors.Is(err, journal.ErrNotFound) && false {
+
+## project-940 module — journalsAdapter: неразобранные правки теряются
+internal/domain/project/module/adapters.go
+- out[slug] = project.JournalHead{At: h.At, Pending: h.Pending}
++ out[slug] = project.JournalHead{At: h.At}
+
+## project-941 handler — connectProject: описание не доходит до usecase
+internal/domain/project/delivery/http/handler.go
+- Description: in.Body.Description,
++ Description: in.Body.Name,
+
+## project-942 strategyfork — NewForks: описание описи теряется
+internal/domain/project/infra/strategyfork/forks.go
+- Description: mp.Description,
++ Description: mp.Name,
+
+## project-943 trusted — ensureBuiltin: новый встроенный проект — без описания описи
+internal/domain/project/trusted_builtin.go
+- p.Description = bp.Description
+- err = d.Projects.Insert(ctx, p)
++ err = d.Projects.Insert(ctx, p)
+
+## project-944 trusted — ensureBuiltin: новое описание описи не пишется
+internal/domain/project/trusted_builtin.go
+- case p.Strategy != bp.Root || p.Description != bp.Description:
++ case p.Strategy != bp.Root:
+
+## project-945 trusted — ensureBuiltin: описание описи теряется при записи
+internal/domain/project/trusted_builtin.go
+- p.Strategy, p.Description = bp.Root, bp.Description
++ p.Strategy, p.Description = bp.Root, p.Description
+
+## project-946 strategyfork — readManifest: описание описи не проверяется
+internal/domain/project/infra/strategyfork/forks.go
+- if err := new(project.Project).Describe(mp.Description); err != nil {
++ if err := new(project.Project).Describe(mp.Description); err != nil && false {

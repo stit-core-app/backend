@@ -24,6 +24,7 @@ func NewRepository(database *pgkit.DB) project.ProjectRepository {
 func (r *Repository) Insert(ctx context.Context, p *project.Project) error {
 	row, err := r.q.InsertProject(ctx, db.InsertProjectParams{
 		Org: p.Org, Name: p.Name, Strategy: p.Strategy, State: string(p.State), Origin: string(p.Origin),
+		Description: description(p.Description),
 	})
 	if err != nil {
 		return fmt.Errorf("project repo: insert: %w", uniqueErr(err))
@@ -60,17 +61,19 @@ func (r *Repository) GetByOrg(ctx context.Context, org string) (*project.Project
 	return rowToProject(row), nil
 }
 
-func (r *Repository) UpdateStrategy(ctx context.Context, p *project.Project) error {
+func (r *Repository) Update(ctx context.Context, p *project.Project) error {
 	id, err := pgkit.ParseUUID(p.ID)
 	if err != nil {
-		return fmt.Errorf("project repo: update strategy: %w", err)
+		return fmt.Errorf("project repo: update: %w", err)
 	}
-	row, err := r.q.UpdateProjectStrategy(ctx, db.UpdateProjectStrategyParams{ID: id, Version: int32(p.Version), Strategy: p.Strategy})
+	row, err := r.q.UpdateProject(ctx, db.UpdateProjectParams{
+		ID: id, Version: int32(p.Version), Strategy: p.Strategy, Description: description(p.Description),
+	})
 	if pgkit.IsNoRows(err) {
 		return project.ErrConcurrentUpdate
 	}
 	if err != nil {
-		return fmt.Errorf("project repo: update strategy: %w", uniqueErr(err))
+		return fmt.Errorf("project repo: update: %w", uniqueErr(err))
 	}
 	p.Version, p.UpdatedAt = int(row.Version), row.UpdatedAt.Time
 	return nil
@@ -111,10 +114,22 @@ func uniqueErr(err error) error {
 	return project.ErrConcurrentUpdate
 }
 
+// description — описание проекта для колонки: пусто — NULL, описания нет.
+func description(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
+}
+
 func rowToProject(row db.Project) *project.Project {
-	return &project.Project{
+	p := &project.Project{
 		ID: pgkit.UUIDString(row.ID), Org: row.Org, Name: row.Name, Strategy: row.Strategy,
 		State: project.State(row.State), Origin: project.Origin(row.Origin), Version: int(row.Version),
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 	}
+	if row.Description != nil {
+		p.Description = *row.Description
+	}
+	return p
 }

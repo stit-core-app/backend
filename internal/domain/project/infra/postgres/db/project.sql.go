@@ -24,7 +24,7 @@ func (q *Queries) CountProjects(ctx context.Context) (int64, error) {
 }
 
 const getProjectByID = `-- name: GetProjectByID :one
-SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
 WHERE id = $1
 `
@@ -42,12 +42,13 @@ func (q *Queries) GetProjectByID(ctx context.Context, id pgtype.UUID) (Project, 
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
 	)
 	return i, err
 }
 
 const getProjectByOrg = `-- name: GetProjectByOrg :one
-SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
 WHERE org = $1
 `
@@ -65,22 +66,24 @@ func (q *Queries) GetProjectByOrg(ctx context.Context, org string) (Project, err
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
 	)
 	return i, err
 }
 
 const insertProject = `-- name: InsertProject :one
-INSERT INTO projects (org, name, strategy, state, origin)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO projects (org, name, strategy, state, origin, description)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, version, created_at, updated_at
 `
 
 type InsertProjectParams struct {
-	Org      string
-	Name     string
-	Strategy string
-	State    string
-	Origin   string
+	Org         string
+	Name        string
+	Strategy    string
+	State       string
+	Origin      string
+	Description *string
 }
 
 type InsertProjectRow struct {
@@ -97,6 +100,7 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) (I
 		arg.Strategy,
 		arg.State,
 		arg.Origin,
+		arg.Description,
 	)
 	var i InsertProjectRow
 	err := row.Scan(
@@ -109,7 +113,7 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) (I
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, org, name, strategy, state, origin, version, created_at, updated_at
+SELECT id, org, name, strategy, state, origin, version, created_at, updated_at, description
 FROM projects
 ORDER BY origin = 'builtin' DESC, array_position($1::text[], org), name COLLATE "ru-x-icu", org
 LIMIT $3
@@ -143,6 +147,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}
@@ -154,27 +159,33 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 	return items, nil
 }
 
-const updateProjectStrategy = `-- name: UpdateProjectStrategy :one
+const updateProject = `-- name: UpdateProject :one
 UPDATE projects
-SET strategy = $3, version = version + 1, updated_at = NOW()
+SET strategy = $3, description = $4, version = version + 1, updated_at = NOW()
 WHERE id = $1 AND version = $2
 RETURNING version, updated_at
 `
 
-type UpdateProjectStrategyParams struct {
-	ID       pgtype.UUID
-	Version  int32
-	Strategy string
+type UpdateProjectParams struct {
+	ID          pgtype.UUID
+	Version     int32
+	Strategy    string
+	Description *string
 }
 
-type UpdateProjectStrategyRow struct {
+type UpdateProjectRow struct {
 	Version   int32
 	UpdatedAt pgtype.Timestamptz
 }
 
-func (q *Queries) UpdateProjectStrategy(ctx context.Context, arg UpdateProjectStrategyParams) (UpdateProjectStrategyRow, error) {
-	row := q.db.QueryRow(ctx, updateProjectStrategy, arg.ID, arg.Version, arg.Strategy)
-	var i UpdateProjectStrategyRow
+func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (UpdateProjectRow, error) {
+	row := q.db.QueryRow(ctx, updateProject,
+		arg.ID,
+		arg.Version,
+		arg.Strategy,
+		arg.Description,
+	)
+	var i UpdateProjectRow
 	err := row.Scan(&i.Version, &i.UpdatedAt)
 	return i, err
 }

@@ -366,12 +366,12 @@ func (_c *MockProjectRepository_List_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
-// UpdateStrategy provides a mock function for the type MockProjectRepository
-func (_mock *MockProjectRepository) UpdateStrategy(ctx context.Context, p *project.Project) error {
+// Update provides a mock function for the type MockProjectRepository
+func (_mock *MockProjectRepository) Update(ctx context.Context, p *project.Project) error {
 	ret := _mock.Called(ctx, p)
 
 	if len(ret) == 0 {
-		panic("no return value specified for UpdateStrategy")
+		panic("no return value specified for Update")
 	}
 
 	var r0 error
@@ -383,19 +383,19 @@ func (_mock *MockProjectRepository) UpdateStrategy(ctx context.Context, p *proje
 	return r0
 }
 
-// MockProjectRepository_UpdateStrategy_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateStrategy'
-type MockProjectRepository_UpdateStrategy_Call struct {
+// MockProjectRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
+type MockProjectRepository_Update_Call struct {
 	*mock.Call
 }
 
-// UpdateStrategy is a helper method to define mock.On call
+// Update is a helper method to define mock.On call
 //   - ctx context.Context
 //   - p *project.Project
-func (_e *MockProjectRepository_Expecter) UpdateStrategy(ctx interface{}, p interface{}) *MockProjectRepository_UpdateStrategy_Call {
-	return &MockProjectRepository_UpdateStrategy_Call{Call: _e.mock.On("UpdateStrategy", ctx, p)}
+func (_e *MockProjectRepository_Expecter) Update(ctx interface{}, p interface{}) *MockProjectRepository_Update_Call {
+	return &MockProjectRepository_Update_Call{Call: _e.mock.On("Update", ctx, p)}
 }
 
-func (_c *MockProjectRepository_UpdateStrategy_Call) Run(run func(ctx context.Context, p *project.Project)) *MockProjectRepository_UpdateStrategy_Call {
+func (_c *MockProjectRepository_Update_Call) Run(run func(ctx context.Context, p *project.Project)) *MockProjectRepository_Update_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -413,12 +413,12 @@ func (_c *MockProjectRepository_UpdateStrategy_Call) Run(run func(ctx context.Co
 	return _c
 }
 
-func (_c *MockProjectRepository_UpdateStrategy_Call) Return(err error) *MockProjectRepository_UpdateStrategy_Call {
+func (_c *MockProjectRepository_Update_Call) Return(err error) *MockProjectRepository_Update_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockProjectRepository_UpdateStrategy_Call) RunAndReturn(run func(ctx context.Context, p *project.Project) error) *MockProjectRepository_UpdateStrategy_Call {
+func (_c *MockProjectRepository_Update_Call) RunAndReturn(run func(ctx context.Context, p *project.Project) error) *MockProjectRepository_Update_Call {
 	_c.Call.Return(run)
 	return _c
 }

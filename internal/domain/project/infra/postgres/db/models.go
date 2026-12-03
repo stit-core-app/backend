@@ -27,13 +27,14 @@ type MapFolder struct {
 }
 
 type Project struct {
-	ID        pgtype.UUID
-	Org       string
-	Name      string
-	Strategy  string
-	State     string
-	Origin    string
-	Version   int32
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	Org         string
+	Name        string
+	Strategy    string
+	State       string
+	Origin      string
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	Description *string
 }

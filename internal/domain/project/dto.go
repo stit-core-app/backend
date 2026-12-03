@@ -1,10 +1,22 @@
 package project
 
-// ConnectProjectInput — организация форка, имя заказчика и путь к форку на этом устройстве.
+// ConnectProjectInput — организация форка, имя заказчика, путь к форку на этом устройстве и описание проекта (пусто — без
+// описания).
 type ConnectProjectInput struct {
-	Org      string
-	Name     string
-	Strategy string
+	Org         string
+	Name        string
+	Strategy    string
+	Description string
+}
+
+// ProjectCard — проект в перечне проектов: описание (пусто — его нет), сколько карт в работе, неразобранные правки по
+// всем картам и время последней правки по картам строкой, как в файле (правок нет — пусто).
+type ProjectCard struct {
+	Project      *Project
+	Description  string
+	Maps         int
+	Pending      int
+	LastChangeAt string
 }
 
 // SyncOutcome — что обмен с файлами сделал с папкой карты: завёл её при первой загрузке или загрузил файлы.

@@ -13,8 +13,8 @@ import (
 )
 
 type Usecase interface {
-	ConnectProject(ctx context.Context, in project.ConnectProjectInput) (*project.Project, error)
-	ListProjects(ctx context.Context, org string, page paging.Page) ([]*project.Project, int, error)
+	ConnectProject(ctx context.Context, in project.ConnectProjectInput) (*project.ProjectCard, error)
+	ListProjects(ctx context.Context, org string, page paging.Page) ([]project.ProjectCard, int, error)
 }
 
 type Handler struct {
@@ -31,8 +31,9 @@ func Register(api huma.API, h *Handler) {
 		Tags:        []string{"projects"},
 		Summary:     "Подключить стратегию заказчика из папки проектов",
 		Description: "Путь — к форку стратегии внутри папки проектов устройства. Тот же путь — проект как есть, " +
-			"другой путь проекта той же организации — проект переносится на него. Организацию встроенного проекта " +
-			"не подключают.",
+			"другой путь проекта той же организации — проект переносится на него. Описание — строка для перечня " +
+			"проектов: новое заменяет прежнее, без него прежнее остаётся. Организацию встроенного проекта не " +
+			"подключают. Ответ — карточка проекта, как в перечне.",
 	})), h.connectProject)
 
 	huma.Register(api, listProjectsErrors.Declare(authgate.Secured(huma.Operation{
@@ -41,17 +42,19 @@ func Register(api huma.API, h *Handler) {
 		Path:        "/api/projects",
 		Tags:        []string{"projects"},
 		Summary:     "Проекты устройства",
-		Description: "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации.",
+		Description: "Встроенные проекты — первыми, по порядку описи образа: stit-core с картой по умолчанию, за ним «Сеть клиник». За ними проекты по имени в порядке русского алфавита (ё — рядом с е, латиница — после кириллицы), при равных именах — по организации. У проекта — описание (у встроенного — из описи образа; нет — поля нет), maps — сколько карт в работе, pending — неразобранные правки агента по всем его картам, last_change.at — самая поздняя правка по картам (правок нет — поля нет).",
 	})), h.listProjects)
 }
 
 func (h *Handler) connectProject(ctx context.Context, in *ProjectConnectInput) (*ProjectConnectOutput, error) {
-	p, err := h.uc.ConnectProject(ctx, project.ConnectProjectInput{Org: in.Body.Org, Name: in.Body.Name, Strategy: in.Body.Strategy})
+	card, err := h.uc.ConnectProject(ctx, project.ConnectProjectInput{
+		Org: in.Body.Org, Name: in.Body.Name, Strategy: in.Body.Strategy, Description: in.Body.Description,
+	})
 	if err != nil {
 		return nil, projectErrors.Map(err)
 	}
 	out := &ProjectConnectOutput{}
-	out.Body.Data.FromEntity(p)
+	out.Body.Data.FromCard(card)
 	return out, nil
 }
 
@@ -65,8 +68,8 @@ func (h *Handler) listProjects(ctx context.Context, in *ProjectListInput) (*Proj
 	out.Body.Page = in.Number
 	out.Body.Size = in.Size
 	out.Body.Data = make([]ProjectView, len(list))
-	for i, p := range list {
-		out.Body.Data[i].FromEntity(p)
+	for i := range list {
+		out.Body.Data[i].FromCard(&list[i])
 	}
 	return out, nil
 }
@@ -74,10 +77,11 @@ func (h *Handler) listProjects(ctx context.Context, in *ProjectListInput) (*Proj
 // Правило каждой ошибки домена — одно. projectErrors переводит в хендлерах их все (ни одна не уходит 500 — archtest),
 // таблица операции объявляет в OpenAPI те, что отдаёт её usecase.
 var (
-	notFoundRule        = httpkit.ErrorRule{Err: project.ErrNotFound, Status: http.StatusNotFound, Code: "PROJECT_NOT_FOUND", Detail: "Проект не найден. Проверьте, что он подключён на этом устройстве."}
-	invalidOrgRule      = httpkit.ErrorRule{Err: project.ErrInvalidOrg, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_ORG", Detail: "Организация форка — строчные латинские буквы и цифры через дефис, до 64 знаков. Укажите организацию, как в адресе репозитория.", Field: "body.org"}
-	invalidNameRule     = httpkit.ErrorRule{Err: project.ErrInvalidName, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_NAME", Detail: "Имя заказчика пустое, длиннее 200 знаков или содержит недопустимый символ. Укажите имя от 1 до 200 знаков.", Field: "body.name"}
-	invalidStrategyRule = httpkit.ErrorRule{Err: project.ErrInvalidStrategy, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_STRATEGY", Detail: "Путь к форку — не абсолютный, с «..» или лишними разделителями, длиннее 1024 байт или с недопустимым символом. Укажите полный путь к папке форка.", Field: "body.strategy"}
+	notFoundRule           = httpkit.ErrorRule{Err: project.ErrNotFound, Status: http.StatusNotFound, Code: "PROJECT_NOT_FOUND", Detail: "Проект не найден. Проверьте, что он подключён на этом устройстве."}
+	invalidOrgRule         = httpkit.ErrorRule{Err: project.ErrInvalidOrg, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_ORG", Detail: "Организация форка — строчные латинские буквы и цифры через дефис, до 64 знаков. Укажите организацию, как в адресе репозитория.", Field: "body.org"}
+	invalidNameRule        = httpkit.ErrorRule{Err: project.ErrInvalidName, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_NAME", Detail: "Имя заказчика пустое, длиннее 200 знаков или содержит недопустимый символ. Укажите имя от 1 до 200 знаков.", Field: "body.name"}
+	invalidDescriptionRule = httpkit.ErrorRule{Err: project.ErrInvalidDescription, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_DESCRIPTION", Detail: "Описание проекта длиннее 160 знаков или содержит недопустимый символ. Укажите описание до 160 знаков или не указывайте его.", Field: "body.description"}
+	invalidStrategyRule    = httpkit.ErrorRule{Err: project.ErrInvalidStrategy, Status: http.StatusUnprocessableEntity, Code: "PROJECT_INVALID_STRATEGY", Detail: "Путь к форку — не абсолютный, с «..» или лишними разделителями, длиннее 1024 байт или с недопустимым символом. Укажите полный путь к папке форка.", Field: "body.strategy"}
 	// Путь вне папки проектов и путь без форка — один ответ: по ответу не узнать, что лежит вне папки проектов.
 	outsideRule         = httpkit.ErrorRule{Err: project.ErrOutsideProjects, Status: strategyMissingRule.Status, Code: strategyMissingRule.Code, Detail: strategyMissingRule.Detail, Field: strategyMissingRule.Field}
 	strategyMissingRule = httpkit.ErrorRule{Err: project.ErrStrategyNotFound, Status: http.StatusUnprocessableEntity, Code: "PROJECT_STRATEGY_NOT_FOUND", Detail: "В папке проектов по этому пути нет форка стратегии: пути нет, он вне папки проектов или в папке нет схем слоя. Укажите полный путь к форку в папке проектов.", Field: "body.strategy"}
@@ -94,12 +98,12 @@ var (
 	staleViewRule       = httpkit.ErrorRule{Err: project.ErrStaleView, Status: http.StatusConflict, Code: "PROJECT_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
 	builtinRule         = httpkit.ErrorRule{Err: project.ErrBuiltInProject, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Эта организация — у встроенного проекта приложения: его не подключают и не переносят. Укажите организацию своего форка."}
 
-	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
+	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidDescriptionRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,
 		checkFailedRule, utilityFailedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule, builtinRule,
 		authgate.ForbiddenRule)
 
-	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidStrategyRule, outsideRule,
+	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidDescriptionRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, builtinRule, authgate.ForbiddenRule)
 	listProjectsErrors = httpkit.NewErrorMap(authgate.ForbiddenRule)
 )

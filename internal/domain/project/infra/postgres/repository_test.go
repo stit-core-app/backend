@@ -61,28 +61,41 @@ func TestRepository(t *testing.T) {
 		require.ErrorIs(t, repo.Insert(ctx, newProject(t, "acme", "/projects/other")), project.ErrConcurrentUpdate)
 	})
 
-	t.Run("update strategy", func(t *testing.T) {
+	t.Run("update strategy and description", func(t *testing.T) {
 		beta := newProject(t, "beta", "/projects/beta")
+		beta.Description = "Бета-стратегия"
 		require.NoError(t, repo.Insert(ctx, beta))
+		got, err := repo.GetByID(ctx, beta.ID)
+		require.NoError(t, err)
+		require.Equal(t, "Бета-стратегия", got.Description, "the description is stored with the project")
 
 		moved := *acme
 		moved.Strategy = "/projects/acme-2"
-		require.NoError(t, repo.UpdateStrategy(ctx, &moved))
+		moved.Description = "Запись пациентов"
+		require.NoError(t, repo.Update(ctx, &moved))
 		require.Equal(t, 2, moved.Version)
 		require.True(t, moved.UpdatedAt.After(acme.UpdatedAt), "the database sets the update time")
-		got, err := repo.GetByOrg(ctx, "acme")
+		got, err = repo.GetByOrg(ctx, "acme")
 		require.NoError(t, err)
 		require.Equal(t, &moved, got)
 
+		undescribed := *got
+		undescribed.Description = ""
+		require.NoError(t, repo.Update(ctx, &undescribed))
+		got, err = repo.GetByOrg(ctx, "acme")
+		require.NoError(t, err)
+		require.Empty(t, got.Description, "an empty description is stored as none")
+		moved = *got
+
 		stale := *acme
 		stale.Strategy = "/projects/acme-3"
-		require.ErrorIs(t, repo.UpdateStrategy(ctx, &stale), project.ErrConcurrentUpdate, "version 1 is stale")
+		require.ErrorIs(t, repo.Update(ctx, &stale), project.ErrConcurrentUpdate, "version 1 is stale")
 
 		taken := moved
 		taken.Strategy = beta.Strategy
-		require.ErrorIs(t, repo.UpdateStrategy(ctx, &taken), project.ErrStrategyTaken)
+		require.ErrorIs(t, repo.Update(ctx, &taken), project.ErrStrategyTaken)
 
-		require.Error(t, repo.UpdateStrategy(ctx, &project.Project{ID: "not-a-uuid", Version: 1}), "an id not from the client is a failure")
+		require.Error(t, repo.Update(ctx, &project.Project{ID: "not-a-uuid", Version: 1}), "an id not from the client is a failure")
 	})
 
 	t.Run("list and count", func(t *testing.T) {
@@ -154,7 +167,7 @@ func TestRepository(t *testing.T) {
 		_, err = repo.GetByID(canceled, acme.ID)
 		require.ErrorIs(t, err, context.Canceled)
 		require.NotErrorIs(t, err, project.ErrNotFound)
-		require.ErrorIs(t, repo.UpdateStrategy(canceled, acme), context.Canceled)
+		require.ErrorIs(t, repo.Update(canceled, acme), context.Canceled)
 		_, err = repo.List(canceled, paging.Page{Number: 1, Size: 2}, nil)
 		require.ErrorIs(t, err, context.Canceled)
 		_, err = repo.Count(canceled)

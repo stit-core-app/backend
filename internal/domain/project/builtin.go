@@ -11,13 +11,14 @@ type BuiltinCatalog struct {
 	Projects []BuiltinProject
 }
 
-// BuiltinProject — встроенный проект описи: организация, имя, папка проекта в папке данных приложения и карты по
-// порядку перечня.
+// BuiltinProject — встроенный проект описи: организация, имя, описание для перечня проектов (пусто — его нет), папка
+// проекта в папке данных приложения и карты по порядку перечня.
 type BuiltinProject struct {
-	Org  string
-	Name string
-	Root string
-	Maps []BuiltinMap
+	Org         string
+	Name        string
+	Description string
+	Root        string
+	Maps        []BuiltinMap
 }
 
 // BuiltinMap — карта описи: адрес, доступ и карта ли это по умолчанию — её кабинет открывает, когда не знает, какую.

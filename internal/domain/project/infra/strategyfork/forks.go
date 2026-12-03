@@ -35,11 +35,12 @@ type manifest struct {
 	Projects []manifestProject `json:"projects"`
 }
 
-// manifestProject — встроенный проект описи: организация, имя и карты по порядку перечня.
+// manifestProject — встроенный проект описи: организация, имя, описание и карты по порядку перечня.
 type manifestProject struct {
-	Org  string        `json:"org"`
-	Name string        `json:"name"`
-	Maps []manifestMap `json:"maps"`
+	Org         string        `json:"org"`
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	Maps        []manifestMap `json:"maps"`
 }
 
 // manifestMap — карта описи; source — откуда её файлы (репо, тег или коммит и путь) для того, кто обновляет опись.
@@ -80,7 +81,7 @@ func NewForks(projects *Fork, cfg BuiltinConfig, tools layertool.Config) (*Forks
 	projectsDir := filepath.Join(filepath.Clean(cfg.AppDataDir), "projects")
 	f.images = map[string][]project.MapFile{}
 	for _, mp := range m.Projects {
-		bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Root: filepath.Join(projectsDir, mp.Org)}
+		bp := project.BuiltinProject{Org: mp.Org, Name: mp.Name, Description: mp.Description, Root: filepath.Join(projectsDir, mp.Org)}
 		for _, mm := range mp.Maps {
 			bp.Maps = append(bp.Maps, project.BuiltinMap{Slug: mm.Slug, Access: project.Access(mm.Access), Default: mm.Default})
 			if f.images[mp.Org+"/"+mm.Slug], err = readImage(dir, mp.Org, mm.Slug); err != nil {
@@ -128,6 +129,9 @@ func readManifest(dir string) (manifest, error) {
 			return manifest{}, fmt.Errorf("builtin project: manifest in %s: project %q: organization not kebab-case or repeated, or no name", dir, mp.Org)
 		}
 		orgs = append(orgs, mp.Org)
+		if err := new(project.Project).Describe(mp.Description); err != nil {
+			return manifest{}, fmt.Errorf("builtin project: manifest in %s: project %q: %w", dir, mp.Org, err)
+		}
 		slugs := []string{}
 		for _, mm := range mp.Maps {
 			known := mm.Access == string(project.AccessEditable) || mm.Access == string(project.AccessReadOnly)

@@ -3,6 +3,7 @@
     {
       "org": "stit-core",
       "name": "stit-core",
+      "description": "Путь проекта: от материалов заказчика до выкатки",
       "maps": [
         {
           "slug": "kak-rabotat",
@@ -15,6 +16,7 @@
     {
       "org": "clinic",
       "name": "Сеть клиник",
+      "description": "Пример: визит к врачу — от записи до заключения",
       "maps": [
         {
           "slug": "zapis-k-vrachu",

@@ -7,6 +7,8 @@ var (
 	ErrInvalidOrg      = errors.New("project: invalid organization")
 	ErrInvalidName     = errors.New("project: invalid name")
 	ErrInvalidStrategy = errors.New("project: invalid strategy path")
+	// ErrInvalidDescription — описание проекта длиннее предела или с недопустимым символом.
+	ErrInvalidDescription = errors.New("project: invalid description")
 	// ErrOutsideProjects — путь к форку с переходами по ссылкам — вне папки проектов или сама она.
 	ErrOutsideProjects = errors.New("project: strategy outside the projects directory")
 	// ErrStrategyNotFound — по пути нет папки или в ней нет схем слоя: это не форк стратегии.

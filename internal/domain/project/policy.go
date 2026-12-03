@@ -10,10 +10,12 @@ import (
 // Пределы полей проекта; их же держит maxLength полей в delivery/http. Путь — в байтах: он ключ уникального индекса, а
 // ключ btree не длиннее трети страницы Postgres (около 2,7 КБ).
 const (
-	maxOrgLen      = 64
-	maxNameLen     = 200
-	maxStrategyLen = 1024
-	maxSlugLen     = 100
+	maxOrgLen  = 64
+	maxNameLen = 200
+	// maxDescriptionLen — описание проекта в знаках: строка под именем в перечне проектов; длины атрибута — 10/60/160.
+	maxDescriptionLen = 160
+	maxStrategyLen    = 1024
+	maxSlugLen        = 100
 )
 
 type Policy struct{}

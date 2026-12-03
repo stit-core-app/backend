@@ -25,17 +25,19 @@ const (
 )
 
 // Project — стратегия заказчика на этом устройстве: форк в папке проектов. Org — организация форка, ключ проекта на
-// любом устройстве; Strategy — путь к форку без ссылок.
+// любом устройстве; Strategy — путь к форку без ссылок; Description — описание от агента при подключении, пусто — его
+// нет.
 type Project struct {
-	ID        string
-	Org       string
-	Name      string
-	Strategy  string
-	State     State
-	Origin    Origin
-	Version   int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID          string
+	Org         string
+	Name        string
+	Strategy    string
+	Description string
+	State       State
+	Origin      Origin
+	Version     int
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // orgPattern — организация форка: kebab-case латиницей, как организация в Gitea и на GitHub.
@@ -66,6 +68,17 @@ func NewBuiltinProject(org, name, strategy string) (*Project, error) {
 	}
 	p.Origin = OriginBuiltin
 	return p, nil
+}
+
+// Describe — описание проекта от агента: пробелы по краям срезаются, пустое — описания нет; длиннее maxDescriptionLen
+// знаков или с NUL — ErrInvalidDescription.
+func (p *Project) Describe(text string) error {
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) > maxDescriptionLen || strings.ContainsRune(text, 0) {
+		return ErrInvalidDescription
+	}
+	p.Description = text
+	return nil
 }
 
 // Root — корень форка, по которому его читает приложение: в локальной установке папка проектов смонтирована по тому же

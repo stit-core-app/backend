@@ -29,6 +29,28 @@ def clinic_project(admin: Api) -> str:
 
 
 @pytest.mark.e2e
+def test_project_card(admin: Api) -> None:
+    """Карточка проекта в перечне: описание от агента, карты в работе, неразобранные правки."""
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    body = {"org": "e2e-clinic", "name": "Клиника", "strategy": "/projects/strategy"}
+
+    described = admin.expect(
+        "POST", "/api/projects", json={**body, "description": "Запись к врачу"}, expected=200
+    ).json()["data"]
+    assert described["id"] == pid
+    assert described["description"] == "Запись к врачу"
+    again = admin.expect("POST", "/api/projects", json=body, expected=200).json()["data"]
+    assert again["description"] == "Запись к врачу", "без описания прежнее остаётся"
+
+    card = admin.expect("GET", "/api/projects?org=e2e-clinic", expected=200).json()["data"][0]
+    assert card["description"] == "Запись к врачу"
+    assert card["maps"] >= 1
+    assert isinstance(card["pending"], int)
+    assert admin.status("POST", "/api/projects", json={**body, "description": "я" * 161}) == 422
+
+
+@pytest.mark.e2e
 def test_connect_load_read_maps(admin: Api) -> None:
     project = admin.expect(
         "POST",

@@ -7,6 +7,8 @@ type ProjectConnectInput struct {
 		Org      string `json:"org"      maxLength:"64"   minLength:"1" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" required:"true"`
 		Name     string `json:"name"     maxLength:"200"  minLength:"1" required:"true"`
 		Strategy string `json:"strategy" maxLength:"1024" minLength:"1" required:"true"`
+		// Description — описание проекта для перечня проектов: что за проект, одной строкой.
+		Description string `json:"description,omitempty" doc:"Описание проекта для перечня: что за проект, одной строкой. Новое заменяет прежнее, без него прежнее остаётся" maxLength:"160"`
 	}
 }
 
