@@ -90,10 +90,11 @@ func (uc *Usecase) loadFolder(ctx context.Context, in LoadMapFolderInput, files 
 	if !sameFiles(disk, files) {
 		return nil, ErrLoadPreviewStale
 	}
-	source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
+	export, err := uc.export(ctx, in.ProjectID, in.Slug)
 	if err != nil {
 		return nil, err
 	}
+	source, changes := export.Source, export.Changes
 	own, err := uc.d.Journal.Changes(ctx, in.ProjectID, in.Slug)
 	if err != nil {
 		return nil, err

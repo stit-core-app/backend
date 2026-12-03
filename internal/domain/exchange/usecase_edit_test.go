@@ -64,6 +64,7 @@ func arrangeLock(m ucMocks) {
 	lock := m.folders.EXPECT().BeginFilesWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(true, nil).Once()
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(baseChanges, nil).Once().NotBefore(lock)
+	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
 }
 
 // arrangeCheck — итог правки на снимке форка: файл правок журнала после записи и проверка утилитой слоя без ошибок.
@@ -80,7 +81,7 @@ func arrangeEdit(t *testing.T, m ucMocks, saved *int) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, baseSource, baseChanges).Return(&exchange.Stamp{By: "агент", At: loadedAt}, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(&exchange.Stamp{By: "агент", At: loadedAt}, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.MatchedBy(pgkit.InTx), "p1", "clinic", "Аналитик", 4).Return(replayed, nil).Once()
 	m.editor.EXPECT().EditMap(mock.MatchedBy(pgkit.InTx), exchange.MapEditInput{
@@ -113,7 +114,8 @@ func TestEditMap(t *testing.T) {
 	begin := m.folders.EXPECT().BeginFilesWrite(alive, "p1", "clinic").Return(true, nil).Once()
 	m.mapRead.EXPECT().Map(alive, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once().NotBefore(begin)
 	m.changes.EXPECT().File(alive, "p1", "clinic").Return([]byte("context: 1\n# правка\n"), nil).Once().NotBefore(begin)
-	m.folders.EXPECT().WriteFiles(alive, "p1", "clinic", edited, []byte("context: 1\n# правка\n"), now).Return(true, nil).Once()
+	m.posts.EXPECT().File(alive, "p1", "clinic").Return(nil, nil).Once().NotBefore(begin)
+	m.folders.EXPECT().WriteFiles(alive, "p1", "clinic", exchange.MapExport{Source: edited, Changes: []byte("context: 1\n# правка\n")}, now).Return(true, nil).Once()
 	arrangePlaced(m, added)
 
 	got, err := uc.EditMap(ctx, addPoint)
@@ -131,7 +133,7 @@ func TestEditMap_NoPull(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(replayed, nil).Once()
 	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{
@@ -188,7 +190,7 @@ func TestEditMap_ReplayedUnderLock(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(done, nil).Once()
 	arrangePlaced(m, added)
 
@@ -244,7 +246,7 @@ func TestEditMap_VersionAhead(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	behind := *replayed
 	behind.Version = 3
@@ -315,20 +317,20 @@ func TestEditMap_Fails(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, exchange.ErrStaleView).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, exchange.ErrStaleView).Once()
 		}, exchange.ErrStaleView},
 		{"recorded under the lock", func(_ *testing.T, m ucMocks) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, failure).Once()
 		}, failure},
 		{"journal", func(_ *testing.T, m ucMocks) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(nil, failure).Once()
 		}, failure},
@@ -336,7 +338,7 @@ func TestEditMap_Fails(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(nil, exchange.ErrBrokenReference).Once()
@@ -372,7 +374,7 @@ func TestEditMap_Fails(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(replayed, nil).Once()
 			m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{
@@ -405,7 +407,7 @@ func TestEditMap_PullWithoutLoad(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(replayed, nil).Once()
 	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).Return(&exchange.MapEdit{Pull: pulled, Items: added, Save: saveIn(t, &saved)}, nil).Once()
@@ -433,7 +435,7 @@ func TestEditMap_Undo(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, undoHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, undoHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(own, nil).Once()
 	m.editor.EXPECT().EditMap(mock.MatchedBy(pgkit.InTx), exchange.MapEditInput{
@@ -479,7 +481,7 @@ func TestEditMap_UndoRefused(t *testing.T) {
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, mock.Anything).Return(nil, nil).Once()
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, mock.Anything).Return(nil, nil).Once()
 			m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 5).Return(&exchange.Replay{Own: tc.own, Version: 5}, nil).Once()
 			undo := exchange.EditMapInput{
@@ -526,7 +528,7 @@ func TestEditMap_BrokenReferenceLogged(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(replayed, nil).Once()
 	m.editor.EXPECT().EditMap(mock.Anything, mock.Anything).
@@ -584,7 +586,7 @@ func arrangeStale(m ucMocks, loaded *exchange.Stamp) exchange.MapEditInput {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, baseSource, baseChanges).Return(loaded, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(loaded, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.MatchedBy(pgkit.InTx), "p1", "clinic", "Аналитик", 4).Return(stale, nil).Once()
 	input := exchange.MapEditInput{
@@ -736,7 +738,7 @@ func TestEditMap_CollisionRefused(t *testing.T) {
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(stamp, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(stamp, nil).Once()
 	m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, addHash).Return(nil, nil).Once()
 	m.changes.EXPECT().Replay(mock.Anything, "p1", "clinic", "Аналитик", 4).Return(stale, nil).Once()
 	m.editor.EXPECT().PlanView(mock.Anything, mock.Anything).Return(nil, exchange.ErrElementNotFound).Once()
@@ -770,6 +772,7 @@ func TestGetMap_PendingPlaces(t *testing.T) {
 	read(m)
 	m.mapRead.EXPECT().Values(mock.Anything, "p1", "clinic", []exchange.ChangeItem{one, two, three}).
 		Return([]json.RawMessage{json.RawMessage(`"в"`), nil, json.RawMessage(`"admin"`)}, nil).Once()
+	m.threads.EXPECT().Head(mock.Anything, "p1", "clinic").Return(exchange.CommentsHead{}, nil).Once()
 
 	view, err := uc.GetMap(identitytest.Admin("a1"), "p1", "clinic")
 

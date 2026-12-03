@@ -129,8 +129,8 @@ func (a *projectAdapter) Reload(ctx context.Context, projectID, slug string, fil
 
 // BeginWrite — запись в карту под замком папки в транзакции вызывающего: отметка последней загрузки, nil — загрузки не
 // было.
-func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*exchange.Stamp, error) {
-	f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source, changes)
+func (a *projectAdapter) BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, files exchange.MapExport) (*exchange.Stamp, error) {
+	f, err := a.projects.BeginMapWrite(ctx, writeInput(projectID, slug, files, time.Time{}), seen)
 	if err != nil {
 		return nil, mapWriteErr(err)
 	}
@@ -147,11 +147,16 @@ func (a *projectAdapter) BeginFilesWrite(ctx context.Context, projectID, slug st
 }
 
 // WriteFiles — файлы карты из базы в папку проекта в транзакции вызывающего: false — файлы изменены мимо приложения.
-func (a *projectAdapter) WriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, at time.Time) (bool, error) {
-	written, err := a.projects.WriteMapFiles(ctx, project.WriteMapFilesInput{
-		ProjectID: projectID, Slug: slug, Source: source, Changes: changes, At: at,
-	})
+func (a *projectAdapter) WriteFiles(ctx context.Context, projectID, slug string, files exchange.MapExport, at time.Time) (bool, error) {
+	written, err := a.projects.WriteMapFiles(ctx, writeInput(projectID, slug, files, at))
 	return written, mapWriteErr(err)
+}
+
+// writeInput — файлы карты из базы для записи в папку проекта в момент at.
+func writeInput(projectID, slug string, files exchange.MapExport, at time.Time) project.WriteMapFilesInput {
+	return project.WriteMapFilesInput{
+		ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments, At: at,
+	}
 }
 
 // Behind — папки карт всех проектов, у которых файлы отстают от базы.
@@ -204,15 +209,14 @@ func (a *projectAdapter) Browse(ctx context.Context, projectID, slug string) (*e
 // OverwriteFiles — файлы карты из базы на место файлов папки в транзакции вызывающего: диск не тот, что в показе, —
 // ErrPreviewStale.
 func (a *projectAdapter) OverwriteFiles(
-	ctx context.Context, projectID, slug string, source, changes []byte, seen []exchange.Fingerprint, at time.Time,
+	ctx context.Context, projectID, slug string, files exchange.MapExport, seen []exchange.Fingerprint, at time.Time,
 ) error {
 	prints := make([]project.Fingerprint, len(seen))
 	for i, s := range seen {
 		prints[i] = project.Fingerprint{Name: s.Name, SHA256: s.SHA256}
 	}
 	err := a.projects.OverwriteMapFiles(ctx, project.OverwriteMapFilesInput{
-		WriteMapFilesInput: project.WriteMapFilesInput{ProjectID: projectID, Slug: slug, Source: source, Changes: changes, At: at},
-		Seen:               prints,
+		WriteMapFilesInput: writeInput(projectID, slug, files, at), Seen: prints,
 	})
 	if errors.Is(err, project.ErrFilesChanged) {
 		return exchange.ErrPreviewStale
@@ -391,6 +395,9 @@ func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchang
 		Stages: m.Order.Stages, Channels: m.Order.Channels, Nodes: m.Order.Nodes, Zones: m.Order.Zones, Corridors: m.Order.Corridors,
 	}}, nil
 }
+
+// Fields — поля первого уровня элемента вида по схеме слоя.
+func (a *mapsAdapter) Fields(kind string) []string { return a.maps.Fields(kind) }
 
 // Refs — адреса элементов карты в базе: нет карты — ErrMapNotFound, карта не разбирается — ErrInvalidMapFiles.
 func (a *mapsAdapter) Refs(ctx context.Context, projectID, slug string) ([]string, error) {

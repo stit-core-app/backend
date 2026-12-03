@@ -16,7 +16,7 @@ type fileKind struct {
 var fileKinds = map[string]fileKind{
 	"map.yaml":          {GroupMap, "map", WriterApp},
 	"map.md":            {GroupMap, "map-text", WriterAppBuild},
-	"map.comments.yaml": {GroupMap, "comments", WriterAgent},
+	"map.comments.yaml": {GroupMap, "comments", WriterApp},
 	"map.changes.yaml":  {GroupMap, "changes", WriterApp},
 	"map.marks.yaml":    {GroupMap, "marks", WriterAgent},
 	"map.findings.yaml": {GroupMap, "findings", WriterFindings},

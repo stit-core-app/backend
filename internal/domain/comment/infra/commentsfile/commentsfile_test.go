@@ -79,3 +79,60 @@ func TestParse_Refused(t *testing.T) {
 		})
 	}
 }
+
+// Запись файла: ключи по порядку схемы, время — строкой в кавычках, поля и отметки нет — нет ключа; разбор записанного
+// отдаёт тот же файл. Пустой список — тоже файл комментариев.
+func TestFormat(t *testing.T) {
+	t.Parallel()
+	doc := comment.Document{MapRef: "xpm:map:clinic", Threads: []comment.Record{
+		{
+			N: 1, Ref: "xpm:point:clinic/1", Field: "name", State: "решён",
+			Resolved: &comment.Stamp{By: "аналитик студии", At: "2026-11-29T15:00:00+03:00"},
+			Posts:    []comment.Post{{By: "агент", At: "2026-11-29T14:05:00+03:00", Text: "Кто звонит пациенту?"}},
+		},
+		{N: 3, Ref: "xpm:map:clinic", State: "открыт", Posts: []comment.Post{{By: "агент", At: "2026-11-29T16:00:00Z", Text: "Где этапы?"}}},
+	}}
+
+	got, err := commentsfile.New().Format(doc)
+
+	require.NoError(t, err)
+	require.Equal(t, `context: 1
+map: xpm:map:clinic
+comments:
+  - id: 1
+    ref: xpm:point:clinic/1
+    field: name
+    state: решён
+    resolved:
+      by: аналитик студии
+      at: "2026-11-29T15:00:00+03:00"
+    posts:
+      - by: агент
+        at: "2026-11-29T14:05:00+03:00"
+        text: Кто звонит пациенту?
+  - id: 3
+    ref: xpm:map:clinic
+    state: открыт
+    posts:
+      - by: агент
+        at: "2026-11-29T16:00:00Z"
+        text: Где этапы?
+`, string(got))
+	back, err := commentsfile.New().Parse(got)
+	require.NoError(t, err)
+	require.Equal(t, doc, back)
+	empty, err := commentsfile.New().Format(comment.Document{MapRef: "xpm:map:clinic", Threads: []comment.Record{}})
+	require.NoError(t, err)
+	parsed, err := commentsfile.New().Parse(empty)
+	require.NoError(t, err)
+	require.Empty(t, parsed.Threads)
+}
+
+// Текст, который писатель не пишет (не UTF-8), — ошибка записи, а не файл.
+func TestFormat_Refused(t *testing.T) {
+	t.Parallel()
+	_, err := commentsfile.New().Format(comment.Document{MapRef: "xpm:map:clinic", Threads: []comment.Record{
+		{N: 1, Ref: "xpm:map:clinic", State: "открыт", Posts: []comment.Post{{By: "агент", At: "2026-11-29T16:00:00Z", Text: "\xff"}}},
+	}})
+	require.Error(t, err)
+}

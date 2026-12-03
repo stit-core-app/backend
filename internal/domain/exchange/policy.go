@@ -149,6 +149,27 @@ func loadStop(transfer, pending []ChangeItem) *LoadStop {
 // laneMove — перестановка дорожки.
 func laneMove(it ChangeItem) bool { return it.Op == opMove && strings.HasPrefix(it.Ref, "xpm:lane:") }
 
+// commentHash — отпечаток тела записи комментария для ключа запроса: вид записи, адрес новой ветки или номер ветки,
+// поле и текст.
+func commentHash(op, target, field, text string) string {
+	sum := sha256.Sum256([]byte(strconv.Quote(op) + strconv.Quote(target) + strconv.Quote(field) + strconv.Quote(text)))
+	return hex.EncodeToString(sum[:])
+}
+
+// commentTarget — можно ли начать ветку у адреса ref карты slug с полем field: адрес — элемент карты (refs) или
+// неразобранной правки агента (locked), карта целиком или подготовка; поле — из полей вида fields (nil — поля вида
+// не сверяются).
+func commentTarget(ref, field, slug string, refs, locked, fields []string) bool {
+	return !removed(ref, slug, refs, locked) && (field == "" || fields == nil || slices.Contains(fields, field))
+}
+
+// kindOf — вид элемента в адресе ref: <код>:<вид>:<карта>[/<id>].
+func kindOf(ref string) string {
+	_, rest, _ := strings.Cut(ref, ":")
+	kind, _, _ := strings.Cut(rest, ":")
+	return kind
+}
+
 // removed — элемента ref нет на карте slug: это не карта целиком и не подготовка, его нет среди адресов карты refs и
 // его не держит неразобранная правка (locked) — удалённый агентом элемент остаётся на карте, пока правку не разберут.
 func removed(ref, slug string, refs, locked []string) bool {

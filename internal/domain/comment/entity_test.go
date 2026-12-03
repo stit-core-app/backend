@@ -2,6 +2,7 @@ package comment_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -142,4 +143,139 @@ func TestSelect(t *testing.T) {
 	none := comment.Select(nil, comment.Selection{})
 	require.NotNil(t, none.Threads)
 	require.Empty(t, none.Threads)
+}
+
+// Новая ветка — открытая, версия 1, запись как есть; не по схеме — ErrInvalidPost.
+func TestNewThread(t *testing.T) {
+	t.Parallel()
+	post := comment.Post{By: "агент", At: at, Text: "Кто звонит?"}
+
+	got, err := comment.NewThread("p1", "clinic", 4, "xpm:point:clinic/1", "name", post)
+
+	require.NoError(t, err)
+	require.Equal(t, &comment.Thread{
+		ProjectID: "p1", Slug: "clinic", N: 4, Ref: "xpm:point:clinic/1", Field: "name", State: comment.StateOpen,
+		Posts: []comment.Post{post}, Version: 1,
+	}, got)
+	for name, edit := range map[string]func(p *comment.Post) (string, string){
+		"blank text":   func(p *comment.Post) (string, string) { p.Text = " "; return "xpm:map:clinic", "" },
+		"no signature": func(p *comment.Post) (string, string) { p.By = ""; return "xpm:map:clinic", "" },
+		"bad ref":      func(*comment.Post) (string, string) { return "point 1", "" },
+		"bad field":    func(*comment.Post) (string, string) { return "xpm:map:clinic", "Name" },
+	} {
+		p := post
+		ref, field := edit(&p)
+		_, err := comment.NewThread("p1", "clinic", 1, ref, field, p)
+		require.ErrorIs(t, err, comment.ErrInvalidPost, name)
+	}
+}
+
+// Ответ — в конец ветки; время раньше прошлой записи — время прошлой; удалённой ветке — ErrThreadNotFound, запись не
+// по схеме — ErrInvalidPost, ветка не меняется.
+func TestThread_Reply(t *testing.T) {
+	t.Parallel()
+	th, err := comment.LoadThread("p1", "clinic", record(1))
+	require.NoError(t, err)
+
+	require.NoError(t, th.Reply(comment.Post{By: "Аналитик", At: "2026-11-29T19:00:00+03:00", Text: "Позже"}))
+	require.NoError(t, th.Reply(comment.Post{By: "агент", At: "2026-11-29T18:00:00+03:00", Text: "Часы отстают"}))
+
+	require.Equal(t, []string{"2026-11-29T19:00:00+03:00", "2026-11-29T19:00:00+03:00"}, []string{th.Posts[2].At, th.Posts[3].At})
+	require.Equal(t, "Часы отстают", th.Posts[3].Text)
+	for name, p := range map[string]comment.Post{
+		"blank":     {By: "агент", At: at, Text: " "},
+		"no author": {At: at, Text: "?"},
+		"no time":   {By: "агент", At: "вчера", Text: "?"},
+	} {
+		require.ErrorIs(t, th.Reply(p), comment.ErrInvalidPost, name)
+	}
+	require.Len(t, th.Posts, 4)
+	th.Deleted = &comment.Stamp{By: "агент", At: at}
+	require.ErrorIs(t, th.Reply(comment.Post{By: "агент", At: at, Text: "?"}), comment.ErrThreadNotFound)
+}
+
+// Решить — отметка кто и когда; открыть снова — без отметки; уже в этом состоянии — ErrAlreadyResolved или
+// ErrNotResolved; состояние не из двух или отметка не по схеме — ErrInvalidPost; удалённой — ErrThreadNotFound.
+func TestThread_SetState(t *testing.T) {
+	t.Parallel()
+	th, err := comment.LoadThread("p1", "clinic", record(1))
+	require.NoError(t, err)
+	stamp := comment.Stamp{By: "Аналитик", At: at}
+
+	require.ErrorIs(t, th.SetState(comment.StateOpen, stamp), comment.ErrNotResolved)
+	require.ErrorIs(t, th.SetState("закрыт", stamp), comment.ErrInvalidPost)
+	require.ErrorIs(t, th.SetState(comment.StateResolved, comment.Stamp{By: " ", At: at}), comment.ErrInvalidPost)
+	require.ErrorIs(t, th.SetState(comment.StateResolved, comment.Stamp{By: "Аналитик", At: "вчера"}), comment.ErrInvalidPost)
+	require.Equal(t, comment.StateOpen, th.State)
+	require.NoError(t, th.SetState(comment.StateResolved, stamp))
+	require.Equal(t, comment.StateResolved, th.State)
+	require.Equal(t, &stamp, th.Resolved)
+	require.ErrorIs(t, th.SetState(comment.StateResolved, stamp), comment.ErrAlreadyResolved)
+	require.NoError(t, th.SetState(comment.StateOpen, comment.Stamp{}))
+	require.Equal(t, comment.StateOpen, th.State)
+	require.Nil(t, th.Resolved)
+	th.Deleted = &stamp
+	require.ErrorIs(t, th.SetState(comment.StateResolved, stamp), comment.ErrThreadNotFound)
+}
+
+// Номер новой ветки — за наибольшим, и удалённой; ветка по номеру — кроме удалённой; файл — живые ветки по номеру.
+func TestNextN_Find_FileOf(t *testing.T) {
+	t.Parallel()
+	deleted := &comment.Thread{N: 5, Ref: "xpm:map:clinic", State: comment.StateOpen, Deleted: &comment.Stamp{By: "агент", At: at}}
+	resolved := &comment.Thread{
+		N: 3, Ref: "xpm:point:clinic/1", Field: "name", State: comment.StateResolved, Resolved: &comment.Stamp{By: "агент", At: at},
+		Posts: []comment.Post{{By: "агент", At: at, Text: "?"}},
+	}
+	open := &comment.Thread{N: 1, Ref: "xpm:map:clinic", State: comment.StateOpen, Posts: []comment.Post{{By: "агент", At: at, Text: "!"}}}
+	threads := []*comment.Thread{resolved, deleted, open}
+
+	require.Equal(t, 1, comment.NextN(nil))
+	require.Equal(t, 6, comment.NextN(threads))
+	got, err := comment.Find(threads, 3)
+	require.NoError(t, err)
+	require.Same(t, resolved, got)
+	for _, n := range []int{5, 2} {
+		_, err := comment.Find(threads, n)
+		require.ErrorIs(t, err, comment.ErrThreadNotFound)
+	}
+	require.Equal(t, comment.Document{MapRef: "xpm:map:clinic", Threads: []comment.Record{
+		{N: 1, Ref: "xpm:map:clinic", State: comment.StateOpen, Posts: open.Posts},
+		{N: 3, Ref: "xpm:point:clinic/1", Field: "name", State: comment.StateResolved, Resolved: resolved.Resolved, Posts: resolved.Posts},
+	}}, comment.FileOf("clinic", threads))
+	require.Equal(t, comment.Document{MapRef: "xpm:map:clinic", Threads: []comment.Record{}}, comment.FileOf("clinic", []*comment.Thread{deleted}))
+}
+
+// Удалить — отметка кто и когда; уже удалённую — ErrThreadNotFound, отметка не по схеме — ErrInvalidPost, ветка не
+// меняется.
+func TestThread_Delete(t *testing.T) {
+	t.Parallel()
+	th, err := comment.LoadThread("p1", "clinic", record(1))
+	require.NoError(t, err)
+	stamp := comment.Stamp{By: "Аналитик", At: at}
+
+	require.ErrorIs(t, th.Delete(comment.Stamp{By: " ", At: at}), comment.ErrInvalidPost)
+	require.ErrorIs(t, th.Delete(comment.Stamp{By: "Аналитик", At: "вчера"}), comment.ErrInvalidPost)
+	require.Nil(t, th.Deleted)
+	require.NoError(t, th.Delete(stamp))
+	require.Equal(t, &stamp, th.Deleted)
+	require.ErrorIs(t, th.Delete(stamp), comment.ErrThreadNotFound)
+}
+
+// Сводка для опроса: открытые — кроме решённых и удалённых; время — последней перемены любой ветки, и удалённой;
+// веток нет — времени нет.
+func TestHeadOf(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2026, 12, 3, 5, 0, 0, 0, time.UTC)
+	threads := []*comment.Thread{
+		{N: 1, State: comment.StateOpen, UpdatedAt: first},
+		{N: 2, State: comment.StateResolved, UpdatedAt: first.Add(2 * time.Minute)},
+		{N: 3, State: comment.StateOpen, Deleted: &comment.Stamp{By: "агент", At: at}, UpdatedAt: first.Add(time.Minute)},
+		{N: 4, State: comment.StateOpen, UpdatedAt: first},
+	}
+
+	got := comment.HeadOf(threads)
+
+	require.Equal(t, 2, got.Open)
+	require.Equal(t, first.Add(2*time.Minute), *got.ChangedAt)
+	require.Equal(t, comment.Head{}, comment.HeadOf(nil))
 }

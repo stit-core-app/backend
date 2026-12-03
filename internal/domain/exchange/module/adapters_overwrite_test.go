@@ -46,8 +46,8 @@ func TestProjectAdapter_Overwrite(t *testing.T) {
 		{File: exchange.File{Name: disk[1].Name, Absent: true}},
 	}, files)
 	seen := []exchange.Fingerprint{{Name: files[0].Name, SHA256: files[0].SHA256}, {Name: files[1].Name}}
-	require.NoError(t, a.OverwriteFiles(ctx, "p1", "clinic", source, nil, seen, at))
-	require.ErrorIs(t, a.OverwriteFiles(ctx, "p1", "clinic", source, nil, seen[:1], at), exchange.ErrPreviewStale)
+	require.NoError(t, a.OverwriteFiles(ctx, "p1", "clinic", exchange.MapExport{Source: source}, seen, at))
+	require.ErrorIs(t, a.OverwriteFiles(ctx, "p1", "clinic", exchange.MapExport{Source: source}, seen[:1], at), exchange.ErrPreviewStale)
 }
 
 // Ошибки ReadMap и OverwriteMapFiles до exchange не доходят; slug не по образцу — «карты нет».
@@ -61,7 +61,7 @@ func TestProjectAdapter_OverwriteErrors(t *testing.T) {
 	a, _ := newProjectPorts(t)
 	_, err := a.Files(context.Background(), "p1", "Clinic!")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
-	require.ErrorIs(t, a.OverwriteFiles(context.Background(), "p1", "Clinic!", nil, nil, nil, time.Time{}), exchange.ErrMapNotFound)
+	require.ErrorIs(t, a.OverwriteFiles(context.Background(), "p1", "Clinic!", exchange.MapExport{}, nil, time.Time{}), exchange.ErrMapNotFound)
 }
 
 // Правки журнала базы и файла правок — по порядку, полями journal; файл не разобрать — ErrInvalidMapFiles, журнала в

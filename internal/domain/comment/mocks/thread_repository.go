@@ -38,6 +38,63 @@ func (_m *MockThreadRepository) EXPECT() *MockThreadRepository_Expecter {
 	return &MockThreadRepository_Expecter{mock: &_m.Mock}
 }
 
+// Insert provides a mock function for the type MockThreadRepository
+func (_mock *MockThreadRepository) Insert(ctx context.Context, t *comment.Thread) error {
+	ret := _mock.Called(ctx, t)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Insert")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *comment.Thread) error); ok {
+		r0 = returnFunc(ctx, t)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockThreadRepository_Insert_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Insert'
+type MockThreadRepository_Insert_Call struct {
+	*mock.Call
+}
+
+// Insert is a helper method to define mock.On call
+//   - ctx context.Context
+//   - t *comment.Thread
+func (_e *MockThreadRepository_Expecter) Insert(ctx interface{}, t interface{}) *MockThreadRepository_Insert_Call {
+	return &MockThreadRepository_Insert_Call{Call: _e.mock.On("Insert", ctx, t)}
+}
+
+func (_c *MockThreadRepository_Insert_Call) Run(run func(ctx context.Context, t *comment.Thread)) *MockThreadRepository_Insert_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *comment.Thread
+		if args[1] != nil {
+			arg1 = args[1].(*comment.Thread)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockThreadRepository_Insert_Call) Return(err error) *MockThreadRepository_Insert_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockThreadRepository_Insert_Call) RunAndReturn(run func(ctx context.Context, t *comment.Thread) error) *MockThreadRepository_Insert_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // List provides a mock function for the type MockThreadRepository
 func (_mock *MockThreadRepository) List(ctx context.Context, projectID string, slug string) ([]*comment.Thread, error) {
 	ret := _mock.Called(ctx, projectID, slug)
@@ -112,6 +169,63 @@ func (_c *MockThreadRepository_List_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
+// RecordRequest provides a mock function for the type MockThreadRepository
+func (_mock *MockThreadRepository) RecordRequest(ctx context.Context, r comment.Request) error {
+	ret := _mock.Called(ctx, r)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordRequest")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, comment.Request) error); ok {
+		r0 = returnFunc(ctx, r)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockThreadRepository_RecordRequest_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordRequest'
+type MockThreadRepository_RecordRequest_Call struct {
+	*mock.Call
+}
+
+// RecordRequest is a helper method to define mock.On call
+//   - ctx context.Context
+//   - r comment.Request
+func (_e *MockThreadRepository_Expecter) RecordRequest(ctx interface{}, r interface{}) *MockThreadRepository_RecordRequest_Call {
+	return &MockThreadRepository_RecordRequest_Call{Call: _e.mock.On("RecordRequest", ctx, r)}
+}
+
+func (_c *MockThreadRepository_RecordRequest_Call) Run(run func(ctx context.Context, r comment.Request)) *MockThreadRepository_RecordRequest_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 comment.Request
+		if args[1] != nil {
+			arg1 = args[1].(comment.Request)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockThreadRepository_RecordRequest_Call) Return(err error) *MockThreadRepository_RecordRequest_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockThreadRepository_RecordRequest_Call) RunAndReturn(run func(ctx context.Context, r comment.Request) error) *MockThreadRepository_RecordRequest_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Replace provides a mock function for the type MockThreadRepository
 func (_mock *MockThreadRepository) Replace(ctx context.Context, projectID string, slug string, threads []*comment.Thread) error {
 	ret := _mock.Called(ctx, projectID, slug, threads)
@@ -177,6 +291,143 @@ func (_c *MockThreadRepository_Replace_Call) Return(err error) *MockThreadReposi
 }
 
 func (_c *MockThreadRepository_Replace_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, threads []*comment.Thread) error) *MockThreadRepository_Replace_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Request provides a mock function for the type MockThreadRepository
+func (_mock *MockThreadRepository) Request(ctx context.Context, projectID string, slug string, requestID string) (*comment.Request, error) {
+	ret := _mock.Called(ctx, projectID, slug, requestID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Request")
+	}
+
+	var r0 *comment.Request
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*comment.Request, error)); ok {
+		return returnFunc(ctx, projectID, slug, requestID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *comment.Request); ok {
+		r0 = returnFunc(ctx, projectID, slug, requestID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*comment.Request)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, requestID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockThreadRepository_Request_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Request'
+type MockThreadRepository_Request_Call struct {
+	*mock.Call
+}
+
+// Request is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - requestID string
+func (_e *MockThreadRepository_Expecter) Request(ctx interface{}, projectID interface{}, slug interface{}, requestID interface{}) *MockThreadRepository_Request_Call {
+	return &MockThreadRepository_Request_Call{Call: _e.mock.On("Request", ctx, projectID, slug, requestID)}
+}
+
+func (_c *MockThreadRepository_Request_Call) Run(run func(ctx context.Context, projectID string, slug string, requestID string)) *MockThreadRepository_Request_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockThreadRepository_Request_Call) Return(request *comment.Request, err error) *MockThreadRepository_Request_Call {
+	_c.Call.Return(request, err)
+	return _c
+}
+
+func (_c *MockThreadRepository_Request_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, requestID string) (*comment.Request, error)) *MockThreadRepository_Request_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Update provides a mock function for the type MockThreadRepository
+func (_mock *MockThreadRepository) Update(ctx context.Context, t *comment.Thread) error {
+	ret := _mock.Called(ctx, t)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Update")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *comment.Thread) error); ok {
+		r0 = returnFunc(ctx, t)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockThreadRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
+type MockThreadRepository_Update_Call struct {
+	*mock.Call
+}
+
+// Update is a helper method to define mock.On call
+//   - ctx context.Context
+//   - t *comment.Thread
+func (_e *MockThreadRepository_Expecter) Update(ctx interface{}, t interface{}) *MockThreadRepository_Update_Call {
+	return &MockThreadRepository_Update_Call{Call: _e.mock.On("Update", ctx, t)}
+}
+
+func (_c *MockThreadRepository_Update_Call) Run(run func(ctx context.Context, t *comment.Thread)) *MockThreadRepository_Update_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *comment.Thread
+		if args[1] != nil {
+			arg1 = args[1].(*comment.Thread)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockThreadRepository_Update_Call) Return(err error) *MockThreadRepository_Update_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockThreadRepository_Update_Call) RunAndReturn(run func(ctx context.Context, t *comment.Thread) error) *MockThreadRepository_Update_Call {
 	_c.Call.Return(run)
 	return _c
 }

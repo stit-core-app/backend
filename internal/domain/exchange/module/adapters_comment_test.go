@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -80,8 +81,10 @@ func TestCommentsAdapter_Errors(t *testing.T) {
 		}
 	}
 	a, repo, _ := newCommentsPorts(t)
-	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(nil, failure).Twice()
 	_, err := a.Comments(context.Background(), "p1", "clinic", exchange.CommentFilter{})
+	require.ErrorIs(t, err, failure)
+	_, err = a.Head(context.Background(), "p1", "clinic")
 	require.ErrorIs(t, err, failure)
 }
 
@@ -107,4 +110,129 @@ func TestCommentsAdapter_Comments(t *testing.T) {
 			Resolved: &exchange.CommentStamp{By: "Аналитик", At: "2026-11-29T15:00:00+03:00"},
 		},
 	}}, got)
+}
+
+// Записи веток: поля exchange — в comment как есть, подпись и время — у записи, у решения — отметка; ответ — ветка в
+// типах exchange; файл — из базы; ключа нет — nil.
+func TestCommentsAdapter_Writes(t *testing.T) {
+	t.Parallel()
+	a, repo, codec := newCommentsPorts(t)
+	at := "2026-12-03T05:00:00Z"
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return([]*comment.Thread{}, nil).Once()
+	repo.EXPECT().Request(mock.Anything, "p1", "clinic", requestKey).Return(nil, nil).Times(3)
+	repo.EXPECT().Insert(mock.Anything, mock.MatchedBy(func(th *comment.Thread) bool {
+		return th.N == 1 && th.Ref == "xpm:point:clinic/1" && th.Field == "name" && th.Posts[0] == comment.Post{By: "Аналитик", At: at, Text: "Кто?"}
+	})).Run(func(_ context.Context, th *comment.Thread) { th.ID = "t1" }).Return(nil).Once()
+	repo.EXPECT().RecordRequest(mock.Anything, comment.Request{
+		ThreadID: "t1", ProjectID: "p1", Slug: "clinic", RequestID: requestKey, PostN: 1, Hash: "h1",
+	}).Return(nil).Once()
+
+	posted, err := a.Post(context.Background(), exchange.CommentDraft{
+		ProjectID: "p1", Slug: "clinic", Ref: "xpm:point:clinic/1", Field: "name", Text: "Кто?", By: "Аналитик", At: at,
+		RequestID: requestKey, Hash: "h1",
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, &exchange.CommentThread{
+		N: 1, Ref: "xpm:point:clinic/1", Field: "name", State: "открыт", Posts: []exchange.CommentPost{{By: "Аналитик", At: at, Text: "Кто?"}},
+	}, posted)
+
+	thread := func() []*comment.Thread {
+		return []*comment.Thread{{ID: "t1", N: 1, Ref: "xpm:map:clinic", State: comment.StateOpen, Posts: []comment.Post{firstPost}, Version: 1}}
+	}
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(thread(), nil).Once()
+	repo.EXPECT().Update(mock.Anything, mock.Anything).Return(nil).Twice()
+	repo.EXPECT().RecordRequest(mock.Anything, mock.MatchedBy(func(r comment.Request) bool { return r.PostN == 2 })).Return(nil).Once()
+	replied, err := a.Reply(context.Background(), exchange.CommentDraft{
+		ProjectID: "p1", Slug: "clinic", N: 1, Text: "Колл-центр", By: "агент", At: at, RequestID: requestKey, Hash: "h2",
+	})
+	require.NoError(t, err)
+	require.Equal(t, exchange.CommentPost{By: "агент", At: at, Text: "Колл-центр"}, replied.Posts[1])
+
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(thread(), nil).Once()
+	resolved, err := a.SetState(context.Background(), exchange.CommentDraft{ProjectID: "p1", Slug: "clinic", N: 1, State: "решён", By: "Аналитик", At: at})
+	require.NoError(t, err)
+	require.Equal(t, &exchange.CommentStamp{By: "Аналитик", At: at}, resolved.Resolved)
+
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(thread(), nil).Once()
+	none, err := a.Recorded(context.Background(), "p1", "clinic", requestKey, "h1")
+	require.NoError(t, err)
+	require.Nil(t, none)
+
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(thread(), nil).Once()
+	codec.EXPECT().Format(mock.Anything).Return([]byte("comments\n"), nil).Once()
+	file, err := a.File(context.Background(), "p1", "clinic")
+	require.NoError(t, err)
+	require.Equal(t, []byte("comments\n"), file)
+}
+
+// Каждая ошибка записей веток — свой sentinel exchange: нет ветки — нет ветки комментариев, запись не по схеме — не по
+// схеме, уже решена или открыта — так же, ключ с другим телом — ключ занят; comment до exchange не доходит.
+func TestCommentsAdapter_WriteErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		comment.ErrNotFound: exchange.ErrNotFound, comment.ErrThreadNotFound: exchange.ErrCommentNotFound,
+		comment.ErrInvalidPost: exchange.ErrInvalidPost, comment.ErrAlreadyResolved: exchange.ErrAlreadyResolved,
+		comment.ErrNotResolved: exchange.ErrNotResolved, comment.ErrRequestReused: exchange.ErrRequestReused,
+		comment.ErrRestoreUnavailable: exchange.ErrRestoreUnavailable,
+	}
+	for _, method := range []string{
+		"Recorded", "PostThread", "ReplyThread", "SetThreadState", "ThreadsFile", "DeleteThread", "RestoreThread", "ThreadsHead",
+	} {
+		for _, err := range comment.TrustedErrors[method] {
+			want, ok := translated[err]
+			require.True(t, ok, "%s: %v has no translation", method, err)
+			got := mapCommentErr(err)
+			require.ErrorIs(t, got, want, "%s: %v", method, err)
+			require.NotErrorIs(t, got, err, "%s: %v reaches exchange", method, err)
+		}
+	}
+	a, repo, _ := newCommentsPorts(t)
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return([]*comment.Thread{}, nil).Once()
+	_, err := a.SetState(context.Background(), exchange.CommentDraft{ProjectID: "p1", Slug: "clinic", N: 9, State: "решён"})
+	require.ErrorIs(t, err, exchange.ErrCommentNotFound)
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return([]*comment.Thread{}, nil).Twice()
+	_, err = a.Delete(context.Background(), exchange.CommentDraft{ProjectID: "p1", Slug: "clinic", N: 9, By: "агент", At: "2026-12-03T05:00:00Z"})
+	require.ErrorIs(t, err, exchange.ErrCommentNotFound)
+	_, err = a.Restore(context.Background(), "p1", "clinic", 9)
+	require.ErrorIs(t, err, exchange.ErrRestoreUnavailable)
+}
+
+// requestKey — ключ запроса записей в кейсах адаптера.
+const requestKey = "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"
+
+// Удаление и возврат ветки — в транзакции вызывающего: подпись и время удаления — у отметки, возврат снимает её;
+// сводка для опроса — поля comment как есть.
+func TestCommentsAdapter_DeleteRestoreHead(t *testing.T) {
+	t.Parallel()
+	a, repo, _ := newCommentsPorts(t)
+	at := "2026-12-03T05:00:00Z"
+	changed := time.Date(2026, 12, 3, 5, 0, 0, 0, time.UTC)
+	thread := func() []*comment.Thread {
+		return []*comment.Thread{{
+			ID: "t1", N: 1, Ref: "xpm:map:clinic", State: comment.StateOpen, Posts: []comment.Post{firstPost}, Version: 1, UpdatedAt: changed,
+		}}
+	}
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(thread(), nil).Once()
+	repo.EXPECT().Update(mock.Anything, mock.MatchedBy(func(th *comment.Thread) bool {
+		return th.Deleted != nil && *th.Deleted == comment.Stamp{By: "Аналитик", At: at}
+	})).Return(nil).Once()
+
+	deleted, err := a.Delete(context.Background(), exchange.CommentDraft{ProjectID: "p1", Slug: "clinic", N: 1, By: "Аналитик", At: at})
+
+	require.NoError(t, err)
+	require.Equal(t, 1, deleted.N)
+
+	gone := thread()
+	gone[0].Deleted = &comment.Stamp{By: "Аналитик", At: at}
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(gone, nil).Once()
+	repo.EXPECT().Update(mock.Anything, mock.MatchedBy(func(th *comment.Thread) bool { return th.Deleted == nil })).Return(nil).Once()
+	restored, err := a.Restore(context.Background(), "p1", "clinic", 1)
+	require.NoError(t, err)
+	require.Equal(t, []exchange.CommentPost{{By: firstPost.By, At: firstPost.At, Text: firstPost.Text}}, restored.Posts)
+
+	repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(thread(), nil).Once()
+	head, err := a.Head(context.Background(), "p1", "clinic")
+	require.NoError(t, err)
+	require.Equal(t, exchange.CommentsHead{Open: 1, ChangedAt: &changed}, head)
 }

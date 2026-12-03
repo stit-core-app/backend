@@ -126,11 +126,11 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (
 	if _, err := uc.d.Folders.BeginFilesWrite(ctx, in.ProjectID, in.Slug); err != nil {
 		return nil, err
 	}
-	source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
+	files, err := uc.export(ctx, in.ProjectID, in.Slug)
 	if err != nil {
 		return nil, err
 	}
-	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, source, changes)
+	loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, files)
 	if err != nil {
 		return nil, err
 	}

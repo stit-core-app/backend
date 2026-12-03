@@ -5006,15 +5006,15 @@ internal/domain/project/map_folder.go
 
 ## project-208 trusted — BeginMapWrite: slug не по образцу идёт в базу
 internal/domain/project/trusted.go
-- func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*MapFolder, error) {
+- projectID, slug := in.ProjectID, in.Slug
 - if !slugPattern.MatchString(slug) {
-+ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*MapFolder, error) {
++ projectID, slug := in.ProjectID, in.Slug
 + if !slugPattern.MatchString(slug) && false {
 
 ## project-209 trusted — BeginMapWrite: файлы на диске не сверяются
 internal/domain/project/trusted.go
-- disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
-+ disk, own := Fingerprints(files[:0]), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
+- disk, own := Fingerprints(files), Fingerprints(writeSet(in))
++ disk, own := Fingerprints(files[:0]), Fingerprints(writeSet(in))
 
 ## project-210 trusted — BeginMapWrite: запись мимо проверок папки
 internal/domain/project/trusted.go
@@ -7247,8 +7247,8 @@ internal/domain/exchange/usecase_files.go
 
 ## exchange-559 usecase — mapFiles: в файл карты уходит не снимок базы
 internal/domain/exchange/usecase_files.go
-- written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, source, changes, uc.d.Clock.Now())
-+ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, source[:0], changes, uc.d.Clock.Now())
+- written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, files, uc.d.Clock.Now())
++ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, MapExport{Changes: files.Changes, Comments: files.Comments}, uc.d.Clock.Now())
 
 ## exchange-560 usecase — EditMap: файлы после правки не пишутся
 internal/domain/exchange/usecase_edit.go
@@ -7267,8 +7267,8 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-563 adapters — WriteFiles: время записи теряется
 internal/domain/exchange/module/adapters.go
-- ProjectID: projectID, Slug: slug, Source: source, Changes: changes, At: at,
-+ ProjectID: projectID, Slug: slug, Source: source, Changes: changes,
+- ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments, At: at,
++ ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments,
 
 ## exchange-564 adapters — Behind: карта папки теряется
 internal/domain/exchange/module/adapters.go
@@ -7423,7 +7423,7 @@ internal/domain/exchange/usecase_overwrite.go
 
 ## exchange-575 usecase — overwriteReport: файл правок без журнала базы — заменится
 internal/domain/exchange/usecase_overwrite.go
-- case f.Name == layerFile(slug, "map.changes.yaml") && changes != nil:
+- case f.Name == layerFile(slug, "map.changes.yaml") && export.Changes != nil:
 + case f.Name == layerFile(slug, "map.changes.yaml"):
 
 ## exchange-576 usecase — fileState: тот же файл — заменится
@@ -7702,8 +7702,8 @@ internal/domain/project/trusted.go
 
 ## project-455 trusted — BeginMapWrite: файл правок базы не сверяется
 internal/domain/project/trusted.go
-- disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
-+ disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: nil}))
+- disk, own := Fingerprints(files), Fingerprints(writeSet(in))
++ disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: in.Source, Comments: in.Comments}))
 
 ## exchange-590 usecase — edit: замка папки до выгрузки базы нет
 internal/domain/exchange/usecase_edit.go
@@ -7717,14 +7717,14 @@ internal/domain/exchange/usecase_edit.go
 
 ## exchange-592 usecase — edit: выгрузка базы не доходит до сверки
 internal/domain/exchange/usecase_edit.go
-- loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, source, changes)
-+ loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, source[:0], changes)
+- loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, files)
++ loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, MapExport{Changes: files.Changes, Comments: files.Comments})
 
 ## exchange-593 usecase — edit: сбой выгрузки базы пропущен
 internal/domain/exchange/usecase_edit.go
-- source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
+- files, err := uc.export(ctx, in.ProjectID, in.Slug)
 - if err != nil {
-+ source, changes, err := uc.export(ctx, in.ProjectID, in.Slug)
++ files, err := uc.export(ctx, in.ProjectID, in.Slug)
 + if err != nil && false {
 
 ## exchange-594 usecase — export: сбой чтения карты пропущен
@@ -7743,8 +7743,8 @@ internal/domain/exchange/usecase_files.go
 
 ## exchange-596 adapters — BeginWrite: выгрузка базы не доходит до project
 internal/domain/exchange/module/adapters.go
-- f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source, changes)
-+ f, err := a.projects.BeginMapWrite(ctx, projectID, slug, seen, source[:0], changes)
+- f, err := a.projects.BeginMapWrite(ctx, writeInput(projectID, slug, files, time.Time{}), seen)
++ f, err := a.projects.BeginMapWrite(ctx, writeInput(projectID, slug, exchange.MapExport{Changes: files.Changes}, time.Time{}), seen)
 
 ## xpm-472 mapfile — Apply: значение правки не того типа приводится молча
 internal/domain/xpm/infra/mapfile/elements.go
@@ -9693,7 +9693,9 @@ internal/domain/comment/policy.go
 ## comment-19 entity — LoadThread: ветка не по схеме проходит
 internal/domain/comment/entity.go
 - if bad := invalid(r); bad != "" {
+- return nil, fmt.Errorf("%w: comment %d: %s", ErrInvalidThread, r.N, bad)
 + if bad := invalid(r); bad == "-" {
++ return nil, fmt.Errorf("%w: comment %d: %s", ErrInvalidThread, r.N, bad)
 
 ## comment-20 entity — LoadThread: записи ветки — те же, что у записи файла
 internal/domain/comment/entity.go
@@ -9708,7 +9710,9 @@ internal/domain/comment/entity.go
 
 ## comment-22 entity — LoadThread: версия новой ветки — 0
 internal/domain/comment/entity.go
+- ProjectID: projectID, Slug: slug, N: r.N, Ref: r.Ref, Field: r.Field, State: r.State, Posts: slices.Clone(r.Posts),
 - Version: 1,
++ ProjectID: projectID, Slug: slug, N: r.N, Ref: r.Ref, Field: r.Field, State: r.State, Posts: slices.Clone(r.Posts),
 + Version: 0,
 
 ## comment-23 entity — LoadThreads: файл другой карты проходит
@@ -9836,15 +9840,17 @@ internal/domain/comment/infra/postgres/repository.go
 + if err != nil {
 + return nil
 
-## comment-46 repository — threadParams: отметка решения не пишется
+## comment-46 repository — stampColumns: отметки не пишутся
 internal/domain/comment/infra/postgres/repository.go
-- if t.Resolved != nil {
-+ if t.Resolved != nil && false {
+- if s == nil {
++ if s == nil || true {
 
 ## comment-47 repository — threadParams: отметка удаления не пишется
 internal/domain/comment/infra/postgres/repository.go
-- if t.Deleted != nil {
-+ if t.Deleted != nil && false {
+- p.DeletedBy, p.DeletedAt = stampColumns(t.Deleted)
+- return p, err
++ p.DeletedBy, p.DeletedAt = stampColumns(nil)
++ return p, err
 
 ## comment-48 repository — List: отметки решения и удаления перепутаны
 internal/domain/comment/infra/postgres/repository.go
@@ -9942,7 +9948,11 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-994 adapters — PrepareComments: ошибка разбора comment доходит до exchange
 internal/domain/exchange/module/adapters_comment.go
+- threads, err := a.threads.PrepareThreads(ctx, projectID, slug, source)
+- if err != nil {
 - return nil, mapCommentErr(err)
++ threads, err := a.threads.PrepareThreads(ctx, projectID, slug, source)
++ if err != nil {
 + return nil, err
 
 ## exchange-995 adapters — PrepareComments: ошибка записи comment доходит до exchange
@@ -10016,7 +10026,7 @@ internal/domain/xpm/trusted.go
 ## xpm-531 trusted — Refs: адресов нет
 internal/domain/xpm/trusted.go
 - return els.Refs, nil
-+ return []string{}, err
++ return els.Refs[:0], nil
 
 ## xpm-2001 edit — Plan: подтверждение карты — как правка элемента
 internal/domain/xpm/edit.go
@@ -10337,3 +10347,546 @@ internal/domain/project/trusted_builtin.go
 internal/domain/project/infra/strategyfork/forks.go
 - if err := new(project.Project).Describe(mp.Description); err != nil {
 + if err := new(project.Project).Describe(mp.Description); err != nil && false {
+
+## comment-101 entity — NewThread: ветка не по схеме проходит
+internal/domain/comment/entity.go
+- if bad := invalid(r); bad != "" {
+- return nil, fmt.Errorf("%w: %s", ErrInvalidPost, bad)
++ if bad := invalid(r); bad == "-" {
++ return nil, fmt.Errorf("%w: %s", ErrInvalidPost, bad)
+
+## comment-102 entity — Reply: удалённой ветке отвечают
+internal/domain/comment/entity.go
+- case t.Deleted != nil:
+- return ErrThreadNotFound
+- case !text(p.By) || !text(p.Text) || moment(p.At).IsZero():
++ case t.Deleted != nil && false:
++ return ErrThreadNotFound
++ case !text(p.By) || !text(p.Text) || moment(p.At).IsZero():
+
+## comment-103 entity — Reply: время ответа не по профилю проходит
+internal/domain/comment/entity.go
+- case !text(p.By) || !text(p.Text) || moment(p.At).IsZero():
++ case !text(p.By) || !text(p.Text):
+
+## comment-104 entity — Reply: ответ раньше прошлой записи остаётся со своим временем
+internal/domain/comment/entity.go
+- if last := t.Posts[len(t.Posts)-1].At; moment(p.At).Before(moment(last)) {
++ if last := t.Posts[len(t.Posts)-1].At; moment(p.At).Before(moment(last)) && false {
+
+## comment-105 entity — SetState: состояние не из двух проходит
+internal/domain/comment/entity.go
+- case state != StateOpen && state != StateResolved:
++ case state != StateOpen && state != StateResolved && false:
+
+## comment-106 entity — SetState: решённую решают снова
+internal/domain/comment/entity.go
+- case t.State == StateResolved && state == StateResolved:
++ case t.State == StateResolved && state == StateResolved && false:
+
+## comment-107 entity — SetState: открытую открывают снова
+internal/domain/comment/entity.go
+- case state == t.State:
+- return ErrNotResolved
++ case state == t.State && false:
++ return ErrNotResolved
+
+## comment-108 entity — SetState: открытая снова ветка с отметкой решения
+internal/domain/comment/entity.go
+- t.State, t.Resolved = StateOpen, nil
++ t.State = StateOpen
+
+## comment-109 entity — SetState: отметка решения не по схеме проходит
+internal/domain/comment/entity.go
+- case !text(by.By) || moment(by.At).IsZero():
+- return fmt.Errorf("%w: resolved stamp not by the schema", ErrInvalidPost)
++ case !text(by.By) && moment(by.At).IsZero():
++ return fmt.Errorf("%w: resolved stamp not by the schema", ErrInvalidPost)
+
+## comment-110 entity — NextN: номер новой ветки — наибольший
+internal/domain/comment/entity.go
+- return n + 1
++ return n
+
+## comment-111 entity — Find: удалённую ветку находят
+internal/domain/comment/entity.go
+- i := slices.IndexFunc(threads, func(t *Thread) bool { return t.N == n && t.Deleted == nil })
++ i := slices.IndexFunc(threads, func(t *Thread) bool { return t.N == n })
+
+## comment-112 entity — FileOf: удалённая ветка — в файле
+internal/domain/comment/entity.go
+- if t.Deleted == nil {
++ if t.Deleted == nil || true {
+
+## comment-113 entity — FileOf: ветки не по номеру
+internal/domain/comment/entity.go
+- slices.SortFunc(doc.Threads, func(a, b Record) int { return cmp.Compare(a.N, b.N) })
++ slices.SortFunc(doc.Threads, func(a, b Record) int { return cmp.Compare(b.N, a.N) })
+
+## comment-114 trusted — ThreadsFile: веток нет — файл пустого списка
+internal/domain/comment/trusted.go
+- if err != nil || len(threads) == 0 {
++ if err != nil {
+
+## comment-115 trusted — replay: ключ без запроса ищут в базе
+internal/domain/comment/trusted.go
+- if key.RequestID == "" {
+- return nil, nil
+- }
+- r, err := repo.Request(ctx, key.ProjectID, key.Slug, key.RequestID)
++ if key.RequestID == "-" {
++ return nil, nil
++ }
++ r, err := repo.Request(ctx, key.ProjectID, key.Slug, key.RequestID)
+
+## comment-116 trusted — replay: ключ с другим телом отдаёт ветку
+internal/domain/comment/trusted.go
+- case r.Hash != key.Hash:
++ case r.Hash != key.Hash && false:
+
+## comment-117 trusted — replay: удалённая ветка ключа отдаётся
+internal/domain/comment/trusted.go
+- i := slices.IndexFunc(threads, func(t *Thread) bool { return t.ID == r.ThreadID && t.Deleted == nil })
++ i := slices.IndexFunc(threads, func(t *Thread) bool { return t.ID == r.ThreadID })
+
+## comment-118 trusted — remember: ключ без ветки
+internal/domain/comment/trusted.go
+- key.ThreadID = th.ID
++ key.ThreadID = ""
+
+## comment-119 trusted — PostThread: номер новой ветки — 1
+internal/domain/comment/trusted.go
+- th, err := NewThread(in.ProjectID, in.Slug, NextN(threads), in.Ref, in.Field, in.Post)
++ th, err := NewThread(in.ProjectID, in.Slug, NextN(nil), in.Ref, in.Field, in.Post)
+
+## comment-120 trusted — ReplyThread: ключ ответа — с первой записью
+internal/domain/comment/trusted.go
+- out, key.PostN = th, len(th.Posts)
++ out, key.PostN = th, 1
+
+## comment-121 repository — Update: версия не та, что у ветки
+internal/domain/comment/infra/postgres/repository.go
+- p := db.UpdateThreadParams{ID: id, Version: int32(t.Version), State: t.State, Posts: posts}
++ p := db.UpdateThreadParams{ID: id, Version: int32(t.Version) + 1, State: t.State, Posts: posts}
+
+## comment-122 repository — Update: версия ветки не растёт
+internal/domain/comment/infra/postgres/repository.go
+- t.Version, t.UpdatedAt = int(row.Version), row.UpdatedAt.Time
++ t.Version, t.UpdatedAt = t.Version, row.UpdatedAt.Time
+
+## comment-123 repository — Update: ветка ушла — сбой, а не ErrThreadNotFound
+internal/domain/comment/infra/postgres/repository.go
+- if pgkit.IsNoRows(err) {
+- return comment.ErrThreadNotFound
++ if pgkit.IsNoRows(err) && false {
++ return comment.ErrThreadNotFound
+
+## comment-124 repository — Request: ключа нет — сбой
+internal/domain/comment/infra/postgres/repository.go
+- if pgkit.IsNoRows(err) {
+- return nil, nil
++ if pgkit.IsNoRows(err) && false {
++ return nil, nil
+
+## comment-125 repository — Request: отпечаток тела теряется
+internal/domain/comment/infra/postgres/repository.go
+- PostN: int(row.PostN), Hash: row.BodyHash,
++ PostN: int(row.PostN),
+
+## comment-126 repository — Insert: ID ветки не ставится
+internal/domain/comment/infra/postgres/repository.go
+- t.ID, t.CreatedAt, t.UpdatedAt = pgkit.UUIDString(row.ID), row.CreatedAt.Time, row.UpdatedAt.Time
++ t.CreatedAt, t.UpdatedAt = row.CreatedAt.Time, row.UpdatedAt.Time
+
+## comment-127 commentsfile — Format: отметка решения не пишется
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- if r.Resolved != nil {
++ if r.Resolved != nil && false {
+
+## comment-128 commentsfile — Format: поле не пишется
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- if r.Field != "" {
++ if r.Field != "" && false {
+
+## comment-129 commentsfile — Format: текст записи не пишется
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- mapping("by", scalar("!!str", p.By), "at", scalar("!!str", p.At), "text", scalar("!!str", p.Text)))
++ mapping("by", scalar("!!str", p.By), "at", scalar("!!str", p.At)))
+
+## xpm-532 mapfile — Fields: у карты нет линий и легенды
+internal/domain/xpm/infra/mapfile/elements.go
+- if kind == "map" {
+- out = append(out, mapFields...)
++ if kind == "-" {
++ out = append(out, mapFields...)
+
+## xpm-533 mapfile — Fields: имена полей Go вместо ключей файла
+internal/domain/xpm/infra/mapfile/elements.go
+- out = append(out, strings.Split(t.Field(i).Tag.Get("yaml"), ",")[0])
++ out = append(out, t.Field(i).Name)
+
+## xpm-534 mapfile — Fields: вид без списка — пустые поля, а не nil
+internal/domain/xpm/infra/mapfile/elements.go
+- t, ok := kindTypes[kind]
+- if !ok {
+- return nil
++ t, ok := kindTypes[kind]
++ if !ok {
++ return []string{}
+
+## project-980 trusted — writeSet: файл комментариев не пишется
+internal/domain/project/trusted.go
+- if in.Comments != nil {
++ if in.Comments != nil && false {
+
+## project-981 trusted — writeMapFiles: остатки записи файла комментариев не убираются
+internal/domain/project/trusted.go
+- temps := []string{layer + "map.yaml", layer + "map.comments.yaml", layer + "map.changes.yaml", layer + "map.md"}
++ temps := []string{layer + "map.yaml", layer + "map.changes.yaml", layer + "map.md"}
+
+## exchange-1010 usecase — export: файл комментариев не выгружается
+internal/domain/exchange/usecase_files.go
+- return MapExport{Source: m.Source, Changes: changes, Comments: comments}, nil
++ return MapExport{Source: m.Source, Changes: changes}, nil
+
+## exchange-1011 usecase — export: отказ файла комментариев не останавливает
+internal/domain/exchange/usecase_files.go
+- comments, err := uc.d.Posts.File(ctx, projectID, slug)
+- if err != nil {
++ comments, err := uc.d.Posts.File(ctx, projectID, slug)
++ if err != nil && false {
+
+## exchange-1012 usecase — overwriteReport: файл комментариев остаётся как есть
+internal/domain/exchange/usecase_overwrite.go
+- case f.Name == layerFile(slug, "map.comments.yaml") && export.Comments != nil:
++ case f.Name == layerFile(slug, "map.comments.yaml") && export.Comments != nil && false:
+
+## exchange-1013 usecase — overwriteReport: веток нет — файл комментариев появляется
+internal/domain/exchange/usecase_overwrite.go
+- case f.Name == layerFile(slug, "map.comments.yaml") && export.Comments != nil:
++ case f.Name == layerFile(slug, "map.comments.yaml"):
+
+## exchange-1014 policy — commentTarget: поле не из полей вида проходит
+internal/domain/exchange/policy.go
+- return !removed(ref, slug, refs, locked) && (field == "" || fields == nil || slices.Contains(fields, field))
++ return !removed(ref, slug, refs, locked) && (field == "" || fields == nil || len(fields) >= 0)
+
+## exchange-1015 policy — commentTarget: поле вида без полей не проходит
+internal/domain/exchange/policy.go
+- return !removed(ref, slug, refs, locked) && (field == "" || fields == nil || slices.Contains(fields, field))
++ return !removed(ref, slug, refs, locked) && (field == "" || slices.Contains(fields, field))
+
+## exchange-1016 policy — commentTarget: элемента нет на карте — ветку начинают
+internal/domain/exchange/policy.go
+- return !removed(ref, slug, refs, locked) && (field == "" || fields == nil || slices.Contains(fields, field))
++ return (field == "" || fields == nil || slices.Contains(fields, field)) && len(refs)+len(locked) >= 0 && slug != ""
+
+## exchange-1017 policy — kindOf: вид — весь хвост адреса
+internal/domain/exchange/policy.go
+- kind, _, _ := strings.Cut(rest, ":")
++ kind := rest
+
+## exchange-1018 policy — commentHash: текст не в отпечатке
+internal/domain/exchange/policy.go
+- sum := sha256.Sum256([]byte(strconv.Quote(op) + strconv.Quote(target) + strconv.Quote(field) + strconv.Quote(text)))
++ sum := sha256.Sum256([]byte(strconv.Quote(op) + strconv.Quote(target) + strconv.Quote(field) + strconv.Quote(text[:0])))
+
+## exchange-1019 usecase — comment: без проверки роли
+internal/domain/exchange/usecase_comments.go
+- if d := uc.d.Policy.CanEditMap(ctx, caller); !d.IsAllowed {
++ if d := uc.d.Policy.CanEditMap(ctx, caller); !d.IsAllowed && false {
+
+## exchange-1020 usecase — comment: ключ запроса не сверяется
+internal/domain/exchange/usecase_comments.go
+- if idkit.Validate(w.requestID) != nil {
++ if idkit.Validate(w.requestID) != nil && false {
+
+## exchange-1021 usecase — comment: повтор ключа пишет заново
+internal/domain/exchange/usecase_comments.go
+- if err != nil || done != nil {
+- return uc.marked(ctx, w.projectID, w.slug, done, err)
++ if err != nil {
++ return uc.marked(ctx, w.projectID, w.slug, done, err)
+
+## exchange-1022 usecase — comment: у сессии агента подпись — из настроек
+internal/domain/exchange/usecase_comments.go
+- if !caller.Agent {
++ if !caller.Agent || true {
+
+## exchange-1023 usecase — comment: ворота правки не останавливают запись
+internal/domain/exchange/usecase_comments.go
+- if _, err := uc.d.Folders.BeginWrite(txCtx, w.projectID, w.slug, w.seen, files); err != nil {
++ if _, err := uc.d.Folders.BeginWrite(txCtx, w.projectID, w.slug, w.seen, files); err != nil && false {
+
+## exchange-1024 usecase — comment: отметки удалённого элемента нет
+internal/domain/exchange/usecase_comments.go
+- out.Removed = removed(out.Ref, w.slug, refs, j.Locked)
++ out.Removed = removed(out.Ref, w.slug, refs, j.Locked) && false
+
+## exchange-1025 usecase — comment: файлы карты пишутся с оборванным запросом
+internal/domain/exchange/usecase_comments.go
+- uc.writeFiles(context.WithoutCancel(ctx), w.projectID, w.slug)
++ uc.writeFiles(ctx, w.projectID, w.slug)
+
+## exchange-1026 usecase — marked: у повтора отметки удалённого элемента нет
+internal/domain/exchange/usecase_comments.go
+- t.Removed = removed(t.Ref, slug, refs, j.Locked)
++ t.Removed = removed(t.Ref, slug, refs, j.Locked) && false
+
+## exchange-1027 usecase — PostComment: ветку начинают у чего угодно
+internal/domain/exchange/usecase_comments.go
+- if !commentTarget(in.Ref, in.Field, in.Slug, refs, locked, uc.d.MapRead.Fields(kindOf(in.Ref))) {
++ if !commentTarget(in.Ref, in.Field, in.Slug, refs, locked, uc.d.MapRead.Fields(kindOf(in.Ref))) && false {
+
+## exchange-1028 adapters — mapCommentErr: нет ветки — нет проекта
+internal/domain/exchange/module/adapters_comment.go
+- return exchange.ErrCommentNotFound
++ return exchange.ErrNotFound
+
+## exchange-1029 adapters — mapCommentErr: запись не по схеме — файлы карты не по схеме
+internal/domain/exchange/module/adapters_comment.go
+- return exchange.ErrInvalidPost
++ return exchange.ErrInvalidMapFiles
+
+## exchange-1030 adapters — written: ветки нет — ветка без полей
+internal/domain/exchange/module/adapters_comment.go
+- if err != nil || t == nil {
++ if err != nil {
+
+## exchange-1031 adapters — writeInput: файл комментариев не доходит до записи
+internal/domain/exchange/module/adapters.go
+- ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments, At: at,
++ ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, At: at,
+
+## exchange-1032 handler — postComment: поле не доходит до usecase
+internal/domain/exchange/delivery/http/handler_comments.go
+- ProjectID: in.ID, Slug: in.Map, Ref: in.Body.Ref, Field: in.Body.Field, Text: in.Body.Text, Seen: in.Body.SeenLoad,
++ ProjectID: in.ID, Slug: in.Map, Ref: in.Body.Ref, Text: in.Body.Text, Seen: in.Body.SeenLoad,
+
+## exchange-1033 handler — replyComment: номер ветки не доходит до usecase
+internal/domain/exchange/delivery/http/handler_comments.go
+- ProjectID: in.ID, Slug: in.Map, N: in.N, Text: in.Body.Text, Seen: in.Body.SeenLoad, RequestID: in.Body.RequestID,
++ ProjectID: in.ID, Slug: in.Map, N: 1, Text: in.Body.Text, Seen: in.Body.SeenLoad, RequestID: in.Body.RequestID,
+
+## exchange-1034 handler — setCommentState: состояние не доходит до usecase
+internal/domain/exchange/delivery/http/handler_comments.go
+- ProjectID: in.ID, Slug: in.Map, N: in.N, State: in.Body.State, Seen: in.Body.SeenLoad,
++ ProjectID: in.ID, Slug: in.Map, N: in.N, State: "открыт", Seen: in.Body.SeenLoad,
+
+## exchange-1035 usecase — fileKinds: файл комментариев пишет агент
+internal/domain/exchange/usecase_browse.go
+- "map.comments.yaml": {GroupMap, "comments", WriterApp},
++ "map.comments.yaml": {GroupMap, "comments", WriterAgent},
+
+## comment-130 entity — Delete: удалённую ветку удаляют снова
+internal/domain/comment/entity.go
+- func (t *Thread) Delete(by Stamp) error {
+- switch {
+- case t.Deleted != nil:
++ func (t *Thread) Delete(by Stamp) error {
++ switch {
++ case t.Deleted != nil && false:
+
+## comment-131 entity — Delete: удаление без подписи принято
+internal/domain/comment/entity.go
+- case !text(by.By) || moment(by.At).IsZero():
+- return fmt.Errorf("%w: deleted stamp not by the schema", ErrInvalidPost)
++ case moment(by.At).IsZero():
++ return fmt.Errorf("%w: deleted stamp not by the schema", ErrInvalidPost)
+
+## comment-132 entity — Delete: удаление без времени принято
+internal/domain/comment/entity.go
+- case !text(by.By) || moment(by.At).IsZero():
+- return fmt.Errorf("%w: deleted stamp not by the schema", ErrInvalidPost)
++ case !text(by.By):
++ return fmt.Errorf("%w: deleted stamp not by the schema", ErrInvalidPost)
+
+## comment-133 entity — Delete: отметка удаления не ставится
+internal/domain/comment/entity.go
+- t.Deleted = &by
++ t.Deleted = nil
+
+## comment-134 entity — HeadOf: удалённые открытые ветки в счёте
+internal/domain/comment/entity.go
+- if t.Deleted == nil && t.State == StateOpen {
++ if t.State == StateOpen {
+
+## comment-135 entity — HeadOf: решённые ветки в счёте
+internal/domain/comment/entity.go
+- if t.Deleted == nil && t.State == StateOpen {
++ if t.Deleted == nil {
+
+## comment-136 entity — HeadOf: время — последней ветки списка, а не последней перемены
+internal/domain/comment/entity.go
+- if h.ChangedAt == nil || t.UpdatedAt.After(*h.ChangedAt) {
++ if h.ChangedAt == nil || true {
+
+## comment-137 entity — HeadOf: время — первой перемены
+internal/domain/comment/entity.go
+- if h.ChangedAt == nil || t.UpdatedAt.After(*h.ChangedAt) {
++ if h.ChangedAt == nil || t.UpdatedAt.Before(*h.ChangedAt) {
+
+## comment-138 trusted — DeleteThread: удаление не записывается
+internal/domain/comment/trusted.go
+- if err := th.Delete(in.Stamp); err != nil {
+- return err
+- }
+- out = th
+- return t.d.Threads.Update(txCtx, th)
++ if err := th.Delete(in.Stamp); err != nil {
++ return err
++ }
++ out = th
++ return nil
+
+## comment-139 trusted — DeleteThread: отметка не по схеме записывается
+internal/domain/comment/trusted.go
+- if err := th.Delete(in.Stamp); err != nil {
++ if err := th.Delete(in.Stamp); err != nil && false {
+
+## comment-140 trusted — RestoreThread: ветки с номером нет — сбой, а не «не вернуть»
+internal/domain/comment/trusted.go
+- if i < 0 {
+- return ErrRestoreUnavailable
++ if i < 0 && false {
++ return ErrRestoreUnavailable
+
+## comment-141 trusted — RestoreThread: не удалённую ветку записывают снова
+internal/domain/comment/trusted.go
+- if out.Deleted == nil {
+- return nil
+- }
++ if out.Deleted == nil && false {
++ return nil
++ }
+
+## comment-142 trusted — RestoreThread: отметка удаления остаётся
+internal/domain/comment/trusted.go
+- out.Deleted = nil
++ out.Deleted = out.Deleted
+
+## comment-143 trusted — RestoreThread: возврат не записывается
+internal/domain/comment/trusted.go
+- return t.d.Threads.Update(txCtx, out)
++ return nil
+
+## comment-144 trusted — ThreadsHead: сбой хранилища — пустая сводка без ошибки
+internal/domain/comment/trusted.go
+- return Head{}, err
++ return Head{}, nil
+
+## comment-150 sql — DeleteMapThreads: замена стирает ветки чужой карты
+internal/domain/comment/infra/postgres/queries/thread.sql
+- DELETE FROM comment_threads WHERE project_id = $1 AND map_ref = $2;
++ DELETE FROM comment_threads WHERE project_id = $1 AND map_ref <> $2;
+
+## comment-151 sql — ListMapThreads: ветки чужой карты
+internal/domain/comment/infra/postgres/queries/thread.sql
+- WHERE project_id = $1 AND map_ref = $2
+- ORDER BY n;
++ WHERE project_id = $1 AND map_ref <> $2
++ ORDER BY n;
+
+## comment-152 sql — ListMapThreads: ветки не по номеру
+internal/domain/comment/infra/postgres/queries/thread.sql
+- ORDER BY n;
++ ORDER BY n DESC;
+
+## comment-153 sql — UpdateThread: запись без сверки версии
+internal/domain/comment/infra/postgres/queries/thread.sql
+- WHERE id = $1 AND version = $2
++ WHERE id = $1 AND (version = $2 OR TRUE)
+
+## comment-154 sql — UpdateThread: версия ветки не растёт
+internal/domain/comment/infra/postgres/queries/thread.sql
+- version = version + 1, updated_at = NOW()
++ version = version, updated_at = NOW()
+
+## comment-155 sql — GetCommentRequest: ключ запроса чужой карты
+internal/domain/comment/infra/postgres/queries/thread.sql
+- WHERE project_id = $1 AND map_ref = $2 AND request_id = $3;
++ WHERE project_id = $1 AND map_ref <> $2 AND request_id = $3;
+
+## exchange-1036 usecase — view: время перемены веток не в виде карты
+internal/domain/exchange/usecase.go
+- Tree: m.Tree, Comments: comments,
++ Tree: m.Tree, Comments: CommentsHead{Open: comments.Open},
+
+## exchange-1037 usecase — view: сбой сводки веток не останавливает
+internal/domain/exchange/usecase.go
+- comments, err := uc.d.Threads.Head(ctx, projectID, f.Slug)
+- if err != nil {
++ comments, err := uc.d.Threads.Head(ctx, projectID, f.Slug)
++ if err != nil && false {
+
+## exchange-1038 usecase — DeleteComment: отказ записи — успех
+internal/domain/exchange/usecase_comments.go
+- ProjectID: in.ProjectID, Slug: in.Slug, N: in.N, By: by, At: stamp(uc.d.Clock.Now()),
+- })
+- })
+- return err
++ ProjectID: in.ProjectID, Slug: in.Slug, N: in.N, By: by, At: stamp(uc.d.Clock.Now()),
++ })
++ })
++ _ = err
++ return nil
+
+## exchange-1039 usecase — DeleteComment: номер ветки не доходит
+internal/domain/exchange/usecase_comments.go
+- ProjectID: in.ProjectID, Slug: in.Slug, N: in.N, By: by, At: stamp(uc.d.Clock.Now()),
++ ProjectID: in.ProjectID, Slug: in.Slug, N: in.N + 1, By: by, At: stamp(uc.d.Clock.Now()),
+
+## exchange-1040 usecase — DeleteComment: подпись не доходит
+internal/domain/exchange/usecase_comments.go
+- ProjectID: in.ProjectID, Slug: in.Slug, N: in.N, By: by, At: stamp(uc.d.Clock.Now()),
++ ProjectID: in.ProjectID, Slug: in.Slug, N: in.N, By: "", At: stamp(uc.d.Clock.Now()),
+
+## exchange-1041 usecase — RestoreComment: номер ветки не доходит
+internal/domain/exchange/usecase_comments.go
+- return uc.d.Posts.Restore(ctx, in.ProjectID, in.Slug, in.N)
++ return uc.d.Posts.Restore(ctx, in.ProjectID, in.Slug, in.N+1)
+
+## exchange-1042 adapters — Head: сбой хранилища — пустая сводка без ошибки
+internal/domain/exchange/module/adapters_comment.go
+- return exchange.CommentsHead(h), err
++ return exchange.CommentsHead(h), nil
+
+## exchange-1043 adapters — Delete: подпись удаления не доходит
+internal/domain/exchange/module/adapters_comment.go
+- ProjectID: d.ProjectID, Slug: d.Slug, N: d.N, Stamp: comment.Stamp{By: d.By, At: d.At},
++ ProjectID: d.ProjectID, Slug: d.Slug, N: d.N, Stamp: comment.Stamp{By: d.At, At: d.At},
+
+## exchange-1044 adapters — Restore: номер ветки не доходит
+internal/domain/exchange/module/adapters_comment.go
+- return written(a.threads.RestoreThread(ctx, projectID, slug, n))
++ return written(a.threads.RestoreThread(ctx, projectID, slug, n+1))
+
+## exchange-1045 adapters — mapCommentErr: «не вернуть» доходит сбоем (500)
+internal/domain/exchange/module/adapters_comment.go
+- case errors.Is(err, comment.ErrRestoreUnavailable):
++ case errors.Is(err, comment.ErrRestoreUnavailable) && false:
+
+## exchange-1046 handler — deleteComment: seen_load не доходит до usecase
+internal/domain/exchange/delivery/http/handler_comments.go
+- seen = &in.SeenLoad
++ seen = nil
+
+## exchange-1047 handler — deleteComment: нет seen_load — нулевое время вместо «не загружали»
+internal/domain/exchange/delivery/http/handler_comments.go
+- if !in.SeenLoad.IsZero() {
++ if true || in.SeenLoad.IsZero() {
+
+## exchange-1048 handler — deleteComment: отказ — 204
+internal/domain/exchange/delivery/http/handler_comments.go
+- if err := h.uc.DeleteComment(ctx, exchange.CommentRefInput{ProjectID: in.ID, Slug: in.Map, N: in.N, Seen: seen}); err != nil {
++ if err := h.uc.DeleteComment(ctx, exchange.CommentRefInput{ProjectID: in.ID, Slug: in.Map, N: in.N, Seen: seen}); err != nil && false {
+
+## exchange-1049 handler — restoreComment: номер ветки не доходит до usecase
+internal/domain/exchange/delivery/http/handler_comments.go
+- t, err := h.uc.RestoreComment(ctx, exchange.CommentRefInput{ProjectID: in.ID, Slug: in.Map, N: in.N, Seen: in.Body.SeenLoad})
++ t, err := h.uc.RestoreComment(ctx, exchange.CommentRefInput{ProjectID: in.ID, Slug: in.Map, N: 1, Seen: in.Body.SeenLoad})
+
+## exchange-1050 dto — FromView: время перемены веток не в ответе getMap
+internal/domain/exchange/delivery/http/dto.go
+- v.Comments = ExchangeCommentsHeadView{Open: m.Comments.Open, ChangedAt: m.Comments.ChangedAt}
++ v.Comments = ExchangeCommentsHeadView{Open: m.Comments.Open}

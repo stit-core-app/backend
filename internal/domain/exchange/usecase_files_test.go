@@ -15,8 +15,8 @@ import (
 )
 
 // Файлы карт, которые отстают от базы, догоняют её по одной, каждая — своей транзакцией под замком папки: карта и
-// файл правок из базы, время записи — часов. Отказ карты — в лог, остальные карты пишутся; карта, чьи файлы изменили
-// мимо приложения, — предупреждение в логе.
+// файлы правок и комментариев из базы, время записи — часов. Отказ карты — в лог, остальные карты пишутся; карта, чьи
+// файлы изменили мимо приложения, — предупреждение в логе.
 func TestWriteBehindMaps(t *testing.T) {
 	t.Parallel()
 	rec := logtest.Capture()
@@ -29,11 +29,15 @@ func TestWriteBehindMaps(t *testing.T) {
 	begin := m.folders.EXPECT().BeginFilesWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(true, nil).Once()
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once().NotBefore(begin)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return([]byte("context: 1\n"), nil).Once().NotBefore(begin)
-	m.folders.EXPECT().WriteFiles(mock.MatchedBy(pgkit.InTx), "p1", "clinic", edited, []byte("context: 1\n"), now).Return(true, nil).Once()
+	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return([]byte("comments: []\n"), nil).Once().NotBefore(begin)
+	m.folders.EXPECT().WriteFiles(mock.MatchedBy(pgkit.InTx), "p1", "clinic", exchange.MapExport{
+		Source: edited, Changes: []byte("context: 1\n"), Comments: []byte("comments: []\n"),
+	}, now).Return(true, nil).Once()
 	m.folders.EXPECT().BeginFilesWrite(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(true, nil).Once()
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(&exchange.Map{Source: []byte("xpm: 4\n")}, nil).Once()
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(nil, nil).Once()
-	m.folders.EXPECT().WriteFiles(mock.MatchedBy(pgkit.InTx), "p2", "zeta", []byte("xpm: 4\n"), []byte(nil), now).Return(false, nil).Once()
+	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(nil, nil).Once()
+	m.folders.EXPECT().WriteFiles(mock.MatchedBy(pgkit.InTx), "p2", "zeta", exchange.MapExport{Source: []byte("xpm: 4\n")}, now).Return(false, nil).Once()
 
 	require.NoError(t, uc.WriteBehindMaps(context.Background()))
 
@@ -70,11 +74,18 @@ func TestWriteBehindMaps_Fails(t *testing.T) {
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		},
+		"comments file": func(m ucMocks) {
+			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(true, nil).Once()
+			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once()
+			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
+		},
 		"write": func(m ucMocks) {
 			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(true, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
-			m.folders.EXPECT().WriteFiles(mock.Anything, "p1", "clinic", edited, []byte("context: 1\n"), now).Return(false, failure).Once()
+			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+			m.folders.EXPECT().WriteFiles(mock.Anything, "p1", "clinic", exchange.MapExport{Source: edited, Changes: []byte("context: 1\n")}, now).Return(false, failure).Once()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

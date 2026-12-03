@@ -34,14 +34,15 @@ func overwriteReads(m ucMocks, disk []exchange.DiskFile, base []exchange.Change)
 	lock := m.folders.EXPECT().BeginFilesWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(false, nil).Once()
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(baseChanges, nil).Once().NotBefore(lock)
+	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
 	m.folders.EXPECT().Files(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(disk, nil).Once().NotBefore(lock)
 	m.journal.EXPECT().FileJournal(mock.MatchedBy(pgkit.InTx), "p1", "clinic", baseChanges).
 		Return(&exchange.FileJournal{Changes: []exchange.Change{agentChange}}, nil).Once()
 	m.journal.EXPECT().Changes(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(base, nil).Once()
 }
 
-// Показ: файл слоя, изменённый руками, заменится — его содержимое пропадёт; файл правок уже такой; комментарии
-// кабинет не пишет. Файлы не трогаются.
+// Показ: файл слоя, изменённый руками, заменится — его содержимое пропадёт; файл правок уже такой; веток в базе нет —
+// файл комментариев не пишут. Файлы не трогаются.
 func TestOverwriteMapFiles_Preview(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -57,6 +58,32 @@ func TestOverwriteMapFiles_Preview(t *testing.T) {
 	}}, got)
 }
 
+// Показ карты с ветками в базе: файл комментариев, изменённый руками, заменится ветками базы, а пропавший — появится.
+func TestOverwriteMapFiles_PreviewComments(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		disk exchange.DiskFile
+		want string
+	}{
+		{exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.comments.yaml", Data: []byte("# руками\n")}, SHA256: "bb"}, exchange.FileReplace},
+		{exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.comments.yaml", Absent: true}}, exchange.FileCreate},
+	} {
+		uc, m := newUC(t)
+		m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(true, nil).Once()
+		m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
+		m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+		m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("comments: []\n"), nil).Once()
+		m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return([]exchange.DiskFile{
+			{File: exchange.File{Name: "docs/xpm/clinic/map.yaml", Data: baseSource}, SHA256: "aa"}, tc.disk,
+		}, nil).Once()
+
+		got, err := uc.OverwriteMapFiles(identitytest.Admin("a1"), exchange.OverwriteMapFilesInput{ProjectID: "p1", Slug: "clinic"})
+
+		require.NoError(t, err)
+		require.Equal(t, []string{exchange.FileSame, tc.want}, []string{got.Files[0].State, got.Files[1].State})
+	}
+}
+
 // Показ карты без журнала в базе: файла правок нет — его и не пишут; файла слоя нет — он появится.
 func TestOverwriteMapFiles_PreviewNoJournal(t *testing.T) {
 	t.Parallel()
@@ -64,6 +91,7 @@ func TestOverwriteMapFiles_PreviewNoJournal(t *testing.T) {
 	m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(true, nil).Once()
 	m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 	m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+	m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 	m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return([]exchange.DiskFile{
 		{File: exchange.File{Name: "docs/xpm/clinic/map.yaml", Absent: true}},
 		{File: exchange.File{Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}},
@@ -82,7 +110,7 @@ func TestOverwriteMapFiles_Confirm(t *testing.T) {
 	uc, m := newUC(t)
 	overwriteReads(m, overwriteDisk(), []exchange.Change{agentChange})
 	seen := []exchange.Fingerprint{{Name: "docs/xpm/clinic/map.yaml", SHA256: "aa"}}
-	m.folders.EXPECT().OverwriteFiles(mock.MatchedBy(pgkit.InTx), "p1", "clinic", baseSource, baseChanges, seen, now).Return(nil).Once()
+	m.folders.EXPECT().OverwriteFiles(mock.MatchedBy(pgkit.InTx), "p1", "clinic", exchange.MapExport{Source: baseSource, Changes: baseChanges}, seen, now).Return(nil).Once()
 
 	got, err := uc.OverwriteMapFiles(identitytest.Admin("a1"), exchange.OverwriteMapFilesInput{
 		ProjectID: "p1", Slug: "clinic", Confirm: true, Seen: seen,
@@ -135,12 +163,14 @@ func TestOverwriteMapFiles_Refused(t *testing.T) {
 			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(false, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
+			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 			m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(nil, exchange.ErrStrategyUnavailable).Once()
 		}, exchange.ErrStrategyUnavailable},
 		{"unreadable changes file", identitytest.Admin("a1"), in, func(m ucMocks) {
 			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(false, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
+			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 			m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(overwriteDisk(), nil).Once()
 			m.journal.EXPECT().FileJournal(mock.Anything, "p1", "clinic", baseChanges).Return(nil, exchange.ErrInvalidMapFiles).Once()
 		}, exchange.ErrInvalidMapFiles},
@@ -148,6 +178,7 @@ func TestOverwriteMapFiles_Refused(t *testing.T) {
 			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(false, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
+			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 			m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(overwriteDisk(), nil).Once()
 			m.journal.EXPECT().FileJournal(mock.Anything, "p1", "clinic", baseChanges).
 				Return(&exchange.FileJournal{Changes: []exchange.Change{agentChange}}, nil).Once()
@@ -157,7 +188,7 @@ func TestOverwriteMapFiles_Refused(t *testing.T) {
 			ProjectID: "p1", Slug: "clinic", Confirm: true, Seen: []exchange.Fingerprint{{Name: "docs/xpm/clinic/map.yaml"}},
 		}, func(m ucMocks) {
 			overwriteReads(m, overwriteDisk(), []exchange.Change{agentChange})
-			m.folders.EXPECT().OverwriteFiles(mock.Anything, "p1", "clinic", baseSource, baseChanges, mock.Anything, now).Return(exchange.ErrPreviewStale).Once()
+			m.folders.EXPECT().OverwriteFiles(mock.Anything, "p1", "clinic", exchange.MapExport{Source: baseSource, Changes: baseChanges}, mock.Anything, now).Return(exchange.ErrPreviewStale).Once()
 		}, exchange.ErrPreviewStale},
 	}
 	for _, tc := range cases {

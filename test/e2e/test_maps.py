@@ -302,6 +302,70 @@ def test_map_comments(admin: Api) -> None:
 
 
 @pytest.mark.e2e
+def test_map_comment_writes(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    seen = view["folder"]["loaded"]["at"]
+    post = {
+        "ref": "xpm:point:clinic/1",
+        "field": "name",
+        "text": "Кто звонит пациенту?",
+        "seen_load": seen,
+        "request_id": str(uuid.uuid4()),
+    }
+
+    posted = admin.expect("POST", f"{path}/comments", json=post, expected=200).json()["data"]
+    assert posted["state"] == "открыт" and posted["replies"] == 0
+    again = admin.expect("POST", f"{path}/comments", json=post, expected=200).json()["data"]
+    assert again == posted
+    n = posted["id"]
+    reply = {"text": "Колл-центр", "seen_load": seen, "request_id": str(uuid.uuid4())}
+    replied = admin.expect("POST", f"{path}/comments/{n}/posts", json=reply, expected=200)
+    assert replied.json()["data"]["replies"] == 1
+    resolve = {"state": "решён", "seen_load": seen}
+    resolved = admin.expect("POST", f"{path}/comments/{n}/state", json=resolve, expected=200)
+    assert resolved.json()["data"]["resolved"]["by"]
+    twice = admin.expect("POST", f"{path}/comments/{n}/state", json=resolve, expected=409).json()
+    assert twice["code"] == "COMMENT_ALREADY_RESOLVED"
+
+    absent = {**post, "ref": "xpm:point:clinic/zz", "request_id": str(uuid.uuid4())}
+    refused = admin.expect("POST", f"{path}/comments", json=absent, expected=422).json()
+    assert refused["code"] == "COMMENT_INVALID_POST"
+    other = {**reply, "request_id": str(uuid.uuid4())}
+    missing = admin.expect("POST", f"{path}/comments/999/posts", json=other, expected=404).json()
+    assert missing["code"] == "COMMENT_NOT_FOUND"
+    blind = {**post, "seen_load": None, "request_id": str(uuid.uuid4())}
+    stale = admin.expect("POST", f"{path}/comments", json=blind, expected=409).json()
+    assert stale["code"] == "EXCHANGE_MAP_VIEW_STALE"
+
+    listed = admin.expect("GET", f"{path}/comments", expected=200).json()["data"]
+    assert [t["id"] for t in listed["threads"] if t["state"] == "решён"] == [n]
+    after = admin.expect("GET", path, expected=200).json()["data"]
+    assert after["version"] == view["version"], "comments do not touch the journal"
+    tree = admin.expect("GET", f"{path}/files", expected=200).json()["data"]
+    files = {f["name"]: f for group in tree["groups"] for f in group["files"]}
+    assert files["map.comments.yaml"]["writer"] == "app"
+    assert files["map.comments.yaml"]["state"] == "written"
+    one = admin.expect("GET", f"{path}/files/map.comments.yaml", expected=200).json()["data"]
+    assert "Колл-центр" in one["text"] and "state: решён" in one["text"]
+    assert after["comments"]["open"] == view["comments"]["open"], "the new thread is resolved"
+    assert after["comments"]["changed_at"] != view["comments"]["changed_at"]
+
+    gone = f"{path}/comments/{n}?{urlencode({'seen_load': seen})}"
+    assert not admin.expect("DELETE", gone, expected=204).content
+    left = admin.expect("GET", f"{path}/comments", expected=200).json()["data"]
+    assert n not in [t["id"] for t in left["threads"]]
+    assert admin.expect("DELETE", gone, expected=404).json()["code"] == "COMMENT_NOT_FOUND"
+    undo = {"seen_load": seen}
+    back = admin.expect("POST", f"{path}/comments/{n}/restore", json=undo, expected=200)
+    assert back.json()["data"]["id"] == n and back.json()["data"]["replies"] == 1
+    kept = admin.expect("GET", f"{path}/files/map.comments.yaml", expected=200).json()["data"]
+    assert "Колл-центр" in kept["text"]
+
+
+@pytest.mark.e2e
 def test_load_map_folder(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)

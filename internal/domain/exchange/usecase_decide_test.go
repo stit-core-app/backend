@@ -42,7 +42,7 @@ var (
 func arrangeDecide(m ucMocks, hash string, loaded *exchange.Stamp) {
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, baseSource, baseChanges).Return(loaded, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(loaded, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, hash).Return(nil, nil).Once()
 	m.journal.EXPECT().Journal(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(collision, nil).Once()
 }
@@ -142,7 +142,7 @@ func TestDecideMapChange_Replayed(t *testing.T) {
 	done := &exchange.EditMapOutput{N: 8, Items: placedOf(confirmed...), Version: 8, Replayed: true}
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 	arrangeLock(m)
-	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+	m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 	m.changes.EXPECT().Recorded(mock.MatchedBy(pgkit.InTx), "p1", "clinic", requestID, confirmHash).Return(done, nil).Once()
 	arrangePlaced(m, confirmed)
 
@@ -231,18 +231,18 @@ func TestDecideMapChange_Fails(t *testing.T) {
 		{"folder gate", func(_ *testing.T, m ucMocks) {
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, exchange.ErrStaleView).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, exchange.ErrStaleView).Once()
 		}, exchange.ErrStaleView},
 		{"request", func(_ *testing.T, m ucMocks) {
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, confirmHash).Return(nil, exchange.ErrRequestReused).Once()
 		}, exchange.ErrRequestReused},
 		{"journal", func(_ *testing.T, m ucMocks) {
 			m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
 			arrangeLock(m)
-			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, baseSource, baseChanges).Return(nil, nil).Once()
+			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, exchange.MapExport{Source: baseSource, Changes: baseChanges}).Return(nil, nil).Once()
 			m.changes.EXPECT().Recorded(mock.Anything, "p1", "clinic", requestID, confirmHash).Return(nil, nil).Once()
 			m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		}, failure},

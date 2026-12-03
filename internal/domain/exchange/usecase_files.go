@@ -23,18 +23,19 @@ func (uc *Usecase) writeFiles(ctx context.Context, projectID, slug string) {
 	}
 }
 
-// mapFiles — под замком папки: файлы отстают от базы — карта и файл правок из базы и map.md ложатся в папку проекта.
+// mapFiles — под замком папки: файлы отстают от базы — карта, файлы правок и комментариев из базы и map.md ложатся в
+// папку проекта.
 func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
 	return uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		behind, err := uc.d.Folders.BeginFilesWrite(txCtx, projectID, slug)
 		if err != nil || !behind {
 			return err
 		}
-		source, changes, err := uc.export(txCtx, projectID, slug)
+		files, err := uc.export(txCtx, projectID, slug)
 		if err != nil {
 			return err
 		}
-		written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, source, changes, uc.d.Clock.Now())
+		written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, files, uc.d.Clock.Now())
 		switch {
 		case err != nil:
 		case written:
@@ -46,16 +47,20 @@ func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
 	})
 }
 
-// export — карта slug проекта и файл правок её журнала из базы, как они ложатся в файлы карты; журнала нет — файла
-// правок nil.
-func (uc *Usecase) export(ctx context.Context, projectID, slug string) ([]byte, []byte, error) {
+// export — карта slug проекта, файл правок её журнала и файл комментариев из базы, как они ложатся в файлы карты;
+// журнала или веток нет — такого файла nil.
+func (uc *Usecase) export(ctx context.Context, projectID, slug string) (MapExport, error) {
 	m, err := uc.d.MapRead.Map(ctx, projectID, slug)
 	if err != nil {
-		return nil, nil, err
+		return MapExport{}, err
 	}
 	changes, err := uc.d.Changes.File(ctx, projectID, slug)
 	if err != nil {
-		return nil, nil, err
+		return MapExport{}, err
 	}
-	return m.Source, changes, nil
+	comments, err := uc.d.Posts.File(ctx, projectID, slug)
+	if err != nil {
+		return MapExport{}, err
+	}
+	return MapExport{Source: m.Source, Changes: changes, Comments: comments}, nil
 }

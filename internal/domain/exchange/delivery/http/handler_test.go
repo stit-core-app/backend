@@ -159,6 +159,7 @@ func TestListMaps_Default(t *testing.T) {
 func TestGetMap_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
+	changed := time.Date(2026, 12, 3, 5, 0, 0, 500000000, time.UTC)
 	uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(&exchange.MapView{
 		Summary: clinic, Source: []byte("xpm: 4\n"), Tree: map[string]any{"xpm": 4, "map": map[string]any{"name": "Запись к врачу"}},
 		Order: exchange.Order{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{}, Corridors: []string{}},
@@ -169,7 +170,8 @@ func TestGetMap_OK(t *testing.T) {
 				Current:    json.RawMessage(`"Записаться к врачу"`), Behind: &exchange.ChangeStamp{N: 3, By: "Аналитик", At: "2026-11-29T15:00:00+03:00"},
 			}},
 		}},
-		Locked: []string{"xpm:point:clinic/1"},
+		Locked:   []string{"xpm:point:clinic/1"},
+		Comments: exchange.CommentsHead{Open: 2, ChangedAt: &changed},
 	}, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic")
@@ -180,7 +182,7 @@ func TestGetMap_OK(t *testing.T) {
 		`"pending":[{"n":4,"at":"2026-11-29T15:10:00+03:00","by":"Врач","action":"rename","state":"столкновение","refs":["xpm:point:clinic/1"],`+
 		`"items":[{"ref":"xpm:point:clinic/1","field":"name","op":"изменение","before":"Хочу","after":"Записаться","current":"Записаться к врачу",`+
 		`"change":{"n":3,"by":"Аналитик","at":"2026-11-29T15:00:00+03:00"}}]}],`+
-		`"locked":["xpm:point:clinic/1"]}}`, resp.Body.String())
+		`"locked":["xpm:point:clinic/1"],"comments":{"open":2,"changed_at":"2026-12-03T05:00:00.5Z"}}}`, resp.Body.String())
 }
 
 func TestReadMaps_Errors(t *testing.T) {

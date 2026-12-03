@@ -23,6 +23,11 @@ type Usecase interface {
 	GetMapFile(ctx context.Context, projectID, slug, name string) (*exchange.MapFileContent, error)
 	ListMapChanges(ctx context.Context, projectID, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error)
 	ListMapComments(ctx context.Context, projectID, slug string, filter exchange.CommentFilter) (*exchange.MapComments, error)
+	PostComment(ctx context.Context, in exchange.PostCommentInput) (*exchange.CommentThread, error)
+	ReplyComment(ctx context.Context, in exchange.ReplyCommentInput) (*exchange.CommentThread, error)
+	SetCommentState(ctx context.Context, in exchange.CommentStateInput) (*exchange.CommentThread, error)
+	DeleteComment(ctx context.Context, in exchange.CommentRefInput) error
+	RestoreComment(ctx context.Context, in exchange.CommentRefInput) (*exchange.CommentThread, error)
 	LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)
 }
 
@@ -200,6 +205,64 @@ func Register(api huma.API, h *Handler) {
 			"ответов, и element_removed: элемента на карте нет, ветка остаётся, пока её не решат. Удалённых веток в ответе " +
 			"нет. Только чтение.",
 	})), h.listMapComments)
+
+	huma.Register(api, postCommentErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "postComment",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/comments",
+		Tags:        []string{"maps"},
+		Summary:     "Новая ветка комментариев",
+		Description: "Ветка у элемента карты, карты целиком (xpm:map:<карта>) или подготовки (xpm:prep:<карта>); у линии " +
+			"и барьера — у их точки. Элемент — на карте или в неразобранной правке агента, иначе 422 COMMENT_INVALID_POST; " +
+			"field — поле первого уровня схемы вида. Номер — следующий в карте, удалённые номера не выдаются. Подпись — из " +
+			"настроек кабинета, у сессии агента — «агент». Ворота — как у editMap по seen_load: только для чтения, вид " +
+			"устарел, файлы изменились мимо кабинета — 409. Журнал правок и версия карты не меняются, на устойчивой карте " +
+			"комментарии пишутся; файл map.comments.yaml догоняет базу после записи. Повтор request_id с тем же телом " +
+			"отдаёт ту же ветку.",
+	})), h.postComment)
+
+	huma.Register(api, replyCommentErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "replyComment",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/comments/{n}/posts",
+		Tags:        []string{"maps"},
+		Summary:     "Ответ в ветку комментариев",
+		Description: "Запись в конец ветки n, и ветки элемента, которого на карте уже нет. Время записи не раньше " +
+			"прошлой. Подпись, ворота и файл — как у postComment; повтор request_id с тем же телом отдаёт ту же ветку.",
+	})), h.replyComment)
+
+	huma.Register(api, setCommentStateErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "setCommentState",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/comments/{n}/state",
+		Tags:        []string{"maps"},
+		Summary:     "Решить ветку или открыть снова",
+		Description: "решён — у ветки отметка resolved: подпись и время записи; открыт — отметка снимается. Ветка уже в " +
+			"этом состоянии — 409 COMMENT_ALREADY_RESOLVED или COMMENT_NOT_RESOLVED. Ворота и файл — как у postComment.",
+	})), h.setCommentState)
+
+	huma.Register(api, deleteCommentErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID:   "deleteComment",
+		Method:        http.MethodDelete,
+		Path:          "/api/projects/{id}/maps/{map}/comments/{n}",
+		Tags:          []string{"maps"},
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Удалить ветку комментариев",
+		Description: "Ветка уходит из листа и файла map.comments.yaml, её номер снова не выдаётся; вернуть — " +
+			"restoreComment, пока карту не загрузили из файлов. Ветки нет или она уже удалена — 404 COMMENT_NOT_FOUND. " +
+			"seen_load — в строке запроса. Подпись, ворота и файл — как у postComment.",
+	})), h.deleteComment)
+
+	huma.Register(api, restoreCommentErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "restoreComment",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/comments/{n}/restore",
+		Tags:        []string{"maps"},
+		Summary:     "Вернуть удалённую ветку",
+		Description: "Удалённая ветка возвращается с тем же номером и записями («Отменить» после удаления); не " +
+			"удалённая — как есть. Карту после удаления загрузили из файлов — удалённых веток в базе нет: 409 " +
+			"COMMENT_RESTORE_UNAVAILABLE. Подпись, ворота и файл — как у postComment.",
+	})), h.restoreComment)
 }
 
 func (h *Handler) listMapChanges(ctx context.Context, in *ExchangeMapChangesInput) (*ExchangeMapChangesOutput, error) {
@@ -367,6 +430,11 @@ var (
 	pendingElementRule   = httpkit.ErrorRule{Err: exchange.ErrPendingElementChanged, Status: http.StatusConflict, Code: "EXCHANGE_PENDING_ELEMENT_CHANGED", Detail: "В файлах мимо журнала изменён элемент неразобранной правки агента. Верните элемент в файлах или разберите правку и загрузите карту снова."}
 	pendingOrderRule     = httpkit.ErrorRule{Err: exchange.ErrPendingOrderChanged, Status: http.StatusConflict, Code: "EXCHANGE_PENDING_ORDER_CHANGED", Detail: "В файлах мимо журнала переставлены дорожки, а неразобранная правка агента их тоже переставляет. Верните порядок в файлах или разберите правку и загрузите карту снова."}
 	loadStaleRule        = httpkit.ErrorRule{Err: exchange.ErrLoadPreviewStale, Status: http.StatusConflict, Code: "EXCHANGE_LOAD_PREVIEW_STALE", Detail: "Файлы карты изменились после показа загрузки или показа не было. Покажите загрузку снова и подтвердите то, что увидели."}
+	commentNotFoundRule  = httpkit.ErrorRule{Err: exchange.ErrCommentNotFound, Status: http.StatusNotFound, Code: "COMMENT_NOT_FOUND", Detail: "Ветки комментариев с таким номером в карте нет или её удалили. Обновите комментарии карты."}
+	invalidPostRule      = httpkit.ErrorRule{Err: exchange.ErrInvalidPost, Status: http.StatusUnprocessableEntity, Code: "COMMENT_INVALID_POST", Detail: "Комментарий не записан: пустой текст, адрес не этой карты, элемента на карте нет или поле не из схемы его вида."}
+	alreadyResolvedRule  = httpkit.ErrorRule{Err: exchange.ErrAlreadyResolved, Status: http.StatusConflict, Code: "COMMENT_ALREADY_RESOLVED", Detail: "Ветка уже решена. Обновите комментарии карты."}
+	notResolvedRule      = httpkit.ErrorRule{Err: exchange.ErrNotResolved, Status: http.StatusConflict, Code: "COMMENT_NOT_RESOLVED", Detail: "Ветка уже открыта. Обновите комментарии карты."}
+	restoreGoneRule      = httpkit.ErrorRule{Err: exchange.ErrRestoreUnavailable, Status: http.StatusConflict, Code: "COMMENT_RESTORE_UNAVAILABLE", Detail: "Ветку не вернуть: карту загрузили из файлов, удалённых веток в базе больше нет."}
 	brokenReferenceRule  = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
@@ -375,7 +443,8 @@ var (
 		readOnlyRule, filesDivergedRule, staleViewRule, invalidEditRule, elementNotFoundRule, idTakenRule, nothingChangedRule,
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
 		overwriteDeniedRule, previewStaleRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule, loadStaleRule,
-		fileNotFoundRule, unreadableFileRule, authgate.ForbiddenRule)
+		fileNotFoundRule, unreadableFileRule, commentNotFoundRule, invalidPostRule, alreadyResolvedRule, notResolvedRule,
+		restoreGoneRule, authgate.ForbiddenRule)
 
 	loadMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, noSignatureRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule,
@@ -391,6 +460,20 @@ var (
 		authgate.ForbiddenRule)
 	listMapCommentsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, invalidFilesRule, formatRule,
 		authgate.ForbiddenRule)
+	postCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
+		requestIDRule, requestReusedRule, noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule,
+		invalidPostRule, authgate.ForbiddenRule)
+	replyCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
+		requestIDRule, requestReusedRule, noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule,
+		invalidPostRule, authgate.ForbiddenRule)
+	setCommentStateErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
+		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule, invalidPostRule,
+		alreadyResolvedRule, notResolvedRule, authgate.ForbiddenRule)
+	deleteCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
+		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, commentNotFoundRule, invalidPostRule,
+		authgate.ForbiddenRule)
+	restoreCommentErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
+		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, restoreGoneRule, authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	editMapErrors  = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,

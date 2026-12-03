@@ -46,7 +46,9 @@ func TestProjectAdapter_BeginWrite(t *testing.T) {
 			return f.Revision == 1 && f.Sync == project.SyncBehind
 		})).Return(nil).Once()
 
-		got, err := a.BeginWrite(pgkit.WithTestTx(context.Background()), "p1", "clinic", seen, disk[0].Data, disk[1].Data)
+		got, err := a.BeginWrite(pgkit.WithTestTx(context.Background()), "p1", "clinic", seen, exchange.MapExport{
+			Source: disk[0].Data, Changes: disk[1].Data,
+		})
 
 		require.NoError(t, err)
 		if stamp == nil {
@@ -82,17 +84,17 @@ func TestProjectAdapter_BeginWriteErrors(t *testing.T) {
 	require.Equal(t, failure, mapWriteErr(failure))
 
 	a, _ := newProjectPorts(t)
-	_, err := a.BeginWrite(context.Background(), "p1", "Clinic!", nil, nil, nil)
+	_, err := a.BeginWrite(context.Background(), "p1", "Clinic!", nil, exchange.MapExport{})
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 
-// Запись файлов — под замком папки в транзакции вызывающего: пора ли писать, запись карты и файла правок из базы со
-// временем записи и map.md утилиты, перечень отстающих папок по проекту и карте.
+// Запись файлов — под замком папки в транзакции вызывающего: пора ли писать, запись карты, файлов комментариев и
+// правок из базы со временем записи и map.md утилиты, перечень отстающих папок по проекту и карте.
 func TestProjectAdapter_Files(t *testing.T) {
 	t.Parallel()
 	a, m := newProjectPorts(t)
 	at := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
-	source, changes := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n")
+	source, changes, comments := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n"), []byte("comments: []\n")
 	disk := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
 	behind := &project.MapFolder{
 		ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints(disk), Revision: 1, Sync: project.SyncBehind,
@@ -102,11 +104,12 @@ func TestProjectAdapter_Files(t *testing.T) {
 	m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(acme, nil).Once()
 	m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic").Return(disk, nil).Once()
 	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), "/projects/acme", []string{
-		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md",
+		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md",
 	}, at.Add(-time.Hour)).Return(nil).Once()
 	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic", source).Return([]byte("# правка\n"), nil).Once()
 	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), "/projects/acme", []project.MapFile{
 		{Name: "docs/xpm/clinic/map.yaml", Data: source},
+		{Name: "docs/xpm/clinic/map.comments.yaml", Data: comments},
 		{Name: "docs/xpm/clinic/map.changes.yaml", Data: changes},
 		{Name: "docs/xpm/clinic/map.md", Data: []byte("# правка\n")},
 	}, project.Fingerprints(disk)).Return(nil).Once()
@@ -117,7 +120,7 @@ func TestProjectAdapter_Files(t *testing.T) {
 	due, err := a.BeginFilesWrite(ctx, "p1", "clinic")
 	require.NoError(t, err)
 	require.True(t, due)
-	written, err := a.WriteFiles(ctx, "p1", "clinic", source, changes, at)
+	written, err := a.WriteFiles(ctx, "p1", "clinic", exchange.MapExport{Source: source, Changes: changes, Comments: comments}, at)
 	require.NoError(t, err)
 	require.True(t, written)
 
@@ -143,7 +146,7 @@ func TestProjectAdapter_FilesErrors(t *testing.T) {
 	a, _ := newProjectPorts(t)
 	_, err := a.BeginFilesWrite(context.Background(), "p1", "Clinic!")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
-	_, err = a.WriteFiles(context.Background(), "p1", "Clinic!", nil, nil, time.Time{})
+	_, err = a.WriteFiles(context.Background(), "p1", "Clinic!", exchange.MapExport{}, time.Time{})
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 

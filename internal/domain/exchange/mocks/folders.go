@@ -112,8 +112,8 @@ func (_c *MockFolders_BeginFilesWrite_Call) RunAndReturn(run func(ctx context.Co
 }
 
 // BeginWrite provides a mock function for the type MockFolders
-func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug string, seen *time.Time, source []byte, changes []byte) (*exchange.Stamp, error) {
-	ret := _mock.Called(ctx, projectID, slug, seen, source, changes)
+func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug string, seen *time.Time, files exchange.MapExport) (*exchange.Stamp, error) {
+	ret := _mock.Called(ctx, projectID, slug, seen, files)
 
 	if len(ret) == 0 {
 		panic("no return value specified for BeginWrite")
@@ -121,18 +121,18 @@ func (_mock *MockFolders) BeginWrite(ctx context.Context, projectID string, slug
 
 	var r0 *exchange.Stamp
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time, []byte, []byte) (*exchange.Stamp, error)); ok {
-		return returnFunc(ctx, projectID, slug, seen, source, changes)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time, exchange.MapExport) (*exchange.Stamp, error)); ok {
+		return returnFunc(ctx, projectID, slug, seen, files)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time, []byte, []byte) *exchange.Stamp); ok {
-		r0 = returnFunc(ctx, projectID, slug, seen, source, changes)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *time.Time, exchange.MapExport) *exchange.Stamp); ok {
+		r0 = returnFunc(ctx, projectID, slug, seen, files)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*exchange.Stamp)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *time.Time, []byte, []byte) error); ok {
-		r1 = returnFunc(ctx, projectID, slug, seen, source, changes)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *time.Time, exchange.MapExport) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, seen, files)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -149,13 +149,12 @@ type MockFolders_BeginWrite_Call struct {
 //   - projectID string
 //   - slug string
 //   - seen *time.Time
-//   - source []byte
-//   - changes []byte
-func (_e *MockFolders_Expecter) BeginWrite(ctx interface{}, projectID interface{}, slug interface{}, seen interface{}, source interface{}, changes interface{}) *MockFolders_BeginWrite_Call {
-	return &MockFolders_BeginWrite_Call{Call: _e.mock.On("BeginWrite", ctx, projectID, slug, seen, source, changes)}
+//   - files exchange.MapExport
+func (_e *MockFolders_Expecter) BeginWrite(ctx interface{}, projectID interface{}, slug interface{}, seen interface{}, files interface{}) *MockFolders_BeginWrite_Call {
+	return &MockFolders_BeginWrite_Call{Call: _e.mock.On("BeginWrite", ctx, projectID, slug, seen, files)}
 }
 
-func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, projectID string, slug string, seen *time.Time, source []byte, changes []byte)) *MockFolders_BeginWrite_Call {
+func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, projectID string, slug string, seen *time.Time, files exchange.MapExport)) *MockFolders_BeginWrite_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -173,13 +172,9 @@ func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, project
 		if args[3] != nil {
 			arg3 = args[3].(*time.Time)
 		}
-		var arg4 []byte
+		var arg4 exchange.MapExport
 		if args[4] != nil {
-			arg4 = args[4].([]byte)
-		}
-		var arg5 []byte
-		if args[5] != nil {
-			arg5 = args[5].([]byte)
+			arg4 = args[4].(exchange.MapExport)
 		}
 		run(
 			arg0,
@@ -187,7 +182,6 @@ func (_c *MockFolders_BeginWrite_Call) Run(run func(ctx context.Context, project
 			arg2,
 			arg3,
 			arg4,
-			arg5,
 		)
 	})
 	return _c
@@ -198,7 +192,7 @@ func (_c *MockFolders_BeginWrite_Call) Return(stamp *exchange.Stamp, err error) 
 	return _c
 }
 
-func (_c *MockFolders_BeginWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, seen *time.Time, source []byte, changes []byte) (*exchange.Stamp, error)) *MockFolders_BeginWrite_Call {
+func (_c *MockFolders_BeginWrite_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, seen *time.Time, files exchange.MapExport) (*exchange.Stamp, error)) *MockFolders_BeginWrite_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -550,16 +544,16 @@ func (_c *MockFolders_Loaded_Call) RunAndReturn(run func(ctx context.Context, pr
 }
 
 // OverwriteFiles provides a mock function for the type MockFolders
-func (_mock *MockFolders) OverwriteFiles(ctx context.Context, projectID string, slug string, source []byte, changes []byte, seen []exchange.Fingerprint, at time.Time) error {
-	ret := _mock.Called(ctx, projectID, slug, source, changes, seen, at)
+func (_mock *MockFolders) OverwriteFiles(ctx context.Context, projectID string, slug string, files exchange.MapExport, seen []exchange.Fingerprint, at time.Time) error {
+	ret := _mock.Called(ctx, projectID, slug, files, seen, at)
 
 	if len(ret) == 0 {
 		panic("no return value specified for OverwriteFiles")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, []exchange.Fingerprint, time.Time) error); ok {
-		r0 = returnFunc(ctx, projectID, slug, source, changes, seen, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.MapExport, []exchange.Fingerprint, time.Time) error); ok {
+		r0 = returnFunc(ctx, projectID, slug, files, seen, at)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -575,15 +569,14 @@ type MockFolders_OverwriteFiles_Call struct {
 //   - ctx context.Context
 //   - projectID string
 //   - slug string
-//   - source []byte
-//   - changes []byte
+//   - files exchange.MapExport
 //   - seen []exchange.Fingerprint
 //   - at time.Time
-func (_e *MockFolders_Expecter) OverwriteFiles(ctx interface{}, projectID interface{}, slug interface{}, source interface{}, changes interface{}, seen interface{}, at interface{}) *MockFolders_OverwriteFiles_Call {
-	return &MockFolders_OverwriteFiles_Call{Call: _e.mock.On("OverwriteFiles", ctx, projectID, slug, source, changes, seen, at)}
+func (_e *MockFolders_Expecter) OverwriteFiles(ctx interface{}, projectID interface{}, slug interface{}, files interface{}, seen interface{}, at interface{}) *MockFolders_OverwriteFiles_Call {
+	return &MockFolders_OverwriteFiles_Call{Call: _e.mock.On("OverwriteFiles", ctx, projectID, slug, files, seen, at)}
 }
 
-func (_c *MockFolders_OverwriteFiles_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, seen []exchange.Fingerprint, at time.Time)) *MockFolders_OverwriteFiles_Call {
+func (_c *MockFolders_OverwriteFiles_Call) Run(run func(ctx context.Context, projectID string, slug string, files exchange.MapExport, seen []exchange.Fingerprint, at time.Time)) *MockFolders_OverwriteFiles_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -597,21 +590,17 @@ func (_c *MockFolders_OverwriteFiles_Call) Run(run func(ctx context.Context, pro
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 []byte
+		var arg3 exchange.MapExport
 		if args[3] != nil {
-			arg3 = args[3].([]byte)
+			arg3 = args[3].(exchange.MapExport)
 		}
-		var arg4 []byte
+		var arg4 []exchange.Fingerprint
 		if args[4] != nil {
-			arg4 = args[4].([]byte)
+			arg4 = args[4].([]exchange.Fingerprint)
 		}
-		var arg5 []exchange.Fingerprint
+		var arg5 time.Time
 		if args[5] != nil {
-			arg5 = args[5].([]exchange.Fingerprint)
-		}
-		var arg6 time.Time
-		if args[6] != nil {
-			arg6 = args[6].(time.Time)
+			arg5 = args[5].(time.Time)
 		}
 		run(
 			arg0,
@@ -620,7 +609,6 @@ func (_c *MockFolders_OverwriteFiles_Call) Run(run func(ctx context.Context, pro
 			arg3,
 			arg4,
 			arg5,
-			arg6,
 		)
 	})
 	return _c
@@ -631,7 +619,7 @@ func (_c *MockFolders_OverwriteFiles_Call) Return(err error) *MockFolders_Overwr
 	return _c
 }
 
-func (_c *MockFolders_OverwriteFiles_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, seen []exchange.Fingerprint, at time.Time) error) *MockFolders_OverwriteFiles_Call {
+func (_c *MockFolders_OverwriteFiles_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, files exchange.MapExport, seen []exchange.Fingerprint, at time.Time) error) *MockFolders_OverwriteFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -787,8 +775,8 @@ func (_c *MockFolders_Reload_Call) RunAndReturn(run func(ctx context.Context, pr
 }
 
 // WriteFiles provides a mock function for the type MockFolders
-func (_mock *MockFolders) WriteFiles(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time) (bool, error) {
-	ret := _mock.Called(ctx, projectID, slug, source, changes, at)
+func (_mock *MockFolders) WriteFiles(ctx context.Context, projectID string, slug string, files exchange.MapExport, at time.Time) (bool, error) {
+	ret := _mock.Called(ctx, projectID, slug, files, at)
 
 	if len(ret) == 0 {
 		panic("no return value specified for WriteFiles")
@@ -796,16 +784,16 @@ func (_mock *MockFolders) WriteFiles(ctx context.Context, projectID string, slug
 
 	var r0 bool
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, time.Time) (bool, error)); ok {
-		return returnFunc(ctx, projectID, slug, source, changes, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.MapExport, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, projectID, slug, files, at)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, time.Time) bool); ok {
-		r0 = returnFunc(ctx, projectID, slug, source, changes, at)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.MapExport, time.Time) bool); ok {
+		r0 = returnFunc(ctx, projectID, slug, files, at)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte, []byte, time.Time) error); ok {
-		r1 = returnFunc(ctx, projectID, slug, source, changes, at)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, exchange.MapExport, time.Time) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, files, at)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -821,14 +809,13 @@ type MockFolders_WriteFiles_Call struct {
 //   - ctx context.Context
 //   - projectID string
 //   - slug string
-//   - source []byte
-//   - changes []byte
+//   - files exchange.MapExport
 //   - at time.Time
-func (_e *MockFolders_Expecter) WriteFiles(ctx interface{}, projectID interface{}, slug interface{}, source interface{}, changes interface{}, at interface{}) *MockFolders_WriteFiles_Call {
-	return &MockFolders_WriteFiles_Call{Call: _e.mock.On("WriteFiles", ctx, projectID, slug, source, changes, at)}
+func (_e *MockFolders_Expecter) WriteFiles(ctx interface{}, projectID interface{}, slug interface{}, files interface{}, at interface{}) *MockFolders_WriteFiles_Call {
+	return &MockFolders_WriteFiles_Call{Call: _e.mock.On("WriteFiles", ctx, projectID, slug, files, at)}
 }
 
-func (_c *MockFolders_WriteFiles_Call) Run(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time)) *MockFolders_WriteFiles_Call {
+func (_c *MockFolders_WriteFiles_Call) Run(run func(ctx context.Context, projectID string, slug string, files exchange.MapExport, at time.Time)) *MockFolders_WriteFiles_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -842,17 +829,13 @@ func (_c *MockFolders_WriteFiles_Call) Run(run func(ctx context.Context, project
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 []byte
+		var arg3 exchange.MapExport
 		if args[3] != nil {
-			arg3 = args[3].([]byte)
+			arg3 = args[3].(exchange.MapExport)
 		}
-		var arg4 []byte
+		var arg4 time.Time
 		if args[4] != nil {
-			arg4 = args[4].([]byte)
-		}
-		var arg5 time.Time
-		if args[5] != nil {
-			arg5 = args[5].(time.Time)
+			arg4 = args[4].(time.Time)
 		}
 		run(
 			arg0,
@@ -860,7 +843,6 @@ func (_c *MockFolders_WriteFiles_Call) Run(run func(ctx context.Context, project
 			arg2,
 			arg3,
 			arg4,
-			arg5,
 		)
 	})
 	return _c
@@ -871,7 +853,7 @@ func (_c *MockFolders_WriteFiles_Call) Return(b bool, err error) *MockFolders_Wr
 	return _c
 }
 
-func (_c *MockFolders_WriteFiles_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, source []byte, changes []byte, at time.Time) (bool, error)) *MockFolders_WriteFiles_Call {
+func (_c *MockFolders_WriteFiles_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, files exchange.MapExport, at time.Time) (bool, error)) *MockFolders_WriteFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }

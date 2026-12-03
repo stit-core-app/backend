@@ -431,3 +431,19 @@ func indexRefs(t *testing.T, data []byte) []string {
 	}
 	return refs
 }
+
+// Поля вида — ключи его типа в файле: у точки, триггера и события общие, у карты — паспорт с линиями и легендой; у вида
+// без своего списка в файле полей нет.
+func TestFields(t *testing.T) {
+	t.Parallel()
+	c := mapfile.New()
+
+	require.Equal(t, []string{"id", "name", "from"}, c.Fields("stage"))
+	require.Equal(t, c.Fields("point"), c.Fields("event"))
+	require.Contains(t, c.Fields("trigger"), "thoughts")
+	require.Equal(t, []string{
+		"name", "system", "purpose", "position", "modality", "pair", "perspective", "boundary", "status", "authors", "context",
+		"refs", "links", "legend",
+	}, c.Fields("map"))
+	require.Nil(t, c.Fields("prep"))
+}

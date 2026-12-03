@@ -86,4 +86,15 @@ var (
 	ErrPendingOrderChanged = errors.New("exchange: lanes of a pending move reordered in the files")
 	// ErrLoadPreviewStale — файлы карты изменились после показа загрузки, или показа не было.
 	ErrLoadPreviewStale = errors.New("exchange: map files changed since the load preview")
+	// ErrCommentNotFound — ветки комментариев с таким номером в карте нет или она удалена.
+	ErrCommentNotFound = errors.New("exchange: comment thread not found")
+	// ErrInvalidPost — запись комментария не по схеме: пустой текст, адрес не этой карты или элемента на карте нет, поле
+	// не первого уровня схемы вида.
+	ErrInvalidPost = errors.New("exchange: invalid comment post")
+	// ErrAlreadyResolved — ветку решают, а она уже решена.
+	ErrAlreadyResolved = errors.New("exchange: comment thread already resolved")
+	// ErrNotResolved — ветку открывают снова, а она не решена.
+	ErrNotResolved = errors.New("exchange: comment thread not resolved")
+	// ErrRestoreUnavailable — удалённую ветку не вернуть: загрузка карты из файлов заменила ветки.
+	ErrRestoreUnavailable = errors.New("exchange: deleted comment thread is gone")
 )

@@ -40,16 +40,15 @@ type Folders interface {
 	// List — папки карт проекта в базе по адресу карты.
 	List(ctx context.Context, projectID string) ([]Folder, error)
 	// BeginWrite открывает запись в карту slug проекта с вида, открытого после загрузки seen, в транзакции вызывающего:
-	// папка — под замком, файлы сверены с диском и с выгрузкой базы — файлом карты source и файлом правок changes (nil —
-	// его нет): файл, совпавший с выгрузкой, записало приложение. Счётчик записей вырос. Ответ — отметка последней
-	// загрузки, nil — загрузки не было.
-	BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*Stamp, error)
+	// папка — под замком, файлы сверены с диском и с выгрузкой базы files: файл, совпавший с выгрузкой, записало
+	// приложение. Счётчик записей вырос. Ответ — отметка последней загрузки, nil — загрузки не было.
+	BeginWrite(ctx context.Context, projectID, slug string, seen *time.Time, files MapExport) (*Stamp, error)
 	// BeginFilesWrite — папка карты slug проекта под замком до конца транзакции вызывающего: true — файлы отстают от
 	// базы.
 	BeginFilesWrite(ctx context.Context, projectID, slug string) (bool, error)
-	// WriteFiles пишет в папку проекта файл карты source, файл правок changes (nil — его нет) и map.md утилиты слоя в
-	// транзакции вызывающего после BeginFilesWrite; файлы, изменённые мимо приложения, не трогает — false.
-	WriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, at time.Time) (bool, error)
+	// WriteFiles пишет в папку проекта файлы карты из базы files и map.md утилиты слоя в транзакции вызывающего после
+	// BeginFilesWrite; файлы, изменённые мимо приложения, не трогает — false.
+	WriteFiles(ctx context.Context, projectID, slug string, files MapExport, at time.Time) (bool, error)
 	// Behind — папки карт всех проектов, у которых файлы отстают от базы.
 	Behind(ctx context.Context) ([]FolderKey, error)
 	// Files — файлы папки карты slug на диске с отпечатками по порядку файлов карты.
@@ -58,9 +57,9 @@ type Folders interface {
 	// отпечатками папки; состояние папки — по этой сверке, файл, который не прочитан, отмечен. Нет папки —
 	// ErrMapNotFound.
 	Browse(ctx context.Context, projectID, slug string) (*FolderFiles, error)
-	// OverwriteFiles заменяет файлы карты файлом source и файлом правок changes (nil — его нет) в транзакции
-	// вызывающего — и изменённые мимо приложения, — когда диск тот, что видели в показе (seen), иначе ErrPreviewStale.
-	OverwriteFiles(ctx context.Context, projectID, slug string, source, changes []byte, seen []Fingerprint, at time.Time) error
+	// OverwriteFiles заменяет файлы карты файлами из базы files в транзакции вызывающего — и изменённые мимо
+	// приложения, — когда диск тот, что видели в показе (seen), иначе ErrPreviewStale.
+	OverwriteFiles(ctx context.Context, projectID, slug string, files MapExport, seen []Fingerprint, at time.Time) error
 	// Reload запоминает загруженные файлы карты slug проекта в транзакции вызывающего: у папки — их отпечатки и новая
 	// отметка загрузки stamp, файлы совпадают с базой.
 	Reload(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
@@ -88,6 +87,8 @@ type MapReader interface {
 	Refs(ctx context.Context, projectID, slug string) ([]string, error)
 	// Values — значения мест элементов items на карте slug проекта сейчас; nil — места на карте нет.
 	Values(ctx context.Context, projectID, slug string, items []ChangeItem) ([]json.RawMessage, error)
+	// Fields — поля первого уровня элемента вида kind по схеме слоя; вид без своего списка в файле карты — nil.
+	Fields(kind string) []string
 }
 
 // CommentRestorer — ветки комментариев карты slug проекта из файла map.comments.yaml (nil — файла нет): разбор и
@@ -96,9 +97,31 @@ type CommentRestorer interface {
 	PrepareComments(ctx context.Context, projectID, slug string, source []byte) (Save, error)
 }
 
-// CommentReader — ветки комментариев карты slug проекта из базы по отбору filter со счётчиками всех её веток.
+// CommentReader — ветки комментариев карты slug проекта из базы по отбору filter со счётчиками всех её веток; Head —
+// сводка веток для опроса кабинета.
 type CommentReader interface {
 	Comments(ctx context.Context, projectID, slug string, filter CommentFilter) (*MapComments, error)
+	Head(ctx context.Context, projectID, slug string) (CommentsHead, error)
+}
+
+// CommentWriter — записи веток комментариев в транзакции вызывающего и файл комментариев карты из базы.
+type CommentWriter interface {
+	// Recorded — ветка, которую начал или дописал ключ запроса requestID карты slug проекта; ключа нет — nil. Тело с
+	// другим отпечатком hash — ErrRequestReused, ветку удалили — ErrCommentNotFound.
+	Recorded(ctx context.Context, projectID, slug, requestID, hash string) (*CommentThread, error)
+	// Post — новая ветка, номер — следующий в карте; запись не по схеме — ErrInvalidPost.
+	Post(ctx context.Context, d CommentDraft) (*CommentThread, error)
+	// Reply — запись в конец ветки d.N; ветки нет — ErrCommentNotFound, запись не по схеме — ErrInvalidPost.
+	Reply(ctx context.Context, d CommentDraft) (*CommentThread, error)
+	// SetState — ветка d.N решена или открыта снова; ветки нет — ErrCommentNotFound, уже в этом состоянии —
+	// ErrAlreadyResolved или ErrNotResolved.
+	SetState(ctx context.Context, d CommentDraft) (*CommentThread, error)
+	// Delete — ветка d.N удалена с подписью и временем d; ветки нет или она уже удалена — ErrCommentNotFound.
+	Delete(ctx context.Context, d CommentDraft) (*CommentThread, error)
+	// Restore — удалённая ветка n вернулась с тем же номером и записями; её в базе нет — ErrRestoreUnavailable.
+	Restore(ctx context.Context, projectID, slug string, n int) (*CommentThread, error)
+	// File — файл комментариев карты из базы; веток у карты нет — nil.
+	File(ctx context.Context, projectID, slug string) ([]byte, error)
 }
 
 // JournalReader — журнал правок карты slug проекта из базы; Heads — журналы карт slugs без правок по slug: версия,
@@ -189,6 +212,7 @@ type UsecaseDeps struct {
 	Comments   CommentRestorer
 	MapRead    MapReader
 	Threads    CommentReader
+	Posts      CommentWriter
 	Journal    JournalReader
 	Editor     MapEditor
 	Planner    MapPlanner
@@ -366,10 +390,14 @@ func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapVi
 	if err := uc.current(ctx, projectID, f.Slug, pending...); err != nil {
 		return nil, err
 	}
+	comments, err := uc.d.Threads.Head(ctx, projectID, f.Slug)
+	if err != nil {
+		return nil, err
+	}
 	return &MapView{
 		Summary: MapSummary{Slug: f.Slug, Name: m.Name, Status: m.Status, Version: j.Version, Folder: f},
 		Source:  m.Source, Order: m.Order, Pending: j.Pending, Locked: j.Locked,
-		Tree: m.Tree,
+		Tree: m.Tree, Comments: comments,
 	}, nil
 }
 

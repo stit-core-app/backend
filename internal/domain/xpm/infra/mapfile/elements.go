@@ -32,6 +32,30 @@ var kinds = map[string]string{
 // mapFields — поля элемента «карта» в корне файла, а не в паспорте: у линий и легенды своих адресов нет.
 var mapFields = []string{"links", "legend"}
 
+// kindTypes — тип элемента вида в файле: поля первого уровня — его ключи; у точки, триггера и события тип общий, у
+// карты — паспорт.
+var kindTypes = map[string]reflect.Type{
+	"lane": reflect.TypeFor[lane](), "stage": reflect.TypeFor[stage](), "channel": reflect.TypeFor[channel](),
+	"point": reflect.TypeFor[node](), "trigger": reflect.TypeFor[node](), "event": reflect.TypeFor[node](),
+	"zone": reflect.TypeFor[zone](), "corridor": reflect.TypeFor[corridor](), "map": reflect.TypeFor[passport](),
+}
+
+// Fields — ключи типа элемента вида kind в файле, у карты — ещё линии и легенда; вида нет — nil.
+func (Codec) Fields(kind string) []string {
+	t, ok := kindTypes[kind]
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, t.NumField()+len(mapFields))
+	for i := range t.NumField() {
+		out = append(out, strings.Split(t.Field(i).Tag.Get("yaml"), ",")[0])
+	}
+	if kind == "map" {
+		out = append(out, mapFields...)
+	}
+	return out
+}
+
 // Elements — элементы карты по адресу: значения — JSON по схеме слоя, элемент «карта» — паспорт с линиями и легендой.
 // Файл читается деревом YAML без проверок схемы: так читают и карту, собранную из журнала. Адрес, который повторяется, —
 // ErrInvalidMap: такой элемент не узнать.

@@ -97,6 +97,7 @@ func TestGetMap_Default(t *testing.T) {
 			m.builtin.EXPECT().Default(mock.Anything).Return(guideMap, nil).Once()
 			m.journal.EXPECT().Journal(mock.Anything, tc.project, tc.slug).Return(&exchange.Journal{}, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, tc.project, tc.slug).Return(clinicMap, nil).Once()
+			m.threads.EXPECT().Head(mock.Anything, tc.project, tc.slug).Return(exchange.CommentsHead{}, nil).Once()
 
 			view, err := uc.GetMap(identitytest.Admin("a1"), tc.project, tc.slug)
 

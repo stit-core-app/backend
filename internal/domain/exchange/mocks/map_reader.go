@@ -39,6 +39,59 @@ func (_m *MockMapReader) EXPECT() *MockMapReader_Expecter {
 	return &MockMapReader_Expecter{mock: &_m.Mock}
 }
 
+// Fields provides a mock function for the type MockMapReader
+func (_mock *MockMapReader) Fields(kind string) []string {
+	ret := _mock.Called(kind)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Fields")
+	}
+
+	var r0 []string
+	if returnFunc, ok := ret.Get(0).(func(string) []string); ok {
+		r0 = returnFunc(kind)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	return r0
+}
+
+// MockMapReader_Fields_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Fields'
+type MockMapReader_Fields_Call struct {
+	*mock.Call
+}
+
+// Fields is a helper method to define mock.On call
+//   - kind string
+func (_e *MockMapReader_Expecter) Fields(kind interface{}) *MockMapReader_Fields_Call {
+	return &MockMapReader_Fields_Call{Call: _e.mock.On("Fields", kind)}
+}
+
+func (_c *MockMapReader_Fields_Call) Run(run func(kind string)) *MockMapReader_Fields_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapReader_Fields_Call) Return(strings []string) *MockMapReader_Fields_Call {
+	_c.Call.Return(strings)
+	return _c
+}
+
+func (_c *MockMapReader_Fields_Call) RunAndReturn(run func(kind string) []string) *MockMapReader_Fields_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Heads provides a mock function for the type MockMapReader
 func (_mock *MockMapReader) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.MapHead, error) {
 	ret := _mock.Called(ctx, projectID, slugs)

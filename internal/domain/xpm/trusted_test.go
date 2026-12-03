@@ -302,6 +302,15 @@ func TestTrusted_Refs(t *testing.T) {
 	require.Equal(t, []string{"xpm:stage:clinic/a", "xpm:point:clinic/1"}, refs)
 }
 
+// Поля вида — по схеме слоя из разбора карты.
+func TestTrusted_Fields(t *testing.T) {
+	t.Parallel()
+	tr, _, codec := newTrusted(t)
+	codec.EXPECT().Fields("lane").Return([]string{"id", "name"}).Once()
+
+	require.Equal(t, []string{"id", "name"}, tr.Fields("lane"))
+}
+
 // editInput — правка карты clinic проекта p1 с журналом в одну правку.
 func editInput(e xpm.Edit) xpm.EditMapInput {
 	return xpm.EditMapInput{ProjectID: "p1", Slug: "clinic", Edit: e, Journal: []xpm.Item{{Ref: "xpm:map:clinic", Op: xpm.OpAdd}}}

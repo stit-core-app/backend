@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 
 	"go.yaml.in/yaml/v3"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/comment"
+	"git.stit.tech/stit-core-app/backend/internal/platform/layeryaml"
 )
 
 type Codec struct{}
@@ -42,6 +44,56 @@ func (Codec) Parse(data []byte) (comment.Document, error) {
 		doc.Threads = append(doc.Threads, r)
 	}
 	return doc, nil
+}
+
+// Format — файл комментариев в виде писателя файлов слоя: ключи по порядку схемы, ветки и записи — блоком, время —
+// строкой в кавычках.
+func (Codec) Format(doc comment.Document) ([]byte, error) {
+	threads := make([]*yaml.Node, 0, len(doc.Threads))
+	for _, r := range doc.Threads {
+		threads = append(threads, threadNode(r))
+	}
+	out, err := layeryaml.Marshal(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{mapping(
+		"context", scalar("!!int", strconv.Itoa(comment.FormatVersion)), "map", scalar("!!str", doc.MapRef),
+		"comments", &yaml.Node{Kind: yaml.SequenceNode, Content: threads},
+	)}}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("comments file: %w", err)
+	}
+	return out, nil
+}
+
+// threadNode — ветка файла: id, ref, field, state, resolved и posts по порядку схемы; поля и отметки нет — нет ключа.
+func threadNode(r comment.Record) *yaml.Node {
+	n := mapping("id", scalar("!!int", strconv.Itoa(r.N)), "ref", scalar("!!str", r.Ref))
+	if r.Field != "" {
+		n.Content = append(n.Content, scalar("!!str", "field"), scalar("!!str", r.Field))
+	}
+	n.Content = append(n.Content, scalar("!!str", "state"), scalar("!!str", r.State))
+	if r.Resolved != nil {
+		n.Content = append(n.Content, scalar("!!str", "resolved"),
+			mapping("by", scalar("!!str", r.Resolved.By), "at", scalar("!!str", r.Resolved.At)))
+	}
+	posts := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, p := range r.Posts {
+		posts.Content = append(posts.Content,
+			mapping("by", scalar("!!str", p.By), "at", scalar("!!str", p.At), "text", scalar("!!str", p.Text)))
+	}
+	n.Content = append(n.Content, scalar("!!str", "posts"), posts)
+	return n
+}
+
+// mapping — отображение из пар «ключ, узел» по порядку.
+func mapping(pairs ...any) *yaml.Node {
+	n := &yaml.Node{Kind: yaml.MappingNode}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		n.Content = append(n.Content, scalar("!!str", pairs[i].(string)), pairs[i+1].(*yaml.Node))
+	}
+	return n
+}
+
+func scalar(tag, value string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: value}
 }
 
 // strict — один документ YAML в v без лишних ключей на любой глубине.

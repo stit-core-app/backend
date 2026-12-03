@@ -69,6 +69,7 @@ func arrangeLoad(m ucMocks, s loadState) {
 	m.folders.EXPECT().Files(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(loadDisk(), nil).Once().NotBefore(lock)
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: s.source}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(s.changes, nil).Once().NotBefore(lock)
+	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
 	m.journal.EXPECT().Changes(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(s.base, nil).Once().NotBefore(lock)
 	m.journal.EXPECT().FileJournal(mock.MatchedBy(pgkit.InTx), "p1", "clinic", fileChanges).Return(s.theirs, nil).Once()
 	m.planner.EXPECT().LoadDiff(mock.MatchedBy(pgkit.InTx), "clinic", s.source, fileMap, s.theirs.Items).
@@ -360,6 +361,7 @@ func TestLoadMapFolder_Refused(t *testing.T) {
 		read(m)
 		m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 		m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
+		m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 	}
 	journaled := func(m ucMocks) {
 		exported(m)

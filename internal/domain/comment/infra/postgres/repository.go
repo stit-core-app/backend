@@ -33,16 +33,114 @@ func (r *Repository) Replace(ctx context.Context, projectID, slug string, thread
 		return fmt.Errorf("comment repo: replace: %w", err)
 	}
 	for _, t := range threads {
-		p, err := threadParams(id, mapRef, t)
-		if err == nil {
-			err = r.q.InsertThread(ctx, p)
+		if _, err := r.insert(ctx, id, mapRef, t); err != nil {
+			return err
 		}
-		if pgkit.IsForeignKeyViolation(err) {
-			return comment.ErrNotFound
+	}
+	return nil
+}
+
+func (r *Repository) Insert(ctx context.Context, t *comment.Thread) error {
+	id, err := pgkit.ParseUUID(t.ProjectID)
+	if err != nil {
+		return comment.ErrNotFound
+	}
+	row, err := r.insert(ctx, id, mapRefPrefix+t.Slug, t)
+	if err != nil {
+		return err
+	}
+	t.ID, t.CreatedAt, t.UpdatedAt = pgkit.UUIDString(row.ID), row.CreatedAt.Time, row.UpdatedAt.Time
+	return nil
+}
+
+// insert — строка ветки t карты mapRef проекта: нет проекта — ErrNotFound.
+func (r *Repository) insert(ctx context.Context, projectID pgtype.UUID, mapRef string, t *comment.Thread) (db.InsertThreadRow, error) {
+	p, err := threadParams(projectID, mapRef, t)
+	var row db.InsertThreadRow
+	if err == nil {
+		row, err = r.q.InsertThread(ctx, p)
+	}
+	if pgkit.IsForeignKeyViolation(err) {
+		return row, comment.ErrNotFound
+	}
+	if err != nil {
+		return row, fmt.Errorf("comment repo: insert comment %d: %w", t.N, err)
+	}
+	return row, nil
+}
+
+func (r *Repository) Update(ctx context.Context, t *comment.Thread) error {
+	id, err := pgkit.ParseUUID(t.ID)
+	if err != nil {
+		return comment.ErrThreadNotFound
+	}
+	posts, err := json.Marshal(postRows(t.Posts))
+	p := db.UpdateThreadParams{ID: id, Version: int32(t.Version), State: t.State, Posts: posts}
+	p.ResolvedBy, p.ResolvedAt = stampColumns(t.Resolved)
+	p.DeletedBy, p.DeletedAt = stampColumns(t.Deleted)
+	var row db.UpdateThreadRow
+	if err == nil {
+		row, err = r.q.UpdateThread(ctx, p)
+	}
+	if pgkit.IsNoRows(err) {
+		return comment.ErrThreadNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("comment repo: update comment %d: %w", t.N, err)
+	}
+	t.Version, t.UpdatedAt = int(row.Version), row.UpdatedAt.Time
+	return nil
+}
+
+func (r *Repository) Request(ctx context.Context, projectID, slug, requestID string) (*comment.Request, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err == nil {
+		var request pgtype.UUID
+		if request, err = pgkit.ParseUUID(requestID); err == nil {
+			key := db.GetCommentRequestParams{ProjectID: id, MapRef: mapRefPrefix + slug, RequestID: request}
+			return r.request(ctx, key, projectID, slug, requestID)
 		}
-		if err != nil {
-			return fmt.Errorf("comment repo: insert comment %d: %w", t.N, err)
-		}
+	}
+	// Проект или ключ не UUID — такого ключа в базе нет.
+	return nil, nil
+}
+
+// request — ключ запроса key; ключа нет — nil.
+func (r *Repository) request(
+	ctx context.Context, key db.GetCommentRequestParams, projectID, slug, requestID string,
+) (*comment.Request, error) {
+	row, err := r.q.GetCommentRequest(ctx, key)
+	if pgkit.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("comment repo: request: %w", err)
+	}
+	return &comment.Request{
+		ThreadID: pgkit.UUIDString(row.ThreadID), ProjectID: projectID, Slug: slug, RequestID: requestID,
+		PostN: int(row.PostN), Hash: row.BodyHash,
+	}, nil
+}
+
+func (r *Repository) RecordRequest(ctx context.Context, req comment.Request) error {
+	thread, err := pgkit.ParseUUID(req.ThreadID)
+	if err != nil {
+		return comment.ErrThreadNotFound
+	}
+	project, err := pgkit.ParseUUID(req.ProjectID)
+	if err != nil {
+		return comment.ErrNotFound
+	}
+	request, err := pgkit.ParseUUID(req.RequestID)
+	if err != nil {
+		return fmt.Errorf("comment repo: request id %q: %w", req.RequestID, err)
+	}
+	err = r.q.InsertCommentRequest(ctx, db.InsertCommentRequestParams{
+		ThreadID: thread, ProjectID: project, MapRef: mapRefPrefix + req.Slug, RequestID: request,
+		PostN: int32(req.PostN), BodyHash: req.Hash,
+	})
+	if err != nil {
+		return fmt.Errorf("comment repo: request: %w", err)
 	}
 	return nil
 }
@@ -53,13 +151,17 @@ func threadParams(projectID pgtype.UUID, mapRef string, t *comment.Thread) (db.I
 		ProjectID: projectID, MapRef: mapRef, N: int32(t.N), Ref: t.Ref, Field: t.Field, State: t.State, Posts: posts,
 		Version: int32(t.Version),
 	}
-	if t.Resolved != nil {
-		p.ResolvedBy, p.ResolvedAt = &t.Resolved.By, &t.Resolved.At
-	}
-	if t.Deleted != nil {
-		p.DeletedBy, p.DeletedAt = &t.Deleted.By, &t.Deleted.At
-	}
+	p.ResolvedBy, p.ResolvedAt = stampColumns(t.Resolved)
+	p.DeletedBy, p.DeletedAt = stampColumns(t.Deleted)
 	return p, err
+}
+
+// stampColumns — пара колонок отметки: её нет — NULL.
+func stampColumns(s *comment.Stamp) (*string, *string) {
+	if s == nil {
+		return nil, nil
+	}
+	return &s.By, &s.At
 }
 
 func (r *Repository) List(ctx context.Context, projectID, slug string) ([]*comment.Thread, error) {

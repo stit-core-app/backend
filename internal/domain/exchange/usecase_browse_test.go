@@ -67,7 +67,7 @@ func TestListMapFiles(t *testing.T) {
 	files := []exchange.MapFileInfo{
 		info("map.yaml", layer+"map.yaml", "map", exchange.WriterApp, exchange.FileWritten, 7),
 		info("map.md", layer+"map.md", "map-text", exchange.WriterAppBuild, exchange.FileUnchecked, len("# Карта\n")),
-		info("map.comments.yaml", layer+"map.comments.yaml", "comments", exchange.WriterAgent, exchange.FileMissing, -1),
+		info("map.comments.yaml", layer+"map.comments.yaml", "comments", exchange.WriterApp, exchange.FileMissing, -1),
 		info("map.changes.yaml", layer+"map.changes.yaml", "changes", exchange.WriterApp, exchange.FileWritten, 11),
 		{
 			Name: "map.marks.yaml", Path: layer + "map.marks.yaml", Role: "marks", Writer: exchange.WriterAgent, Exists: true,

@@ -437,12 +437,20 @@ type RecordInput struct {
 // MapView — карта целиком: перечень, снимок файла и он же деревом для JSON, порядок списков, неразобранные правки и
 // занятые элементы.
 type MapView struct {
-	Summary MapSummary
-	Source  []byte
-	Tree    map[string]any
-	Order   Order
-	Pending []Change
-	Locked  []string
+	Summary  MapSummary
+	Source   []byte
+	Tree     map[string]any
+	Order    Order
+	Pending  []Change
+	Locked   []string
+	Comments CommentsHead
+}
+
+// CommentsHead — сводка веток комментариев карты для опроса кабинета: открытые и время последней перемены любой ветки
+// (nil — веток нет); перемена — кабинет перечитывает комментарии.
+type CommentsHead struct {
+	Open      int
+	ChangedAt *time.Time
 }
 
 // Виды элемента правки, по которым загрузка ищет остановку: по схеме общего контекста.
@@ -590,4 +598,69 @@ type DecideInput struct {
 	RequestID string
 	Hash      string // отпечаток тела запроса разбора
 	Drafts    []Draft
+}
+
+// MapExport — файлы карты из базы, как они ложатся в папку карты: файл слоя Source, файл правок Changes и файл
+// комментариев Comments (nil — такого файла нет).
+type MapExport struct {
+	Source   []byte
+	Changes  []byte
+	Comments []byte
+}
+
+// PostCommentInput — новая ветка карты Slug проекта у адреса Ref, поле Field (пусто — весь элемент), с текстом Text: вид
+// открыт после загрузки Seen (nil — загрузки не было), RequestID — ключ запроса.
+type PostCommentInput struct {
+	ProjectID string
+	Slug      string
+	Ref       string
+	Field     string
+	Text      string
+	Seen      *time.Time
+	RequestID string
+}
+
+// ReplyCommentInput — ответ Text в ветку N карты Slug проекта с вида, открытого после загрузки Seen; RequestID — ключ
+// запроса.
+type ReplyCommentInput struct {
+	ProjectID string
+	Slug      string
+	N         int
+	Text      string
+	Seen      *time.Time
+	RequestID string
+}
+
+// CommentStateInput — ветка N карты Slug проекта решена или открыта снова (State) с вида, открытого после загрузки
+// Seen.
+type CommentStateInput struct {
+	ProjectID string
+	Slug      string
+	N         int
+	State     string
+	Seen      *time.Time
+}
+
+// CommentDraft — запись ветки для домена комментариев: новая ветка — адрес и поле, ответ и состояние — номер; By и At —
+// подпись и время записи, Hash — отпечаток тела запроса.
+type CommentDraft struct {
+	ProjectID string
+	Slug      string
+	N         int
+	Ref       string
+	Field     string
+	Text      string
+	State     string
+	By        string
+	At        string
+	RequestID string
+	Hash      string
+}
+
+// CommentRefInput — ветка N карты Slug проекта с вида, открытого после загрузки Seen: её удаляют или возвращают.
+type CommentRefInput struct {
+	ProjectID string
+	Slug      string
+	N         int
+	Seen      *time.Time
 }

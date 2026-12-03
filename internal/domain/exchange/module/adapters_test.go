@@ -336,6 +336,15 @@ func TestMapsAdapter_Refs(t *testing.T) {
 	}
 }
 
+// Поля вида — по схеме слоя из xpm как есть.
+func TestMapsAdapter_Fields(t *testing.T) {
+	t.Parallel()
+	a, _, codec := newMapsPorts(t)
+	codec.EXPECT().Fields("point").Return([]string{"id", "name"}).Once()
+
+	require.Equal(t, []string{"id", "name"}, a.Fields("point"))
+}
+
 // Журнал из базы — версия, неразобранные правки с элементами и действующей правкой их мест (неразобранная правка агента
 // стоит на карте) и занятые элементы; нет журнала — ErrMapNotFound, сбой — как есть.
 func TestJournalsAdapter_Journal(t *testing.T) {

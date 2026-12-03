@@ -107,6 +107,63 @@ func (_c *MockUsecase_DecideMapChange_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// DeleteComment provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) DeleteComment(ctx context.Context, in exchange.CommentRefInput) error {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteComment")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.CommentRefInput) error); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockUsecase_DeleteComment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteComment'
+type MockUsecase_DeleteComment_Call struct {
+	*mock.Call
+}
+
+// DeleteComment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.CommentRefInput
+func (_e *MockUsecase_Expecter) DeleteComment(ctx interface{}, in interface{}) *MockUsecase_DeleteComment_Call {
+	return &MockUsecase_DeleteComment_Call{Call: _e.mock.On("DeleteComment", ctx, in)}
+}
+
+func (_c *MockUsecase_DeleteComment_Call) Run(run func(ctx context.Context, in exchange.CommentRefInput)) *MockUsecase_DeleteComment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.CommentRefInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.CommentRefInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_DeleteComment_Call) Return(err error) *MockUsecase_DeleteComment_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockUsecase_DeleteComment_Call) RunAndReturn(run func(ctx context.Context, in exchange.CommentRefInput) error) *MockUsecase_DeleteComment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // EditMap provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error) {
 	ret := _mock.Called(ctx, in)
@@ -849,6 +906,278 @@ func (_c *MockUsecase_OverwriteMapFiles_Call) Return(overwriteReport *exchange.O
 }
 
 func (_c *MockUsecase_OverwriteMapFiles_Call) RunAndReturn(run func(ctx context.Context, in exchange.OverwriteMapFilesInput) (*exchange.OverwriteReport, error)) *MockUsecase_OverwriteMapFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PostComment provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) PostComment(ctx context.Context, in exchange.PostCommentInput) (*exchange.CommentThread, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PostComment")
+	}
+
+	var r0 *exchange.CommentThread
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.PostCommentInput) (*exchange.CommentThread, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.PostCommentInput) *exchange.CommentThread); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.CommentThread)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.PostCommentInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_PostComment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PostComment'
+type MockUsecase_PostComment_Call struct {
+	*mock.Call
+}
+
+// PostComment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.PostCommentInput
+func (_e *MockUsecase_Expecter) PostComment(ctx interface{}, in interface{}) *MockUsecase_PostComment_Call {
+	return &MockUsecase_PostComment_Call{Call: _e.mock.On("PostComment", ctx, in)}
+}
+
+func (_c *MockUsecase_PostComment_Call) Run(run func(ctx context.Context, in exchange.PostCommentInput)) *MockUsecase_PostComment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.PostCommentInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.PostCommentInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_PostComment_Call) Return(commentThread *exchange.CommentThread, err error) *MockUsecase_PostComment_Call {
+	_c.Call.Return(commentThread, err)
+	return _c
+}
+
+func (_c *MockUsecase_PostComment_Call) RunAndReturn(run func(ctx context.Context, in exchange.PostCommentInput) (*exchange.CommentThread, error)) *MockUsecase_PostComment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReplyComment provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ReplyComment(ctx context.Context, in exchange.ReplyCommentInput) (*exchange.CommentThread, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReplyComment")
+	}
+
+	var r0 *exchange.CommentThread
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.ReplyCommentInput) (*exchange.CommentThread, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.ReplyCommentInput) *exchange.CommentThread); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.CommentThread)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.ReplyCommentInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ReplyComment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReplyComment'
+type MockUsecase_ReplyComment_Call struct {
+	*mock.Call
+}
+
+// ReplyComment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.ReplyCommentInput
+func (_e *MockUsecase_Expecter) ReplyComment(ctx interface{}, in interface{}) *MockUsecase_ReplyComment_Call {
+	return &MockUsecase_ReplyComment_Call{Call: _e.mock.On("ReplyComment", ctx, in)}
+}
+
+func (_c *MockUsecase_ReplyComment_Call) Run(run func(ctx context.Context, in exchange.ReplyCommentInput)) *MockUsecase_ReplyComment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.ReplyCommentInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.ReplyCommentInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ReplyComment_Call) Return(commentThread *exchange.CommentThread, err error) *MockUsecase_ReplyComment_Call {
+	_c.Call.Return(commentThread, err)
+	return _c
+}
+
+func (_c *MockUsecase_ReplyComment_Call) RunAndReturn(run func(ctx context.Context, in exchange.ReplyCommentInput) (*exchange.CommentThread, error)) *MockUsecase_ReplyComment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RestoreComment provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) RestoreComment(ctx context.Context, in exchange.CommentRefInput) (*exchange.CommentThread, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RestoreComment")
+	}
+
+	var r0 *exchange.CommentThread
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.CommentRefInput) (*exchange.CommentThread, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.CommentRefInput) *exchange.CommentThread); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.CommentThread)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.CommentRefInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_RestoreComment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreComment'
+type MockUsecase_RestoreComment_Call struct {
+	*mock.Call
+}
+
+// RestoreComment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.CommentRefInput
+func (_e *MockUsecase_Expecter) RestoreComment(ctx interface{}, in interface{}) *MockUsecase_RestoreComment_Call {
+	return &MockUsecase_RestoreComment_Call{Call: _e.mock.On("RestoreComment", ctx, in)}
+}
+
+func (_c *MockUsecase_RestoreComment_Call) Run(run func(ctx context.Context, in exchange.CommentRefInput)) *MockUsecase_RestoreComment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.CommentRefInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.CommentRefInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_RestoreComment_Call) Return(commentThread *exchange.CommentThread, err error) *MockUsecase_RestoreComment_Call {
+	_c.Call.Return(commentThread, err)
+	return _c
+}
+
+func (_c *MockUsecase_RestoreComment_Call) RunAndReturn(run func(ctx context.Context, in exchange.CommentRefInput) (*exchange.CommentThread, error)) *MockUsecase_RestoreComment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetCommentState provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) SetCommentState(ctx context.Context, in exchange.CommentStateInput) (*exchange.CommentThread, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetCommentState")
+	}
+
+	var r0 *exchange.CommentThread
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.CommentStateInput) (*exchange.CommentThread, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.CommentStateInput) *exchange.CommentThread); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.CommentThread)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.CommentStateInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_SetCommentState_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetCommentState'
+type MockUsecase_SetCommentState_Call struct {
+	*mock.Call
+}
+
+// SetCommentState is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.CommentStateInput
+func (_e *MockUsecase_Expecter) SetCommentState(ctx interface{}, in interface{}) *MockUsecase_SetCommentState_Call {
+	return &MockUsecase_SetCommentState_Call{Call: _e.mock.On("SetCommentState", ctx, in)}
+}
+
+func (_c *MockUsecase_SetCommentState_Call) Run(run func(ctx context.Context, in exchange.CommentStateInput)) *MockUsecase_SetCommentState_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.CommentStateInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.CommentStateInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_SetCommentState_Call) Return(commentThread *exchange.CommentThread, err error) *MockUsecase_SetCommentState_Call {
+	_c.Call.Return(commentThread, err)
+	return _c
+}
+
+func (_c *MockUsecase_SetCommentState_Call) RunAndReturn(run func(ctx context.Context, in exchange.CommentStateInput) (*exchange.CommentThread, error)) *MockUsecase_SetCommentState_Call {
 	_c.Call.Return(run)
 	return _c
 }

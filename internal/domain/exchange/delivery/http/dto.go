@@ -132,11 +132,12 @@ type ExchangeChangeView struct {
 
 type ExchangeMapView struct {
 	ExchangeMapSummaryView
-	Source  string               `json:"source"  doc:"Файл map.yaml как есть"`
-	Content map[string]any       `json:"content" doc:"Карта по схеме слоя map.schema.json: файл map.yaml в JSON"`
-	Order   ExchangeOrderView    `json:"order"`
-	Pending []ExchangeChangeView `json:"pending"`
-	Locked  []string             `json:"locked"`
+	Source   string                   `json:"source"   doc:"Файл map.yaml как есть"`
+	Content  map[string]any           `json:"content"  doc:"Карта по схеме слоя map.schema.json: файл map.yaml в JSON"`
+	Order    ExchangeOrderView        `json:"order"`
+	Pending  []ExchangeChangeView     `json:"pending"`
+	Locked   []string                 `json:"locked"`
+	Comments ExchangeCommentsHeadView `json:"comments" doc:"Сводка веток комментариев для опроса: изменился changed_at — кабинет перечитывает listMapComments"`
 }
 
 type ExchangeEditMapInput struct {
@@ -238,6 +239,7 @@ func (v *ExchangeMapView) FromView(m *exchange.MapView) {
 		v.Pending[i] = ExchangeChangeView{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs, Items: placedViews(c.Items)}
 	}
 	v.Locked = m.Locked
+	v.Comments = ExchangeCommentsHeadView{Open: m.Comments.Open, ChangedAt: m.Comments.ChangedAt}
 }
 
 type ExchangeOverwriteMapInput struct {

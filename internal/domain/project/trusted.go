@@ -198,12 +198,13 @@ func syncFolder(ctx context.Context, folders MapFolderRepository, in RecordMapFo
 	return nil, ErrInvalidMapFolder
 }
 
-// BeginMapWrite открывает запись в карту slug проекта с вида, открытого после загрузки seen (nil — загрузки не было), в
-// транзакции вызывающего: папка — под замком строки до её конца, файлы карты на диске сверены под этим замком с
-// записанными и с выгрузкой базы — файлом слоя source и файлом правок changes (nil — его нет): файл, совпавший с
-// выгрузкой, записало приложение, и папка его запоминает. Проверки GateWrite пройдены, счётчик записей вырос. Папка —
-// с отметкой загрузки: из неё подпись и время отложенного переноса.
-func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, seen *time.Time, source, changes []byte) (*MapFolder, error) {
+// BeginMapWrite открывает запись в карту in.Slug проекта с вида, открытого после загрузки seen (nil — загрузки не
+// было), в транзакции вызывающего: папка — под замком строки до её конца, файлы карты на диске сверены под этим замком
+// с записанными и с выгрузкой базы in: файл, совпавший с выгрузкой, записало приложение, и папка его запоминает.
+// Проверки GateWrite пройдены, счётчик записей вырос. Папка — с отметкой загрузки: из неё подпись и время отложенного
+// переноса.
+func (t *Trusted) BeginMapWrite(ctx context.Context, in WriteMapFilesInput, seen *time.Time) (*MapFolder, error) {
+	projectID, slug := in.ProjectID, in.Slug
 	if !slugPattern.MatchString(slug) {
 		return nil, ErrInvalidMapFolder
 	}
@@ -217,7 +218,7 @@ func (t *Trusted) BeginMapWrite(ctx context.Context, projectID, slug string, see
 		if err != nil {
 			return err
 		}
-		disk, own := Fingerprints(files), Fingerprints(writeSet(WriteMapFilesInput{Slug: slug, Source: source, Changes: changes}))
+		disk, own := Fingerprints(files), Fingerprints(writeSet(in))
 		f.NoteDisk(f.CompareWrite(disk, own))
 		if err := f.GateWrite(seen); err != nil {
 			return err
@@ -254,13 +255,14 @@ func (t *Trusted) BeginMapFilesWrite(ctx context.Context, projectID, slug string
 // staleTempAge — с какого возраста временный файл записи — остаток оборванной записи: запись держит его доли секунды.
 const staleTempAge = time.Hour
 
-// WriteMapFilesInput — файлы карты slug проекта из базы: файл слоя Source и файл правок Changes (nil — его нет); At —
-// время записи.
+// WriteMapFilesInput — файлы карты slug проекта из базы: файл слоя Source, файл правок Changes и файл комментариев
+// Comments (nil — такого файла нет); At — время записи.
 type WriteMapFilesInput struct {
 	ProjectID string
 	Slug      string
 	Source    []byte
 	Changes   []byte
+	Comments  []byte
 	At        time.Time
 }
 
@@ -351,10 +353,14 @@ func (t *Trusted) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesInp
 	})
 }
 
-// writeSet — файлы карты из базы, которые пишет приложение: файл слоя и файл правок, если он есть.
+// writeSet — файлы карты из базы, которые пишет приложение, по порядку MapFiles: файл слоя, файл комментариев и файл
+// правок, если они есть.
 func writeSet(in WriteMapFilesInput) []MapFile {
 	layer := "docs/xpm/" + in.Slug + "/"
 	next := []MapFile{{Name: layer + "map.yaml", Data: in.Source}}
+	if in.Comments != nil {
+		next = append(next, MapFile{Name: layer + "map.comments.yaml", Data: in.Comments})
+	}
 	if in.Changes != nil {
 		next = append(next, MapFile{Name: layer + "map.changes.yaml", Data: in.Changes})
 	}
@@ -368,7 +374,7 @@ func writeMapFiles(
 	ctx context.Context, d TrustedDeps, f *MapFolder, strategy string, in WriteMapFilesInput, disk []Fingerprint, md []byte,
 ) error {
 	layer, next := "docs/xpm/"+in.Slug+"/", writeSet(in)
-	temps := []string{layer + "map.yaml", layer + "map.changes.yaml", layer + "map.md"}
+	temps := []string{layer + "map.yaml", layer + "map.comments.yaml", layer + "map.changes.yaml", layer + "map.md"}
 	if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
 		return err
 	}

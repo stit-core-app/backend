@@ -117,3 +117,75 @@ func (_c *MockCommentReader_Comments_Call) RunAndReturn(run func(ctx context.Con
 	_c.Call.Return(run)
 	return _c
 }
+
+// Head provides a mock function for the type MockCommentReader
+func (_mock *MockCommentReader) Head(ctx context.Context, projectID string, slug string) (exchange.CommentsHead, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Head")
+	}
+
+	var r0 exchange.CommentsHead
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (exchange.CommentsHead, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) exchange.CommentsHead); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		r0 = ret.Get(0).(exchange.CommentsHead)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCommentReader_Head_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Head'
+type MockCommentReader_Head_Call struct {
+	*mock.Call
+}
+
+// Head is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockCommentReader_Expecter) Head(ctx interface{}, projectID interface{}, slug interface{}) *MockCommentReader_Head_Call {
+	return &MockCommentReader_Head_Call{Call: _e.mock.On("Head", ctx, projectID, slug)}
+}
+
+func (_c *MockCommentReader_Head_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockCommentReader_Head_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCommentReader_Head_Call) Return(commentsHead exchange.CommentsHead, err error) *MockCommentReader_Head_Call {
+	_c.Call.Return(commentsHead, err)
+	return _c
+}
+
+func (_c *MockCommentReader_Head_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (exchange.CommentsHead, error)) *MockCommentReader_Head_Call {
+	_c.Call.Return(run)
+	return _c
+}

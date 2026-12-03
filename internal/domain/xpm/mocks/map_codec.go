@@ -176,6 +176,59 @@ func (_c *MockMapCodec_Elements_Call) RunAndReturn(run func(data []byte, slug st
 	return _c
 }
 
+// Fields provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) Fields(kind string) []string {
+	ret := _mock.Called(kind)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Fields")
+	}
+
+	var r0 []string
+	if returnFunc, ok := ret.Get(0).(func(string) []string); ok {
+		r0 = returnFunc(kind)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	return r0
+}
+
+// MockMapCodec_Fields_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Fields'
+type MockMapCodec_Fields_Call struct {
+	*mock.Call
+}
+
+// Fields is a helper method to define mock.On call
+//   - kind string
+func (_e *MockMapCodec_Expecter) Fields(kind interface{}) *MockMapCodec_Fields_Call {
+	return &MockMapCodec_Fields_Call{Call: _e.mock.On("Fields", kind)}
+}
+
+func (_c *MockMapCodec_Fields_Call) Run(run func(kind string)) *MockMapCodec_Fields_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_Fields_Call) Return(strings []string) *MockMapCodec_Fields_Call {
+	_c.Call.Return(strings)
+	return _c
+}
+
+func (_c *MockMapCodec_Fields_Call) RunAndReturn(run func(kind string) []string) *MockMapCodec_Fields_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Format provides a mock function for the type MockMapCodec
 func (_mock *MockMapCodec) Format(data []byte) ([]byte, error) {
 	ret := _mock.Called(data)

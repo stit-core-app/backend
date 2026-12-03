@@ -93,6 +93,69 @@ func TestRepository(t *testing.T) {
 		require.ErrorContains(t, err, "posts")
 	})
 
+	t.Run("insert, update and request keys of a thread", func(t *testing.T) {
+		key := "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"
+		th := &comment.Thread{
+			ProjectID: projectID, Slug: "kappa", N: 1, Ref: "xpm:map:kappa", State: comment.StateOpen, Version: 1,
+			Posts: []comment.Post{{By: "агент", At: at, Text: "?"}},
+		}
+		request := comment.Request{ProjectID: projectID, Slug: "kappa", RequestID: key, PostN: 1, Hash: "h1"}
+		require.NoError(t, tx.WithTx(ctx, func(txCtx context.Context) error {
+			if err := repo.Insert(txCtx, th); err != nil {
+				return err
+			}
+			request.ThreadID = th.ID
+			return repo.RecordRequest(txCtx, request)
+		}))
+		require.NotEmpty(t, th.ID)
+		require.WithinDuration(t, time.Now(), th.CreatedAt, time.Minute)
+		got, err := repo.Request(ctx, projectID, "kappa", key)
+		require.NoError(t, err)
+		require.Equal(t, &request, got)
+		for _, args := range [][]string{{projectID, "other", key}, {"not-a-uuid", "kappa", key}, {projectID, "kappa", "not-a-uuid"}} {
+			none, err := repo.Request(ctx, args[0], args[1], args[2])
+			require.NoError(t, err)
+			require.Nil(t, none)
+		}
+
+		th.Posts = append(th.Posts, comment.Post{By: "Аналитик", At: at, Text: "Да"})
+		th.State, th.Resolved, th.Deleted = comment.StateResolved, &comment.Stamp{By: "Аналитик", At: at}, &comment.Stamp{By: "агент", At: at}
+		require.NoError(t, repo.Update(ctx, th))
+		require.Equal(t, 2, th.Version)
+		listed, err := repo.List(ctx, projectID, "kappa")
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		require.Equal(t, []any{th.Posts, th.State, th.Resolved, th.Deleted, 2}, []any{
+			listed[0].Posts, listed[0].State, listed[0].Resolved, listed[0].Deleted, listed[0].Version,
+		})
+		stale := *th
+		stale.Version = 1
+		require.ErrorIs(t, repo.Update(ctx, &stale), comment.ErrThreadNotFound, "the version moved on")
+		require.ErrorIs(t, repo.Update(ctx, &comment.Thread{ID: "not-a-uuid"}), comment.ErrThreadNotFound)
+		require.ErrorIs(t, repo.Insert(ctx, &comment.Thread{ProjectID: "not-a-uuid"}), comment.ErrNotFound)
+		gone := *th
+		gone.ProjectID = "0193a5c2-7d4e-7c1a-9f00-000000000009"
+		require.ErrorIs(t, repo.Insert(ctx, &gone), comment.ErrNotFound, "no such project")
+		bad := request
+		bad.ThreadID = "not-a-uuid"
+		require.ErrorIs(t, repo.RecordRequest(ctx, bad), comment.ErrThreadNotFound)
+		bad = request
+		bad.ProjectID = "not-a-uuid"
+		require.ErrorIs(t, repo.RecordRequest(ctx, bad), comment.ErrNotFound)
+		bad = request
+		bad.RequestID = "not-a-uuid"
+		require.Error(t, repo.RecordRequest(ctx, bad))
+		require.Error(t, repo.RecordRequest(ctx, request), "a key is recorded once")
+
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		err = repo.Update(canceled, th)
+		require.ErrorIs(t, err, context.Canceled)
+		require.NotErrorIs(t, err, comment.ErrThreadNotFound)
+		_, err = repo.Request(canceled, projectID, "kappa", key)
+		require.ErrorIs(t, err, context.Canceled)
+	})
+
 	t.Run("a database failure is an error with its cause", func(t *testing.T) {
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()

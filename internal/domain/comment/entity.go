@@ -137,3 +137,132 @@ func rank(t *Thread) int {
 	}
 	return 0
 }
+
+// Request — ключ запроса записи карты slug проекта: ветка, которую он начал или дописал, номер её записи и отпечаток
+// тела запроса.
+type Request struct {
+	ThreadID  string
+	ProjectID string
+	Slug      string
+	RequestID string
+	PostN     int
+	Hash      string
+}
+
+// NewThread — новая открытая ветка n карты slug проекта у адреса ref, поле field (пусто — весь элемент), с первой
+// записью post. Ветка не по схеме общего контекста — ErrInvalidPost.
+func NewThread(projectID, slug string, n int, ref, field string, post Post) (*Thread, error) {
+	r := Record{N: n, Ref: ref, Field: field, State: StateOpen, Posts: []Post{post}}
+	if bad := invalid(r); bad != "" {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidPost, bad)
+	}
+	return &Thread{
+		ProjectID: projectID, Slug: slug, N: n, Ref: ref, Field: field, State: StateOpen, Posts: r.Posts, Version: 1,
+	}, nil
+}
+
+// Reply дописывает запись p в конец ветки. Время записи раньше прошлой — время прошлой: записи ветки идут по порядку
+// времени, а часы устройств расходятся. Удалённой ветке — ErrThreadNotFound, запись не по схеме — ErrInvalidPost.
+func (t *Thread) Reply(p Post) error {
+	switch {
+	case t.Deleted != nil:
+		return ErrThreadNotFound
+	case !text(p.By) || !text(p.Text) || moment(p.At).IsZero():
+		return fmt.Errorf("%w: post not by the schema", ErrInvalidPost)
+	}
+	if last := t.Posts[len(t.Posts)-1].At; moment(p.At).Before(moment(last)) {
+		p.At = last
+	}
+	t.Posts = append(t.Posts, p)
+	return nil
+}
+
+// SetState решает ветку — by: кто и когда — или открывает её снова. Удалённой ветке — ErrThreadNotFound; ветка уже в
+// этом состоянии — ErrAlreadyResolved или ErrNotResolved; состояние не из двух или отметка не по схеме — ErrInvalidPost.
+func (t *Thread) SetState(state string, by Stamp) error {
+	switch {
+	case t.Deleted != nil:
+		return ErrThreadNotFound
+	case state != StateOpen && state != StateResolved:
+		return fmt.Errorf("%w: unknown state %q", ErrInvalidPost, state)
+	case t.State == StateResolved && state == StateResolved:
+		return ErrAlreadyResolved
+	case state == t.State:
+		return ErrNotResolved
+	case state == StateOpen:
+		t.State, t.Resolved = StateOpen, nil
+		return nil
+	case !text(by.By) || moment(by.At).IsZero():
+		return fmt.Errorf("%w: resolved stamp not by the schema", ErrInvalidPost)
+	}
+	t.State, t.Resolved = StateResolved, &by
+	return nil
+}
+
+// NextN — номер новой ветки карты: следующий за наибольшим среди threads; удалённые — в счёт, их номер не выдаётся
+// снова.
+func NextN(threads []*Thread) int {
+	n := 0
+	for _, t := range threads {
+		n = max(n, t.N)
+	}
+	return n + 1
+}
+
+// Find — ветка n среди threads; её нет или она удалена — ErrThreadNotFound.
+func Find(threads []*Thread, n int) (*Thread, error) {
+	i := slices.IndexFunc(threads, func(t *Thread) bool { return t.N == n && t.Deleted == nil })
+	if i < 0 {
+		return nil, ErrThreadNotFound
+	}
+	return threads[i], nil
+}
+
+// FileOf — файл комментариев карты slug из веток базы: все, кроме удалённых, по номеру.
+func FileOf(slug string, threads []*Thread) Document {
+	doc := Document{MapRef: "xpm:map:" + slug, Threads: []Record{}}
+	for _, t := range threads {
+		if t.Deleted == nil {
+			doc.Threads = append(doc.Threads, Record{
+				N: t.N, Ref: t.Ref, Field: t.Field, State: t.State, Resolved: t.Resolved, Posts: t.Posts,
+			})
+		}
+	}
+	slices.SortFunc(doc.Threads, func(a, b Record) int { return cmp.Compare(a.N, b.N) })
+	return doc
+}
+
+// Delete удаляет ветку: by — кто и когда; удалённая уходит из листа и файла, её номер не выдаётся снова. Уже удалённой —
+// ErrThreadNotFound, отметка не по схеме — ErrInvalidPost.
+func (t *Thread) Delete(by Stamp) error {
+	switch {
+	case t.Deleted != nil:
+		return ErrThreadNotFound
+	case !text(by.By) || moment(by.At).IsZero():
+		return fmt.Errorf("%w: deleted stamp not by the schema", ErrInvalidPost)
+	}
+	t.Deleted = &by
+	return nil
+}
+
+// Head — сводка веток карты для опроса кабинета: открытые, кроме удалённых, и время последней перемены любой ветки
+// карты, и удалённой (nil — веток нет).
+type Head struct {
+	Open      int
+	ChangedAt *time.Time
+}
+
+// HeadOf — сводка веток threads.
+func HeadOf(threads []*Thread) Head {
+	h := Head{}
+	for _, t := range threads {
+		if t.Deleted == nil && t.State == StateOpen {
+			h.Open++
+		}
+		if h.ChangedAt == nil || t.UpdatedAt.After(*h.ChangedAt) {
+			at := t.UpdatedAt
+			h.ChangedAt = &at
+		}
+	}
+	return h
+}

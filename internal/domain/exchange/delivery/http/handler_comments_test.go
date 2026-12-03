@@ -2,8 +2,11 @@ package http_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -68,4 +71,145 @@ func TestListMapComments_SchemaRefuses(t *testing.T) {
 		resp := api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/comments?"+query)
 		handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
 	}
+}
+
+// commentRequest — ключ запроса записей комментария в кейсах.
+const commentRequest = "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"
+
+// Новая ветка, ответ и состояние: тело — в usecase как есть, ответ — ветка в форме листа комментариев.
+func TestCommentWrites_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	seen := time.Date(2026, 12, 1, 9, 30, 0, 123456000, time.UTC)
+	at := "2026-12-03T05:00:00Z"
+	open := &exchange.CommentThread{
+		N: 7, Ref: "xpm:point:clinic/1", Field: "name", State: "открыт", Posts: []exchange.CommentPost{{By: "Аналитик", At: at, Text: "Кто?"}},
+	}
+	uc.EXPECT().PostComment(mock.Anything, exchange.PostCommentInput{
+		ProjectID: "p1", Slug: "clinic", Ref: "xpm:point:clinic/1", Field: "name", Text: "Кто?", Seen: &seen, RequestID: commentRequest,
+	}).Return(open, nil).Once()
+	uc.EXPECT().ReplyComment(mock.Anything, exchange.ReplyCommentInput{
+		ProjectID: "p1", Slug: "clinic", N: 7, Text: "Колл-центр", RequestID: commentRequest,
+	}).Return(&exchange.CommentThread{N: 7, Ref: "xpm:map:clinic", State: "открыт", Removed: true, Posts: []exchange.CommentPost{
+		{By: "Аналитик", At: at, Text: "Кто?"}, {By: "агент", At: at, Text: "Колл-центр"},
+	}}, nil).Once()
+	uc.EXPECT().SetCommentState(mock.Anything, exchange.CommentStateInput{ProjectID: "p1", Slug: "clinic", N: 7, State: "решён", Seen: &seen}).
+		Return(&exchange.CommentThread{
+			N: 7, Ref: "xpm:map:clinic", State: "решён", Resolved: &exchange.CommentStamp{By: "Аналитик", At: at},
+			Posts: []exchange.CommentPost{{By: "Аналитик", At: at, Text: "Кто?"}},
+		}, nil).Once()
+	api := setup(t, uc)
+	path := "/api/projects/p1/maps/clinic/comments"
+
+	posted := api.PostCtx(identitytest.Admin("a1"), path, strings.NewReader(`{"ref":"xpm:point:clinic/1","field":"name",`+
+		`"text":"Кто?","seen_load":"2026-12-01T09:30:00.123456Z","request_id":"`+commentRequest+`"}`))
+	replied := api.PostCtx(identitytest.Admin("a1"), path+"/7/posts", strings.NewReader(`{"text":"Колл-центр","seen_load":null,`+
+		`"request_id":"`+commentRequest+`"}`))
+	resolved := api.PostCtx(identitytest.Admin("a1"), path+"/7/state", strings.NewReader(`{"state":"решён",`+
+		`"seen_load":"2026-12-01T09:30:00.123456Z"}`))
+
+	handlertest.AssertStatus(t, posted, http.StatusOK)
+	require.JSONEq(t, `{"data":{"id":7,"ref":"xpm:point:clinic/1","field":"name","state":"открыт","posts":[`+
+		`{"by":"Аналитик","at":"2026-12-03T05:00:00Z","text":"Кто?"}],"replies":0,"element_removed":false}}`, posted.Body.String())
+	handlertest.AssertStatus(t, replied, http.StatusOK)
+	require.JSONEq(t, `{"data":{"id":7,"ref":"xpm:map:clinic","state":"открыт","posts":[`+
+		`{"by":"Аналитик","at":"2026-12-03T05:00:00Z","text":"Кто?"},{"by":"агент","at":"2026-12-03T05:00:00Z","text":"Колл-центр"}],`+
+		`"replies":1,"element_removed":true}}`, replied.Body.String())
+	handlertest.AssertStatus(t, resolved, http.StatusOK)
+	require.JSONEq(t, `{"data":{"id":7,"ref":"xpm:map:clinic","state":"решён","resolved":{"by":"Аналитик","at":"2026-12-03T05:00:00Z"},`+
+		`"posts":[{"by":"Аналитик","at":"2026-12-03T05:00:00Z","text":"Кто?"}],"replies":0,"element_removed":false}}`,
+		resolved.Body.String())
+}
+
+// Отказы записей комментария — коды контракта со статусами.
+func TestCommentWrites_Errors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{exchange.ErrCommentNotFound, http.StatusNotFound, "COMMENT_NOT_FOUND"},
+		{exchange.ErrInvalidPost, http.StatusUnprocessableEntity, "COMMENT_INVALID_POST"},
+		{exchange.ErrAlreadyResolved, http.StatusConflict, "COMMENT_ALREADY_RESOLVED"},
+		{exchange.ErrNotResolved, http.StatusConflict, "COMMENT_NOT_RESOLVED"},
+		{exchange.ErrRestoreUnavailable, http.StatusConflict, "COMMENT_RESTORE_UNAVAILABLE"},
+		{exchange.ErrReadOnly, http.StatusConflict, "EXCHANGE_MAP_READ_ONLY"},
+		{exchange.ErrStaleView, http.StatusConflict, "EXCHANGE_MAP_VIEW_STALE"},
+		{exchange.ErrFilesDiverged, http.StatusConflict, "EXCHANGE_MAP_FILES_CHANGED"},
+		{exchange.ErrNoSignature, http.StatusConflict, "EXCHANGE_NO_SIGNATURE"},
+		{exchange.ErrStrategyUnavailable, http.StatusServiceUnavailable, "EXCHANGE_STRATEGY_UNAVAILABLE"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.code, func(t *testing.T) {
+			t.Parallel()
+			uc := mocks.NewMockUsecase(t)
+			uc.EXPECT().PostComment(mock.Anything, mock.Anything).Return(nil, tc.err).Once()
+			uc.EXPECT().ReplyComment(mock.Anything, mock.Anything).Return(nil, tc.err).Once()
+			uc.EXPECT().SetCommentState(mock.Anything, mock.Anything).Return(nil, tc.err).Once()
+			uc.EXPECT().DeleteComment(mock.Anything, mock.Anything).Return(tc.err).Once()
+			uc.EXPECT().RestoreComment(mock.Anything, mock.Anything).Return(nil, tc.err).Once()
+			api := setup(t, uc)
+			path := "/api/projects/p1/maps/clinic/comments"
+
+			for _, resp := range []*httptest.ResponseRecorder{
+				api.PostCtx(identitytest.Admin("a1"), path, strings.NewReader(`{"ref":"xpm:map:clinic","text":"?",`+
+					`"seen_load":null,"request_id":"`+commentRequest+`"}`)),
+				api.PostCtx(identitytest.Admin("a1"), path+"/1/posts", strings.NewReader(`{"text":"?","seen_load":null,`+
+					`"request_id":"`+commentRequest+`"}`)),
+				api.PostCtx(identitytest.Admin("a1"), path+"/1/state", strings.NewReader(`{"state":"открыт","seen_load":null}`)),
+				api.DeleteCtx(identitytest.Admin("a1"), path+"/1"),
+				api.PostCtx(identitytest.Admin("a1"), path+"/1/restore", strings.NewReader(`{"seen_load":null}`)),
+			} {
+				handlertest.AssertAPIError(t, resp, tc.status, tc.code)
+			}
+		})
+	}
+}
+
+// Тело не по схеме — 422 до usecase: пустой текст, ключ не UUID, номер ветки меньше 1, состояние не из двух.
+func TestCommentWrites_SchemaRefuses(t *testing.T) {
+	t.Parallel()
+	api := setup(t, mocks.NewMockUsecase(t))
+	path := "/api/projects/p1/maps/clinic/comments"
+	for _, tc := range []struct{ path, body string }{
+		{path, `{"ref":"xpm:map:clinic","text":"","seen_load":null,"request_id":"` + commentRequest + `"}`},
+		{path, `{"ref":"xpm:map:clinic","text":"?","seen_load":null,"request_id":"ключ"}`},
+		{path + "/0/posts", `{"text":"?","seen_load":null,"request_id":"` + commentRequest + `"}`},
+		{path + "/1/state", `{"state":"закрыт","seen_load":null}`},
+		{path + "/0/restore", `{"seen_load":null}`},
+	} {
+		resp := api.PostCtx(identitytest.Admin("a1"), tc.path, strings.NewReader(tc.body))
+		handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
+	}
+	for _, p := range []string{path + "/0", path + "/1?seen_load=" + url.QueryEscape("вчера")} {
+		handlertest.AssertStatus(t, api.DeleteCtx(identitytest.Admin("a1"), p), http.StatusUnprocessableEntity)
+	}
+}
+
+// Удаление — 204 без тела, seen_load — из строки запроса, нет его — карту не загружали; возврат — ветка в форме листа
+// комментариев.
+func TestDeleteRestoreComment_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	seen := time.Date(2026, 12, 1, 9, 30, 0, 123456000, time.UTC)
+	uc.EXPECT().DeleteComment(mock.Anything, exchange.CommentRefInput{ProjectID: "p1", Slug: "clinic", N: 7, Seen: &seen}).Return(nil).Once()
+	uc.EXPECT().DeleteComment(mock.Anything, exchange.CommentRefInput{ProjectID: "p1", Slug: "clinic", N: 8}).Return(nil).Once()
+	uc.EXPECT().RestoreComment(mock.Anything, exchange.CommentRefInput{ProjectID: "p1", Slug: "clinic", N: 7, Seen: &seen}).
+		Return(&exchange.CommentThread{
+			N: 7, Ref: "xpm:map:clinic", State: "открыт", Posts: []exchange.CommentPost{{By: "Аналитик", At: "2026-12-03T05:00:00Z", Text: "Кто?"}},
+		}, nil).Once()
+	api := setup(t, uc)
+	path := "/api/projects/p1/maps/clinic/comments"
+
+	deleted := api.DeleteCtx(identitytest.Admin("a1"), path+"/7?seen_load="+url.QueryEscape("2026-12-01T09:30:00.123456Z"))
+	unloaded := api.DeleteCtx(identitytest.Admin("a1"), path+"/8")
+	restored := api.PostCtx(identitytest.Admin("a1"), path+"/7/restore", strings.NewReader(`{"seen_load":"2026-12-01T09:30:00.123456Z"}`))
+
+	handlertest.AssertStatus(t, deleted, http.StatusNoContent)
+	require.Empty(t, deleted.Body.String())
+	handlertest.AssertStatus(t, unloaded, http.StatusNoContent)
+	handlertest.AssertStatus(t, restored, http.StatusOK)
+	require.JSONEq(t, `{"data":{"id":7,"ref":"xpm:map:clinic","state":"открыт","posts":[`+
+		`{"by":"Аналитик","at":"2026-12-03T05:00:00Z","text":"Кто?"}],"replies":0,"element_removed":false}}`, restored.Body.String())
 }

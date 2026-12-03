@@ -27,6 +27,7 @@ var Module = fx.Module(
 		newCommentsAdapter,
 		func(a *commentsAdapter) exchange.CommentRestorer { return a },
 		func(a *commentsAdapter) exchange.CommentReader { return a },
+		func(a *commentsAdapter) exchange.CommentWriter { return a },
 		newUsersAdapter,
 		func(a *usersAdapter) exchange.Signatures { return a },
 		newBuiltinAdapter,

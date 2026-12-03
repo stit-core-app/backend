@@ -55,6 +55,7 @@ packages:
       CommentRestorer:
       MapReader:
       CommentReader:
+      CommentWriter:
       JournalReader:
       MapEditor:
       JournalWriter:

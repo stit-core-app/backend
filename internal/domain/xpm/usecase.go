@@ -26,6 +26,9 @@ type MapCodec interface {
 	// Elements — карта slug по элементам с адресом: значения — JSON по схеме слоя; файл читается деревом YAML, без
 	// проверок схемы. Не дерево YAML — ErrInvalidMap.
 	Elements(data []byte, slug string) (Elements, error)
+	// Fields — поля первого уровня элемента вида kind по схеме слоя, у карты — с линиями и легендой; вид без своего
+	// списка в map.yaml — nil.
+	Fields(kind string) []string
 	// Rebuild — карта slug из элементов правок журнала по порядку, начиная с пустой: элемент, который не встаёт,
 	// пропускается и считается.
 	Rebuild(slug string, items []Item) (Rebuilt, error)

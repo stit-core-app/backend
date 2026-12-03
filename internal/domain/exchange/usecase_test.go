@@ -36,6 +36,7 @@ type ucMocks struct {
 	planner    *mocks.MockMapPlanner
 	comments   *mocks.MockCommentRestorer
 	threads    *mocks.MockCommentReader
+	posts      *mocks.MockCommentWriter
 }
 
 // newUC — usecase на строгих моках портов и настоящей policy: вызов, которого кейс не ждёт, — провал.
@@ -51,12 +52,12 @@ func newLoggedUC(t *testing.T, log logkit.Logger) (*exchange.Usecase, ucMocks) {
 		mocks.NewMockStrategy(t), mocks.NewMockFolders(t), mocks.NewMockMapRestorer(t), mocks.NewMockJournalRestorer(t),
 		mocks.NewMockMapReader(t), mocks.NewMockJournalReader(t), mocks.NewMockMapEditor(t), mocks.NewMockJournalWriter(t),
 		mocks.NewMockSignatures(t), mocks.NewMockBuiltin(t), mocks.NewMockMapPlanner(t), mocks.NewMockCommentRestorer(t),
-		mocks.NewMockCommentReader(t),
+		mocks.NewMockCommentReader(t), mocks.NewMockCommentWriter(t),
 	}
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: m.strategy, Folders: m.folders, Maps: m.maps, Journals: m.journals, MapRead: m.mapRead, Journal: m.journal,
 		Editor: m.editor, Planner: m.planner, Changes: m.changes, Signatures: m.signatures, Builtin: m.builtin,
-		Comments: m.comments, Threads: m.threads,
+		Comments: m.comments, Threads: m.threads, Posts: m.posts,
 		Tx:    pgtest.Identity{},
 		Clock: clockkit.NewFixed(now), Policy: exchange.NewPolicy(), Log: log,
 	})
@@ -309,15 +310,17 @@ func TestListMaps_PastTheEnd(t *testing.T) {
 	require.Empty(t, list)
 }
 
-// Карта целиком — снимок файла и он же деревом, порядок списков, неразобранные правки и занятые элементы; журнал
-// читается раньше карты.
+// Карта целиком — снимок файла и он же деревом, порядок списков, неразобранные правки, занятые элементы и сводка
+// веток комментариев для опроса; журнал читается раньше карты. Сводку не прочесть — ошибка.
 func TestGetMap(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
+	changed := time.Date(2026, 12, 3, 5, 0, 0, 0, time.UTC)
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}, clinicFolder}, nil).Once()
 	m.builtin.EXPECT().Default(mock.Anything).Return(nil, nil).Once()
 	logRead := m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(clinicLog, nil).Once()
 	m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once().NotBefore(logRead)
+	m.threads.EXPECT().Head(mock.Anything, "p1", "clinic").Return(exchange.CommentsHead{Open: 2, ChangedAt: &changed}, nil).Once()
 
 	view, err := uc.GetMap(identitytest.Admin("a1"), "p1", "clinic")
 
@@ -325,8 +328,18 @@ func TestGetMap(t *testing.T) {
 	require.Equal(t, &exchange.MapView{
 		Summary: exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: clinicFolder},
 		Source:  []byte("xpm: 4\n"), Order: clinicOrder, Pending: pending, Locked: []string{"xpm:point:clinic/1"},
-		Tree: clinicTree,
+		Tree: clinicTree, Comments: exchange.CommentsHead{Open: 2, ChangedAt: &changed},
 	}, view)
+
+	failure := errors.New("db down")
+	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
+	m.builtin.EXPECT().Default(mock.Anything).Return(nil, nil).Once()
+	m.journal.EXPECT().Journal(mock.Anything, "p1", "clinic").Return(clinicLog, nil).Once()
+	m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(clinicMap, nil).Once()
+	m.threads.EXPECT().Head(mock.Anything, "p1", "clinic").Return(exchange.CommentsHead{}, failure).Once()
+	none, err := uc.GetMap(identitytest.Admin("a1"), "p1", "clinic")
+	require.ErrorIs(t, err, failure)
+	require.Nil(t, none)
 }
 
 // Нет проекта, нет карты, сбой чтения карты или журнала — ошибка; не админ — отказ до портов.

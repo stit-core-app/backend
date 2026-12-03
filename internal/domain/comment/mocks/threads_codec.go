@@ -36,6 +36,68 @@ func (_m *MockThreadsCodec) EXPECT() *MockThreadsCodec_Expecter {
 	return &MockThreadsCodec_Expecter{mock: &_m.Mock}
 }
 
+// Format provides a mock function for the type MockThreadsCodec
+func (_mock *MockThreadsCodec) Format(doc comment.Document) ([]byte, error) {
+	ret := _mock.Called(doc)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Format")
+	}
+
+	var r0 []byte
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(comment.Document) ([]byte, error)); ok {
+		return returnFunc(doc)
+	}
+	if returnFunc, ok := ret.Get(0).(func(comment.Document) []byte); ok {
+		r0 = returnFunc(doc)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(comment.Document) error); ok {
+		r1 = returnFunc(doc)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockThreadsCodec_Format_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Format'
+type MockThreadsCodec_Format_Call struct {
+	*mock.Call
+}
+
+// Format is a helper method to define mock.On call
+//   - doc comment.Document
+func (_e *MockThreadsCodec_Expecter) Format(doc interface{}) *MockThreadsCodec_Format_Call {
+	return &MockThreadsCodec_Format_Call{Call: _e.mock.On("Format", doc)}
+}
+
+func (_c *MockThreadsCodec_Format_Call) Run(run func(doc comment.Document)) *MockThreadsCodec_Format_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 comment.Document
+		if args[0] != nil {
+			arg0 = args[0].(comment.Document)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockThreadsCodec_Format_Call) Return(bytes []byte, err error) *MockThreadsCodec_Format_Call {
+	_c.Call.Return(bytes, err)
+	return _c
+}
+
+func (_c *MockThreadsCodec_Format_Call) RunAndReturn(run func(doc comment.Document) ([]byte, error)) *MockThreadsCodec_Format_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Parse provides a mock function for the type MockThreadsCodec
 func (_mock *MockThreadsCodec) Parse(data []byte) (comment.Document, error) {
 	ret := _mock.Called(data)

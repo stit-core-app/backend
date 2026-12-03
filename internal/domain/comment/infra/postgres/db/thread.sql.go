@@ -25,11 +25,63 @@ func (q *Queries) DeleteMapThreads(ctx context.Context, arg DeleteMapThreadsPara
 	return err
 }
 
-const insertThread = `-- name: InsertThread :exec
+const getCommentRequest = `-- name: GetCommentRequest :one
+SELECT thread_id, post_n, body_hash
+FROM comment_requests
+WHERE project_id = $1 AND map_ref = $2 AND request_id = $3
+`
+
+type GetCommentRequestParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+	RequestID pgtype.UUID
+}
+
+type GetCommentRequestRow struct {
+	ThreadID pgtype.UUID
+	PostN    int32
+	BodyHash string
+}
+
+func (q *Queries) GetCommentRequest(ctx context.Context, arg GetCommentRequestParams) (GetCommentRequestRow, error) {
+	row := q.db.QueryRow(ctx, getCommentRequest, arg.ProjectID, arg.MapRef, arg.RequestID)
+	var i GetCommentRequestRow
+	err := row.Scan(&i.ThreadID, &i.PostN, &i.BodyHash)
+	return i, err
+}
+
+const insertCommentRequest = `-- name: InsertCommentRequest :exec
+INSERT INTO comment_requests (thread_id, project_id, map_ref, request_id, post_n, body_hash)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertCommentRequestParams struct {
+	ThreadID  pgtype.UUID
+	ProjectID pgtype.UUID
+	MapRef    string
+	RequestID pgtype.UUID
+	PostN     int32
+	BodyHash  string
+}
+
+func (q *Queries) InsertCommentRequest(ctx context.Context, arg InsertCommentRequestParams) error {
+	_, err := q.db.Exec(ctx, insertCommentRequest,
+		arg.ThreadID,
+		arg.ProjectID,
+		arg.MapRef,
+		arg.RequestID,
+		arg.PostN,
+		arg.BodyHash,
+	)
+	return err
+}
+
+const insertThread = `-- name: InsertThread :one
 INSERT INTO comment_threads (
     project_id, map_ref, n, ref, field, state, resolved_by, resolved_at, posts, deleted_by, deleted_at, version
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, created_at, updated_at
 `
 
 type InsertThreadParams struct {
@@ -47,8 +99,14 @@ type InsertThreadParams struct {
 	Version    int32
 }
 
-func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) error {
-	_, err := q.db.Exec(ctx, insertThread,
+type InsertThreadRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) (InsertThreadRow, error) {
+	row := q.db.QueryRow(ctx, insertThread,
 		arg.ProjectID,
 		arg.MapRef,
 		arg.N,
@@ -62,7 +120,9 @@ func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) erro
 		arg.DeletedAt,
 		arg.Version,
 	)
-	return err
+	var i InsertThreadRow
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.UpdatedAt)
+	return i, err
 }
 
 const listMapThreads = `-- name: ListMapThreads :many
@@ -125,4 +185,44 @@ func (q *Queries) ListMapThreads(ctx context.Context, arg ListMapThreadsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateThread = `-- name: UpdateThread :one
+UPDATE comment_threads
+SET state = $3, resolved_by = $4, resolved_at = $5, posts = $6, deleted_by = $7, deleted_at = $8,
+    version = version + 1, updated_at = NOW()
+WHERE id = $1 AND version = $2
+RETURNING version, updated_at
+`
+
+type UpdateThreadParams struct {
+	ID         pgtype.UUID
+	Version    int32
+	State      string
+	ResolvedBy *string
+	ResolvedAt *string
+	Posts      []byte
+	DeletedBy  *string
+	DeletedAt  *string
+}
+
+type UpdateThreadRow struct {
+	Version   int32
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateThread(ctx context.Context, arg UpdateThreadParams) (UpdateThreadRow, error) {
+	row := q.db.QueryRow(ctx, updateThread,
+		arg.ID,
+		arg.Version,
+		arg.State,
+		arg.ResolvedBy,
+		arg.ResolvedAt,
+		arg.Posts,
+		arg.DeletedBy,
+		arg.DeletedAt,
+	)
+	var i UpdateThreadRow
+	err := row.Scan(&i.Version, &i.UpdatedAt)
+	return i, err
 }

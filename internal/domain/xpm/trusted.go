@@ -30,6 +30,7 @@ var TrustedErrors = map[string][]error{
 	"Map":        {ErrNotFound},
 	"Heads":      {ErrNotFound},
 	"Refs":       {ErrNotFound, ErrInvalidMap},
+	"Fields":     {},
 	"LoadDiff":   {ErrInvalidMap},
 	"EditMap": {
 		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
@@ -100,6 +101,10 @@ func (t *Trusted) Refs(ctx context.Context, projectID, slug string) ([]string, e
 	}
 	return els.Refs, nil
 }
+
+// Fields — поля первого уровня элемента вида kind по схеме слоя: по ним сверяют поле, к которому пишут комментарий;
+// вид без своего списка в map.yaml — nil.
+func (t *Trusted) Fields(kind string) []string { return t.d.Codec.Fields(kind) }
 
 // EditMap — действие над картой slug проекта из базы: элементы правки — по карте, итог — строгий разбор и ссылки внутри
 // карты, перенос — чем карта отличается от собранной из журнала. Журнал с переносом и правкой объясняет карту после

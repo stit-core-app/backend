@@ -31,7 +31,7 @@ func (uc *Usecase) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesIn
 		if _, err := uc.d.Folders.BeginFilesWrite(txCtx, in.ProjectID, in.Slug); err != nil {
 			return err
 		}
-		source, changes, err := uc.export(txCtx, in.ProjectID, in.Slug)
+		export, err := uc.export(txCtx, in.ProjectID, in.Slug)
 		if err != nil {
 			return err
 		}
@@ -42,12 +42,12 @@ func (uc *Usecase) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesIn
 		if err := uc.overwritable(txCtx, in, files); err != nil {
 			return err
 		}
-		out = overwriteReport(in.Slug, files, source, changes)
+		out = overwriteReport(in.Slug, files, export)
 		if !in.Confirm {
 			return nil
 		}
 		out.Written = true
-		return uc.d.Folders.OverwriteFiles(txCtx, in.ProjectID, in.Slug, source, changes, in.Seen, uc.d.Clock.Now())
+		return uc.d.Folders.OverwriteFiles(txCtx, in.ProjectID, in.Slug, export, in.Seen, uc.d.Clock.Now())
 	})
 	if err != nil {
 		return nil, err
@@ -78,17 +78,19 @@ func (uc *Usecase) overwritable(ctx context.Context, in OverwriteMapFilesInput, 
 	return nil
 }
 
-// overwriteReport — что станет с файлами папки карты slug: файл слоя и файл правок заменят карта и журнал базы
-// (журнала в базе нет — файл правок не пишут), остальные файлы остаются как есть.
-func overwriteReport(slug string, files []DiskFile, source, changes []byte) *OverwriteReport {
+// overwriteReport — что станет с файлами папки карты slug: файл слоя, файлы комментариев и правок заменят выгрузка
+// базы export (журнала или веток в базе нет — такой файл не пишут), остальные файлы остаются как есть.
+func overwriteReport(slug string, files []DiskFile, export MapExport) *OverwriteReport {
 	out := &OverwriteReport{Replaced: []string{}, Files: make([]OverwriteFile, len(files))}
 	for i, f := range files {
 		state := FileKeep
 		switch {
 		case f.Name == layerFile(slug, "map.yaml"):
-			state = fileState(f, source)
-		case f.Name == layerFile(slug, "map.changes.yaml") && changes != nil:
-			state = fileState(f, changes)
+			state = fileState(f, export.Source)
+		case f.Name == layerFile(slug, "map.comments.yaml") && export.Comments != nil:
+			state = fileState(f, export.Comments)
+		case f.Name == layerFile(slug, "map.changes.yaml") && export.Changes != nil:
+			state = fileState(f, export.Changes)
 		}
 		if state == FileReplace {
 			out.Replaced = append(out.Replaced, f.Name)

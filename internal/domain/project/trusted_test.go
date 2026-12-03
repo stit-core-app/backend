@@ -210,7 +210,7 @@ func TestTrusted_BeginMapWrite(t *testing.T) {
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once()
 	seen := stamp.At
 
-	got, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
+	got, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
 
 	require.NoError(t, err)
 	require.Equal(t, want, got)
@@ -218,13 +218,15 @@ func TestTrusted_BeginMapWrite(t *testing.T) {
 
 // Файлы, которые записало приложение, а папка их не запомнила (запись отказала после переименований), совпали с
 // выгрузкой базы — не изменение мимо приложения: правка проходит, у папки — их отпечатки, и запись после неё их узнает.
+// Файл комментариев — из той же выгрузки.
 func TestTrusted_BeginMapWrite_OwnFiles(t *testing.T) {
 	t.Parallel()
-	source, changes := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n")
+	source, changes, comments := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n"), []byte("comments: []\n")
 	tr, m := newTrusted(t)
 	files, folder := onDisk(t, "xpm: 4\n")
 	folder.NoteWrite()
 	files[0].Data = source
+	files[1] = project.MapFile{Name: files[1].Name, Data: comments}
 	files[2] = project.MapFile{Name: files[2].Name, Data: changes}
 	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(folder, nil).Once()
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
@@ -234,7 +236,9 @@ func TestTrusted_BeginMapWrite_OwnFiles(t *testing.T) {
 	})).Return(nil).Once()
 	seen := stamp.At
 
-	got, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, source, changes)
+	got, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{
+		ProjectID: "p1", Slug: "clinic", Source: source, Changes: changes, Comments: comments,
+	}, &seen)
 
 	require.NoError(t, err)
 	require.Equal(t, project.Comparison{Changed: []string{}}, got.Compare(project.Fingerprints(files)), "the next write knows the files")
@@ -294,7 +298,9 @@ func TestTrusted_OverwriteMapFiles(t *testing.T) {
 }
 
 // temps — файлы записи карты clinic: их временные файлы старше часа убираются перед записью.
-var temps = []string{"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md"}
+var temps = []string{
+	"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md",
+}
 
 // Файлы карты пишутся под замком папки после сверки с диском и уборки остатков оборванной записи старше часа: файл
 // слоя, файл правок (без него — только файл слоя) и map.md, который собрала утилита из файла слоя; у папки — отпечатки
@@ -406,7 +412,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 		m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 		m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
-		_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", view, []byte("xpm: 4\n"), nil)
+		_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, view)
 		return err
 	}
 	calls := map[string][]path{
@@ -444,13 +450,13 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		"BeginMapWrite": {
 			{nil, func(t *testing.T, _ error) error {
 				tr, _ := newTrusted(t)
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "../etc", &seen, nil, nil)
+				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "../etc"}, &seen)
 				return err
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
 				tr, m := newTrusted(t)
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
+				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
 				return err
 			}},
 			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
@@ -458,7 +464,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, f := onDisk(t, "xpm: 4\n")
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
+				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
 				return err
 			}},
 			{forkErrs, func(t *testing.T, outcome error) error {
@@ -467,7 +473,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(f, nil).Once()
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(nil, outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
+				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
 				return err
 			}},
 			{nil, func(t *testing.T, _ error) error {
@@ -484,7 +490,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
 				m.folders.EXPECT().Update(mock.Anything, mock.Anything).Return(outcome).Once()
-				_, err := tr.BeginMapWrite(context.Background(), "p1", "clinic", &seen, []byte("xpm: 4\n"), nil)
+				_, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, &seen)
 				return err
 			}},
 		},
