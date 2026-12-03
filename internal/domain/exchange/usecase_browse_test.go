@@ -88,6 +88,29 @@ func TestListMapFiles(t *testing.T) {
 	}, view)
 }
 
+// Файл находок пишет кабинет после проверки и ответов: записан, а когда база впереди — ждёт записи.
+func TestListMapFiles_Findings(t *testing.T) {
+	t.Parallel()
+	for behind, want := range map[bool]string{false: exchange.FileWritten, true: exchange.FileBehind} {
+		uc, m := newUC(t)
+		findings := exchange.BrowseFile{
+			DiskFile: exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.findings.yaml", Data: []byte("context: 1\n")}},
+			Tracked:  true,
+		}
+		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
+		m.folders.EXPECT().Browse(mock.Anything, "p1", "clinic").Return(&exchange.FolderFiles{
+			Folder: clinicFolder, Behind: behind, Files: []exchange.BrowseFile{findings},
+		}, nil).Once()
+		m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.MapHead{}, nil).Once()
+
+		view, err := uc.ListMapFiles(identitytest.Admin("a1"), "p1", "clinic")
+
+		require.NoError(t, err)
+		require.Equal(t, exchange.WriterFindings, view.Groups[0].Files[0].Writer)
+		require.Equal(t, want, view.Groups[0].Files[0].State, "behind %v", behind)
+	}
+}
+
 // База впереди файлов: файлы, которые пишет кабинет, ждут записи, остальные — как есть.
 func TestListMapFiles_Behind(t *testing.T) {
 	t.Parallel()
@@ -109,32 +132,6 @@ func TestListMapFiles_Behind(t *testing.T) {
 		exchange.FileBehind, exchange.FileUnchecked, exchange.FileMissing, exchange.FileBehind, exchange.FileUnreadable,
 		exchange.FileUnreadable, exchange.FileChanged, exchange.FileOutside,
 	}, states)
-}
-
-// Файл находок пишет кабинет: он записан, а когда база впереди — ждёт записи, как файлы правок, а не «пишет не кабинет».
-func TestListMapFiles_Findings(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		behind bool
-		want   string
-	}{{false, exchange.FileWritten}, {true, exchange.FileBehind}} {
-		uc, m := newUC(t)
-		files := browsed(tc.behind)
-		files.Files[5] = exchange.BrowseFile{
-			DiskFile: exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.findings.yaml", Data: []byte("context: 1\n")}},
-			ModTime:  modified, Tracked: true,
-		}
-		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
-		m.folders.EXPECT().Browse(mock.Anything, "p1", "clinic").Return(files, nil).Once()
-		m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.MapHead{}, nil).Once()
-
-		view, err := uc.ListMapFiles(identitytest.Admin("a1"), "p1", "clinic")
-
-		require.NoError(t, err)
-		findings := view.Groups[0].Files[5]
-		require.Equal(t, []string{"map.findings.yaml", exchange.WriterFindings, tc.want},
-			[]string{findings.Name, findings.Writer, findings.State}, "behind: %v", tc.behind)
-	}
 }
 
 // Файл текстом — сведения, как в дереве, и содержимое.

@@ -161,8 +161,56 @@ func (a *projectAdapter) WriteFiles(ctx context.Context, projectID, slug string,
 // writeInput — файлы карты из базы для записи в папку проекта в момент at.
 func writeInput(projectID, slug string, files exchange.MapExport, at time.Time) project.WriteMapFilesInput {
 	return project.WriteMapFilesInput{
-		ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments, At: at,
+		ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments,
+		Findings: files.Findings, At: at,
 	}
+}
+
+// MergeFindings — прогон аудита, слитый с находками карты помощником общей проверки; отказ помощника —
+// ErrFindingInvalid с его словами.
+func (a *projectAdapter) MergeFindings(ctx context.Context, projectID, slug string, source, findings, run []byte) (*exchange.MergedFindings, error) {
+	m, err := a.projects.MergeMapFindings(ctx, projectID, slug, source, findings, run)
+	if err != nil {
+		return nil, mergeErr(err)
+	}
+	return &exchange.MergedFindings{
+		File: m.File, Added: findingKeys(m.Added), Updated: findingKeys(m.Updated), Removed: findingKeys(m.Removed),
+		Report: findingKeys(m.Report), Taken: findingKeys(m.Taken), Neighbor: findingKeys(m.Neighbor), Lost: findingKeys(m.Lost),
+	}, nil
+}
+
+// mergeErr — отказ слияния прогона: отказ помощника — ErrFindingInvalid с его словами, папка не по образцу — карты нет,
+// остальное — как у загрузки.
+func mergeErr(err error) error {
+	switch {
+	case errors.Is(err, project.ErrMergeRefused):
+		return fmt.Errorf("%w: %s", exchange.ErrFindingInvalid, err.Error())
+	case errors.Is(err, project.ErrInvalidMapFolder):
+		return exchange.ErrMapNotFound
+	}
+	return mapProjectErr(err)
+}
+
+// findingKeys — ключи находок помощника слияния в типах exchange.
+func findingKeys(keys []project.FindingKey) []exchange.FindingKey {
+	out := make([]exchange.FindingKey, len(keys))
+	for i, k := range keys {
+		out[i] = exchange.FindingKey(k)
+	}
+	return out
+}
+
+// WithFindings — папки карт всех проектов, у которых файл находок лежал при последней загрузке или записи.
+func (a *projectAdapter) WithFindings(ctx context.Context) ([]exchange.FolderKey, error) {
+	folders, err := a.projects.FindingsMapFolders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]exchange.FolderKey, len(folders))
+	for i, f := range folders {
+		out[i] = exchange.FolderKey{ProjectID: f.ProjectID, Slug: f.Slug}
+	}
+	return out, nil
 }
 
 // Behind — папки карт всех проектов, у которых файлы отстают от базы.

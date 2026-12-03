@@ -28,6 +28,9 @@ const guideManifest = `{"projects": [
 	{"org": "empty", "name": "Пусто", "maps": []}
 ]}`
 
+// imageFindings — файл находок карты образа.
+var imageFindings = []byte("context: 1\nmap: xpm:map:zapis-k-vrachu\nfindings: []\n")
+
 // fixture — файл учебного форка репо.
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
@@ -37,7 +40,7 @@ func fixture(t *testing.T, name string) []byte {
 }
 
 // image — опись manifest во временной папке: у карт описи — map.yaml учебного форка, у kak-rabotat — и map.md с
-// prep.yaml.
+// prep.yaml, у zapis-k-vrachu — и файл находок.
 func image(t *testing.T, manifest string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -46,6 +49,7 @@ func image(t *testing.T, manifest string) string {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "maps", m), 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", m, "map.yaml"), fixture(t, "docs/xpm/clinic/map.yaml"), 0o600))
 	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", "clinic", "zapis-k-vrachu", "map.findings.yaml"), imageFindings, 0o600))
 	guide := filepath.Join(dir, "maps", "stit-core", "kak-rabotat")
 	require.NoError(t, os.WriteFile(filepath.Join(guide, "prep.yaml"), fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(guide, "map.md"), fixture(t, "docs/xpm/clinic/map.md"), 0o600))
@@ -97,8 +101,10 @@ func TestForks_Builtin(t *testing.T) {
 	require.Equal(t, guide, f.Image("stit-core", "kak-rabotat"))
 	f.Image("stit-core", "kak-rabotat")[0].Name = "changed"
 	require.Equal(t, guide, f.Image("stit-core", "kak-rabotat"), "the image is a copy")
-	require.Equal(t, []project.MapFile{{Name: "docs/xpm/zapis-k-vrachu/map.yaml", Data: fixture(t, "docs/xpm/clinic/map.yaml")}},
-		f.Image("clinic", "zapis-k-vrachu"), "only the files the manifest has")
+	require.Equal(t, []project.MapFile{
+		{Name: "docs/xpm/zapis-k-vrachu/map.yaml", Data: fixture(t, "docs/xpm/clinic/map.yaml")},
+		{Name: "docs/xpm/zapis-k-vrachu/map.findings.yaml", Data: imageFindings},
+	}, f.Image("clinic", "zapis-k-vrachu"), "only the files the image has")
 	require.Nil(t, f.Image("clinic", "old-map"), "a map out of the manifest has no image")
 	ctx := context.Background()
 
@@ -127,6 +133,8 @@ func TestForks_Builtin(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist, "a map without prep.yaml in the manifest gets none")
 	_, err = os.Stat(filepath.Join(clinic, "docs", "xpm", "zapis-k-vrachu", "map.md"))
 	require.ErrorIs(t, err, os.ErrNotExist, "a map without map.md in the manifest gets none")
+	require.Equal(t, imageFindings, read(t, filepath.Join(clinic, "docs", "xpm", "zapis-k-vrachu", "map.findings.yaml")),
+		"the findings file of the image goes to the folder")
 	require.ErrorContains(t, f.Place(ctx, "empty", nil), `organization "empty" is not in the manifest`)
 
 	slugs, err := f.Maps(ctx, clinic)
@@ -278,6 +286,8 @@ func TestForks_Projects(t *testing.T) {
 	_, err = f.CheckEdit(ctx, "/projects/acme", "clinic", nil)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	_, err = f.Build(ctx, "/projects/acme", "clinic", nil)
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+	_, err = f.MergeFindings(ctx, "/projects/acme", "clinic", nil, nil, nil)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	require.ErrorIs(t, f.Write(ctx, "/projects/acme", nil, nil), project.ErrStrategyUnavailable)
 	require.ErrorIs(t, f.Sweep(ctx, "/projects/acme", nil, time.Time{}), project.ErrStrategyUnavailable)

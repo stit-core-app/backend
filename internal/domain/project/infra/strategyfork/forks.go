@@ -151,11 +151,12 @@ func readManifest(dir string) (manifest, error) {
 }
 
 // readImage — файлы карты slug проекта org описи dir по путям в папке проекта: файл слоя map.yaml, его читаемый вид
-// map.md и подготовка prep.yaml в ветке state — два последних, если они есть.
+// map.md, файл находок map.findings.yaml и подготовка prep.yaml в ветке state — три последних, если они есть.
 func readImage(dir, org, slug string) ([]project.MapFile, error) {
 	targets := []struct{ file, name string }{
 		{"map.yaml", "docs/xpm/" + slug + "/map.yaml"},
 		{"map.md", "docs/xpm/" + slug + "/map.md"},
+		{"map.findings.yaml", "docs/xpm/" + slug + "/map.findings.yaml"},
 		{"prep.yaml", ".claude/skills/entrypoint/state/xpm/" + slug + "/prep.yaml"},
 	}
 	files := []project.MapFile{}
@@ -257,6 +258,10 @@ func (f *Forks) Check(ctx context.Context, strategy, slug string) ([]project.Fin
 
 func (f *Forks) CheckEdit(ctx context.Context, strategy, slug string, edited []project.MapFile) ([]project.Finding, error) {
 	return f.fork(strategy).CheckEdit(ctx, strategy, slug, edited)
+}
+
+func (f *Forks) MergeFindings(ctx context.Context, strategy, slug string, source, findings, run []byte) (*project.MergedFindings, error) {
+	return f.fork(strategy).MergeFindings(ctx, strategy, slug, source, findings, run)
 }
 
 func (f *Forks) Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error) {

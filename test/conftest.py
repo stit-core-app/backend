@@ -125,6 +125,16 @@ def admin(stack: str) -> Iterator[Api]:
 
 
 @pytest.fixture
+def agent(stack: str) -> Iterator[Api]:
+    """Api, залогиненный как агент: вход admin с agent: true, access-токен несёт метку агента."""
+    email, password = _admin_credentials()
+    with Api(stack) as client:
+        body = {"email": email, "password": password, "agent": True}
+        client.expect("POST", "/api/auth/login", expected=200, json=body)
+        yield client
+
+
+@pytest.fixture
 def other_user(pg: Pg) -> SeededUser:
     """Второй обычный client (cross-user 403)."""
     return _seed_user(pg, "other", "Other User")

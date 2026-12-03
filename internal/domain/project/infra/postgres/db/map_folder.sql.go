@@ -98,6 +98,49 @@ func (q *Queries) InsertMapFolder(ctx context.Context, arg InsertMapFolderParams
 	return i, err
 }
 
+const listAllMapFolders = `-- name: ListAllMapFolders :many
+SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
+       loaded_by, loaded_at, sync, created_at, updated_at, written_at
+FROM map_folders
+ORDER BY project_id, map_ref
+`
+
+func (q *Queries) ListAllMapFolders(ctx context.Context) ([]MapFolder, error) {
+	rows, err := q.db.Query(ctx, listAllMapFolders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MapFolder
+	for rows.Next() {
+		var i MapFolder
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.MapRef,
+			&i.Access,
+			&i.ReadOnlyReason,
+			&i.FileNames,
+			&i.FileHashes,
+			&i.Revision,
+			&i.WrittenRevision,
+			&i.LoadedBy,
+			&i.LoadedAt,
+			&i.Sync,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.WrittenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBehindMapFolders = `-- name: ListBehindMapFolders :many
 SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
        loaded_by, loaded_at, sync, created_at, updated_at, written_at

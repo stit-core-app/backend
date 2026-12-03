@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -40,7 +41,8 @@ func loadFiles() []exchange.File {
 	return []exchange.File{{Name: "docs/xpm/clinic/map.yaml", Data: fileMap}, {Name: "docs/xpm/clinic/map.changes.yaml", Data: fileChanges}}
 }
 
-// loadState — база и файлы загрузки: состояние папки, журнал и выгрузка базы, журнал файлов и расчёт переноса.
+// loadState — база и файлы загрузки: состояние папки, журнал и выгрузка базы, журнал файлов и расчёт переноса; файлы
+// папки сверх loadDisk — extra.
 type loadState struct {
 	sync     string
 	base     []exchange.Change
@@ -48,6 +50,7 @@ type loadState struct {
 	changes  []byte
 	theirs   *exchange.FileJournal
 	transfer []exchange.ChangeItem
+	extra    []exchange.DiskFile
 }
 
 // differ — файлы карты не те, что в базе: в базе на правку меньше, перенос — переименование, потеря — удалённый узел.
@@ -62,14 +65,19 @@ func differ() loadState {
 // arrangeLoad — ожидания до подтверждения: папки проекта, диск и проверка утилитой — до транзакции; замок папки, диск,
 // выгрузка и журнал базы, журнал файлов и расчёт — в ней.
 func arrangeLoad(m ucMocks, s loadState) {
+	disk, files := append(loadDisk(), s.extra...), loadFiles()
+	for _, f := range s.extra {
+		files = append(files, f.File)
+	}
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}, {Slug: "clinic", Sync: s.sync}}, nil).Once()
-	m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(loadDisk(), nil).Once()
-	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{{Code: "XPM-W01", Severity: "warning"}}, loadFiles(), nil).Once()
+	m.folders.EXPECT().Files(mock.Anything, "p1", "clinic").Return(disk, nil).Once()
+	m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return([]exchange.Finding{{Code: "XPM-W01", Severity: "warning"}}, files, nil).Once()
 	lock := m.folders.EXPECT().BeginFilesWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(false, nil).Once()
-	m.folders.EXPECT().Files(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(loadDisk(), nil).Once().NotBefore(lock)
+	m.folders.EXPECT().Files(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(disk, nil).Once().NotBefore(lock)
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: s.source}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(s.changes, nil).Once().NotBefore(lock)
 	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
+	m.findings.EXPECT().Export(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
 	m.journal.EXPECT().Changes(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(s.base, nil).Once().NotBefore(lock)
 	m.journal.EXPECT().FileJournal(mock.MatchedBy(pgkit.InTx), "p1", "clinic", fileChanges).Return(s.theirs, nil).Once()
 	m.planner.EXPECT().LoadDiff(mock.MatchedBy(pgkit.InTx), "clinic", s.source, fileMap, s.theirs.Items).
@@ -207,6 +215,7 @@ func arrangeSave(t *testing.T, m ucMocks, stamp exchange.Stamp, saved *int) {
 	m.journals.EXPECT().PrepareJournal(mock.MatchedBy(pgkit.InTx), "p1", "clinic", fileChanges).Return(saveIn(t, saved), nil).Once()
 	m.maps.EXPECT().PrepareMap(mock.MatchedBy(pgkit.InTx), "p1", "clinic", fileMap).Return(saveIn(t, saved), nil).Once()
 	m.comments.EXPECT().PrepareComments(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []byte(nil)).Return(saveIn(t, saved), nil).Once()
+	m.findings.EXPECT().PrepareFindings(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []byte(nil)).Return(saveIn(t, saved), nil).Once()
 	m.folders.EXPECT().Reload(mock.MatchedBy(pgkit.InTx), "p1", "clinic", loadFiles(), stamp).Return(nil).Once()
 }
 
@@ -224,13 +233,39 @@ func TestLoadMapFolder_Confirm(t *testing.T) {
 	got, err := uc.LoadMapFolder(identitytest.Admin("a1"), exchange.LoadMapFolderInput{ProjectID: "p1", Slug: "clinic", Confirm: true, Seen: loadSeen})
 
 	require.NoError(t, err)
-	require.Equal(t, 3, saved, "the journal, the map and the comments")
+	require.Equal(t, 4, saved, "the journal, the map, the comments and the findings")
 	require.Equal(t, &exchange.Stamp{By: "Аналитик", At: now}, got.Loaded)
 	require.Equal(t, exchange.PlanLoad, got.Case)
 	entry, ok := rec.Find(slog.LevelInfo, "map loaded from changed files")
 	require.True(t, ok)
 	require.Equal(t, []any{"p1", "clinic", exchange.PlanLoad}, []any{entry.Str("project_id"), entry.Str("map"), entry.Str("case")})
 	require.Equal(t, []any{json.Number("1"), json.Number("1")}, []any{entry.KV["new"], entry.KV["transfer"]})
+}
+
+// Файл находок папки загрузка берёт в базу вместе с картой.
+func TestLoadMapFolder_ConfirmFindings(t *testing.T) {
+	t.Parallel()
+	uc, m := newUC(t)
+	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+	found := exchange.File{Name: "docs/xpm/clinic/map.findings.yaml", Data: []byte("context: 1\nmap: xpm:map:clinic\nfindings: []\n")}
+	s := differ()
+	s.extra = []exchange.DiskFile{{File: found, SHA256: "ff"}}
+	arrangeLoad(m, s)
+	saved := 0
+	inTx := mock.MatchedBy(pgkit.InTx)
+	m.journals.EXPECT().PrepareJournal(inTx, "p1", "clinic", fileChanges).Return(saveIn(t, &saved), nil).Once()
+	m.maps.EXPECT().PrepareMap(inTx, "p1", "clinic", fileMap).Return(saveIn(t, &saved), nil).Once()
+	m.comments.EXPECT().PrepareComments(inTx, "p1", "clinic", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+	m.findings.EXPECT().PrepareFindings(inTx, "p1", "clinic", found.Data).Return(saveIn(t, &saved), nil).Once()
+	stamp := exchange.Stamp{By: "Аналитик", At: now}
+	m.folders.EXPECT().Reload(inTx, "p1", "clinic", append(loadFiles(), found), stamp).Return(nil).Once()
+	seen := append(slices.Clone(loadSeen), exchange.Fingerprint{Name: found.Name, SHA256: "ff"})
+
+	got, err := uc.LoadMapFolder(identitytest.Admin("a1"), exchange.LoadMapFolderInput{ProjectID: "p1", Slug: "clinic", Confirm: true, Seen: seen})
+
+	require.NoError(t, err)
+	require.Equal(t, 4, saved, "the journal, the map, the comments and the findings of the file")
+	require.Equal(t, &stamp, got.Loaded)
 }
 
 // Загрузку агента и выбор «загрузить» из «загрузить или перезаписать» подписывает «агент»; подпись не читается.
@@ -362,6 +397,7 @@ func TestLoadMapFolder_Refused(t *testing.T) {
 		m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 		m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
 		m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+		m.findings.EXPECT().Export(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 	}
 	journaled := func(m ucMocks) {
 		exported(m)
@@ -454,12 +490,21 @@ func TestLoadMapFolder_Refused(t *testing.T) {
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return nil }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(nil, exchange.ErrInvalidMapFiles).Once()
 		}, exchange.ErrInvalidMapFiles},
+		{"prepare the findings", identitytest.Admin("a1"), confirm, func(m ucMocks) {
+			signed(m)
+			planned(m)
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", fileChanges).Return(func(context.Context) error { return nil }, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return nil }, nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(nil, exchange.ErrInvalidMapFiles).Once()
+		}, exchange.ErrInvalidMapFiles},
 		{"save the journal", identitytest.Admin("a1"), confirm, func(m ucMocks) {
 			signed(m)
 			planned(m)
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", fileChanges).Return(func(context.Context) error { return failure }, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return nil }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
 		}, failure},
 		{"save the map", identitytest.Admin("a1"), confirm, func(m ucMocks) {
 			signed(m)
@@ -467,6 +512,7 @@ func TestLoadMapFolder_Refused(t *testing.T) {
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", fileChanges).Return(func(context.Context) error { return nil }, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return failure }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
 		}, failure},
 		{"save the comments", identitytest.Admin("a1"), confirm, func(m ucMocks) {
 			signed(m)
@@ -474,6 +520,15 @@ func TestLoadMapFolder_Refused(t *testing.T) {
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", fileChanges).Return(func(context.Context) error { return nil }, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return nil }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return failure }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
+		}, failure},
+		{"save the findings", identitytest.Admin("a1"), confirm, func(m ucMocks) {
+			signed(m)
+			planned(m)
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", fileChanges).Return(func(context.Context) error { return nil }, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return nil }, nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return failure }, nil).Once()
 		}, failure},
 		{"record the folder", identitytest.Admin("a1"), confirm, func(m ucMocks) {
 			signed(m)
@@ -481,6 +536,7 @@ func TestLoadMapFolder_Refused(t *testing.T) {
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", fileChanges).Return(func(context.Context) error { return nil }, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", fileMap).Return(func(context.Context) error { return nil }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(func(context.Context) error { return nil }, nil).Once()
 			m.folders.EXPECT().Reload(mock.Anything, "p1", "clinic", loadFiles(), exchange.Stamp{By: "Аналитик", At: now}).Return(exchange.ErrFilesChanged).Once()
 		}, exchange.ErrFilesChanged},
 	}

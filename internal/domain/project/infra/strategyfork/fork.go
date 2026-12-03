@@ -145,6 +145,34 @@ func (f *Fork) Build(ctx context.Context, strategy, slug string, source []byte) 
 	return md, nil
 }
 
+// MergeFindings — прогон аудита run слит с находками карты slug помощником общей проверки на снимке форка, где файл
+// карты — source, а файл находок — findings (nil — его нет).
+func (f *Fork) MergeFindings(ctx context.Context, strategy, slug string, source, findings, run []byte) (*project.MergedFindings, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	m, err := f.tool.Merge(ctx, strategy, slug, source, findings, run)
+	if errors.Is(err, layertool.ErrMergeRefused) {
+		return nil, fmt.Errorf("%w: %w", project.ErrMergeRefused, err)
+	}
+	if _, err := checked(nil, err); err != nil {
+		return nil, err
+	}
+	return &project.MergedFindings{
+		File: m.File, Added: keys(m.Added), Updated: keys(m.Updated), Removed: keys(m.Removed), Report: keys(m.Report),
+		Taken: keys(m.Taken), Neighbor: keys(m.Neighbor), Lost: keys(m.Lost),
+	}, nil
+}
+
+// keys — ключи находок помощника в ключи домена.
+func keys(in []layertool.Key) []project.FindingKey {
+	out := make([]project.FindingKey, len(in))
+	for i, k := range in {
+		out[i] = project.FindingKey{Code: k.Code, Ref: k.Ref, Field: k.Field}
+	}
+	return out
+}
+
 // Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием.
 func (f *Fork) Write(ctx context.Context, strategy string, files []project.MapFile, seen []project.Fingerprint) error {
 	if f.tool == nil {

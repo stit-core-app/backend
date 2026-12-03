@@ -78,8 +78,9 @@ func (uc *Usecase) overwritable(ctx context.Context, in OverwriteMapFilesInput, 
 	return nil
 }
 
-// overwriteReport — что станет с файлами папки карты slug: файл слоя, файлы комментариев и правок заменят выгрузка
-// базы export (журнала или веток в базе нет — такой файл не пишут), остальные файлы остаются как есть.
+// overwriteReport — что станет с файлами папки карты slug: файл слоя, файлы комментариев, правок и находок заменят
+// выгрузка базы export (журнала или веток в базе нет — такой файл не пишут; записей находок нет — файл находок уходит,
+// его содержимое пропадёт), остальные файлы остаются как есть.
 func overwriteReport(slug string, files []DiskFile, export MapExport) *OverwriteReport {
 	out := &OverwriteReport{Replaced: []string{}, Files: make([]OverwriteFile, len(files))}
 	for i, f := range files {
@@ -91,6 +92,10 @@ func overwriteReport(slug string, files []DiskFile, export MapExport) *Overwrite
 			state = fileState(f, export.Comments)
 		case f.Name == layerFile(slug, "map.changes.yaml") && export.Changes != nil:
 			state = fileState(f, export.Changes)
+		case f.Name == layerFile(slug, "map.findings.yaml") && export.Findings == nil:
+			state = goneState(f)
+		case f.Name == layerFile(slug, "map.findings.yaml"):
+			state = fileState(f, export.Findings)
 		}
 		if state == FileReplace {
 			out.Replaced = append(out.Replaced, f.Name)
@@ -106,6 +111,14 @@ func fileState(f DiskFile, data []byte) string {
 	case f.Absent:
 		return FileCreate
 	case bytes.Equal(f.Data, data):
+		return FileSame
+	}
+	return FileReplace
+}
+
+// goneState — что станет с файлом диска f, которого быть не должно: его нет — уже такой, есть — пропадёт.
+func goneState(f DiskFile) string {
+	if f.Absent {
 		return FileSame
 	}
 	return FileReplace

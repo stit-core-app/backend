@@ -100,6 +100,11 @@ func (f *memoryFork) Build(_ context.Context, _, slug string, _ []byte) ([]byte,
 
 func (f *memoryFork) Sweep(context.Context, string, []string, time.Time) error { return nil }
 
+// MergeFindings — помощника слияния у форка в памяти нет.
+func (f *memoryFork) MergeFindings(context.Context, string, string, []byte, []byte, []byte) (*project.MergedFindings, error) {
+	return nil, fmt.Errorf("%w: no merge helper in memory", project.ErrStrategyUnavailable)
+}
+
 func (f *memoryFork) WriteAccess(context.Context, string, string) project.FilesWrite {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -116,6 +121,10 @@ func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile,
 		return fmt.Errorf("write map files: %w", fs.ErrPermission)
 	}
 	for _, file := range files {
+		if file.Absent {
+			delete(f.files, file.Name)
+			continue
+		}
 		f.files[file.Name] = file.Data
 	}
 	return f.broken
@@ -159,7 +168,8 @@ func TestLoadProject_Database(t *testing.T) {
 		Comments: newCommentsAdapter(comment.NewTrusted(comment.TrustedDeps{
 			Threads: commentpg.NewRepository(pg.DB(t)), Codec: commentsfile.New(), Tx: tx,
 		})),
-		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
+		Findings: findingsOf(pg.DB(t), tx),
+		Tx:       tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
 
 	_, err = uc.LoadProject(ctx, acme.ID)

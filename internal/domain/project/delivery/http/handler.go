@@ -122,12 +122,13 @@ var (
 	staleViewRule       = httpkit.ErrorRule{Err: project.ErrStaleView, Status: http.StatusConflict, Code: "PROJECT_MAP_VIEW_STALE", Detail: "Карту загрузили из файлов после того, как вы её открыли. Обновите карту и повторите правку."}
 	builtinArchiveRule  = httpkit.ErrorRule{Err: project.ErrBuiltInArchive, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Встроенный проект и его карты не архивируют: они приходят с приложением."}
 	archivedRule        = httpkit.ErrorRule{Err: project.ErrProjectArchived, Status: http.StatusConflict, Code: "PROJECT_ARCHIVED", Detail: "Проект в архиве, его только читают. Верните его из архива в списке проектов."}
+	mergeRefusedRule    = httpkit.ErrorRule{Err: project.ErrMergeRefused, Status: http.StatusUnprocessableEntity, Code: "PROJECT_FINDINGS_MERGE_REFUSED", Detail: "Помощник общей проверки не сливает прогон аудита с находками карты: прогон, его границы или файл находок не по схеме общего контекста. Исправьте прогон и пришлите снова."}
 	builtinRule         = httpkit.ErrorRule{Err: project.ErrBuiltInProject, Status: http.StatusConflict, Code: "PROJECT_BUILTIN", Detail: "Эта организация — у встроенного проекта приложения: его не подключают и не переносят. Укажите организацию своего форка."}
 
 	projectErrors = httpkit.NewErrorMap(notFoundRule, invalidOrgRule, invalidNameRule, invalidDescriptionRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, invalidFolderRule, unreadableFileRule,
-		checkFailedRule, utilityFailedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule, builtinRule,
-		builtinArchiveRule, archivedRule, authgate.ForbiddenRule)
+		checkFailedRule, utilityFailedRule, mergeRefusedRule, concurrentRule, readOnlyRule, filesChangedRule, staleViewRule,
+		builtinRule, builtinArchiveRule, archivedRule, authgate.ForbiddenRule)
 
 	connectProjectErrors = httpkit.NewErrorMap(invalidOrgRule, invalidNameRule, invalidDescriptionRule, invalidStrategyRule, outsideRule,
 		strategyMissingRule, formatRule, unavailableRule, strategyTakenRule, concurrentRule, builtinRule, authgate.ForbiddenRule)

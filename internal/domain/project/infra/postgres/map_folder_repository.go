@@ -100,6 +100,18 @@ func (r *MapFolderRepository) Delete(ctx context.Context, projectID, slug string
 	return nil
 }
 
+func (r *MapFolderRepository) ListAll(ctx context.Context) ([]*project.MapFolder, error) {
+	rows, err := r.q.ListAllMapFolders(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("map folder repo: list all: %w", err)
+	}
+	out := make([]*project.MapFolder, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, rowToFolder(row))
+	}
+	return out, nil
+}
+
 func rowToFolder(row db.MapFolder) *project.MapFolder {
 	f := &project.MapFolder{
 		ID: pgkit.UUIDString(row.ID), ProjectID: pgkit.UUIDString(row.ProjectID), Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix),

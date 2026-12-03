@@ -22,6 +22,7 @@ func TestWriteBehindMaps(t *testing.T) {
 	rec := logtest.Capture()
 	uc, m := newLoggedUC(t, rec)
 	failure := errors.New("disk full")
+	m.folders.EXPECT().WithFindings(mock.Anything).Return([]exchange.FolderKey{}, nil).Once()
 	m.folders.EXPECT().Behind(mock.Anything).Return([]exchange.FolderKey{
 		{ProjectID: "p1", Slug: "atlas"}, {ProjectID: "p1", Slug: "clinic"}, {ProjectID: "p2", Slug: "zeta"},
 	}, nil).Once()
@@ -30,6 +31,7 @@ func TestWriteBehindMaps(t *testing.T) {
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once().NotBefore(begin)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return([]byte("context: 1\n"), nil).Once().NotBefore(begin)
 	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return([]byte("comments: []\n"), nil).Once().NotBefore(begin)
+	m.findings.EXPECT().Export(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(begin)
 	m.folders.EXPECT().WriteFiles(mock.MatchedBy(pgkit.InTx), "p1", "clinic", exchange.MapExport{
 		Source: edited, Changes: []byte("context: 1\n"), Comments: []byte("comments: []\n"),
 	}, now).Return(true, nil).Once()
@@ -37,6 +39,7 @@ func TestWriteBehindMaps(t *testing.T) {
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(&exchange.Map{Source: []byte("xpm: 4\n")}, nil).Once()
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(nil, nil).Once()
 	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(nil, nil).Once()
+	m.findings.EXPECT().Export(mock.MatchedBy(pgkit.InTx), "p2", "zeta").Return(nil, nil).Once()
 	m.folders.EXPECT().WriteFiles(mock.MatchedBy(pgkit.InTx), "p2", "zeta", exchange.MapExport{Source: []byte("xpm: 4\n")}, now).Return(false, nil).Once()
 
 	require.NoError(t, uc.WriteBehindMaps(context.Background()))
@@ -58,6 +61,10 @@ func TestWriteBehindMaps_Fails(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("db down")
 	uc, m := newUC(t)
+	m.folders.EXPECT().WithFindings(mock.Anything).Return(nil, failure).Once()
+	require.ErrorIs(t, uc.WriteBehindMaps(context.Background()), failure)
+	uc, m = newUC(t)
+	m.folders.EXPECT().WithFindings(mock.Anything).Return([]exchange.FolderKey{}, nil).Once()
 	m.folders.EXPECT().Behind(mock.Anything).Return(nil, failure).Once()
 	require.ErrorIs(t, uc.WriteBehindMaps(context.Background()), failure)
 
@@ -80,11 +87,19 @@ func TestWriteBehindMaps_Fails(t *testing.T) {
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
 			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 		},
+		"findings file": func(m ucMocks) {
+			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(true, nil).Once()
+			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once()
+			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
+			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+			m.findings.EXPECT().Export(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
+		},
 		"write": func(m ucMocks) {
 			m.folders.EXPECT().BeginFilesWrite(mock.Anything, "p1", "clinic").Return(true, nil).Once()
 			m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once()
 			m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return([]byte("context: 1\n"), nil).Once()
 			m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+			m.findings.EXPECT().Export(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 			m.folders.EXPECT().WriteFiles(mock.Anything, "p1", "clinic", exchange.MapExport{Source: edited, Changes: []byte("context: 1\n")}, now).Return(false, failure).Once()
 		},
 	} {
@@ -92,6 +107,7 @@ func TestWriteBehindMaps_Fails(t *testing.T) {
 			t.Parallel()
 			rec := logtest.Capture()
 			uc, m := newLoggedUC(t, rec)
+			m.folders.EXPECT().WithFindings(mock.Anything).Return([]exchange.FolderKey{}, nil).Once()
 			m.folders.EXPECT().Behind(mock.Anything).Return([]exchange.FolderKey{{ProjectID: "p1", Slug: "clinic"}}, nil).Once()
 			arrange(m)
 

@@ -20,6 +20,7 @@ import (
 // из файла скрипта.
 type utility struct {
 	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
 	Exit   int    `json:"exit"`
 	Echo   bool   `json:"echo"`  // находка, чей текст — карта, которую получила утилита
 	Build  string `json:"build"` // map.md, который build кладёт рядом с картой
@@ -27,8 +28,12 @@ type utility struct {
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 3 && os.Args[1] == "-I" && os.Args[2] == "-B" {
+		script := os.Args[3]
+		if script == "-c" && len(os.Args) > 5 {
+			script = os.Args[5] // код слияния: первый его аргумент — скрипт помощника
+		}
 		// syscall.Exit — мимо хуков выхода: бинарь с покрытием написал бы в вывод утилиты своё.
-		syscall.Exit(runUtility(os.Args[3]))
+		syscall.Exit(runUtility(script))
 	}
 	os.Exit(m.Run())
 }
@@ -55,6 +60,7 @@ func runUtility(script string) int {
 		return 3
 	}
 	os.Stdout.WriteString(out)
+	os.Stderr.WriteString(u.Stderr)
 	return u.Exit
 }
 
@@ -66,9 +72,12 @@ func checkFork(t *testing.T, u utility) (project.StrategyFork, string) {
 	require.NoError(t, os.CopyFS(tools, os.DirFS(filepath.Join(repo, "layer-tools"))))
 	spec, err := json.Marshal(u)
 	require.NoError(t, err)
-	script := filepath.Join(tools, "xpm-deep-dive", "scripts", "xpm.py")
-	require.NoError(t, os.Chmod(script, 0o600))
-	require.NoError(t, os.WriteFile(script, spec, 0o600))
+	for _, script := range []string{
+		filepath.Join(tools, "xpm-deep-dive", "scripts", "xpm.py"), filepath.Join(tools, "method-context", "scripts", "context.py"),
+	} {
+		require.NoError(t, os.Chmod(script, 0o600))
+		require.NoError(t, os.WriteFile(script, spec, 0o600))
+	}
 	self, err := os.Executable()
 	require.NoError(t, err)
 	f, err := strategyfork.New(layertool.Config{ProjectsDir: projects, ToolsDir: tools, Python: self, TempDir: t.TempDir(), Timeout: 30 * time.Second})
@@ -184,6 +193,40 @@ func TestBuild(t *testing.T) {
 	none, err := strategyfork.New(layertool.Config{})
 	require.NoError(t, err)
 	_, err = none.Build(t.Context(), "/projects/strategy", "clinic", nil)
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}
+
+// Слияние прогона аудита: итог помощника — файл находок и ключи по спискам в типах домена; отказ помощника, сбой
+// утилиты, папка не по образцу и форк без папки проектов — свои sentinel домена.
+func TestMergeFindings(t *testing.T) {
+	t.Parallel()
+	out := `{"file": "context: 1\n", "added": [{"code": "XPM-A12", "ref": "xpm:point:clinic/3", "field": "name"}],
+		"updated": [{"code": "U", "ref": "u"}], "removed": [{"code": "R", "ref": "r"}], "report": [{"code": "P", "ref": "p"}],
+		"taken": [{"code": "T", "ref": "t"}], "neighbor": [{"code": "N", "ref": "n"}], "lost": [{"code": "L", "ref": "l"}]}`
+	f, fork := checkFork(t, utility{Stdout: out})
+
+	got, err := f.MergeFindings(t.Context(), fork, "clinic", []byte("xpm: 4\n"), nil, []byte("{}"))
+
+	require.NoError(t, err)
+	require.Equal(t, &project.MergedFindings{
+		File: []byte("context: 1\n"), Added: []project.FindingKey{{Code: "XPM-A12", Ref: "xpm:point:clinic/3", Field: "name"}},
+		Updated: []project.FindingKey{{Code: "U", Ref: "u"}}, Removed: []project.FindingKey{{Code: "R", Ref: "r"}},
+		Report: []project.FindingKey{{Code: "P", Ref: "p"}}, Taken: []project.FindingKey{{Code: "T", Ref: "t"}},
+		Neighbor: []project.FindingKey{{Code: "N", Ref: "n"}}, Lost: []project.FindingKey{{Code: "L", Ref: "l"}},
+	}, got)
+	f, fork = checkFork(t, utility{Stdout: "{}", Exit: 2, Stderr: "слияние не идёт:\nлуч check\n"})
+	_, err = f.MergeFindings(t.Context(), fork, "clinic", []byte("xpm: 4\n"), nil, []byte("{}"))
+	require.ErrorIs(t, err, project.ErrMergeRefused)
+	require.ErrorContains(t, err, "луч check")
+	f, fork = checkFork(t, utility{Exit: 1})
+	_, err = f.MergeFindings(t.Context(), fork, "clinic", []byte("xpm: 4\n"), nil, []byte("{}"))
+	require.ErrorIs(t, err, project.ErrLayerUtilityFailed)
+	_, err = f.MergeFindings(t.Context(), fork, "Clinic", []byte("xpm: 4\n"), nil, []byte("{}"))
+	require.ErrorIs(t, err, project.ErrInvalidMapFolder)
+
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	_, err = none.MergeFindings(t.Context(), "/projects/strategy", "clinic", nil, nil, nil)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }
 

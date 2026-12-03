@@ -20,6 +20,9 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/commentsfile"
 	commentpg "git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/postgres"
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	"git.stit.tech/stit-core-app/backend/internal/domain/finding"
+	"git.stit.tech/stit-core-app/backend/internal/domain/finding/infra/findingsfile"
+	findingpg "git.stit.tech/stit-core-app/backend/internal/domain/finding/infra/postgres"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/changesfile"
 	journalpg "git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/postgres"
@@ -53,6 +56,11 @@ type editDB struct {
 	maps     xpm.MapRepository
 	journals journal.JournalRepository
 	folders  project.MapFolderRepository
+}
+
+// findingsOf — находки карт на базе db.
+func findingsOf(db *pgkit.DB, tx pgkit.Transactor) *findingsAdapter {
+	return newFindingsAdapter(finding.NewTrusted(finding.TrustedDeps{Findings: findingpg.NewRepository(db), Codec: findingsfile.New(), Tx: tx}))
 }
 
 // noBuiltin — встроенных проектов на устройстве нет.
@@ -96,7 +104,7 @@ func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	}))
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Builtin: newBuiltinAdapter(trusted), Maps: maps2, Journals: journals2,
-		MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2, Comments: comments, Threads: comments, Posts: comments, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
+		MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2, Comments: comments, Threads: comments, Posts: comments, Findings: findingsOf(db, tx), Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
 		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
 	ctx := identitytest.Admin(analyst.ID)

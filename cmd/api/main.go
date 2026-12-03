@@ -30,6 +30,7 @@ import (
 	authmod "git.stit.tech/stit-core-app/backend/internal/domain/auth/module"
 	commentmod "git.stit.tech/stit-core-app/backend/internal/domain/comment/module"
 	exchangemod "git.stit.tech/stit-core-app/backend/internal/domain/exchange/module"
+	findingmod "git.stit.tech/stit-core-app/backend/internal/domain/finding/module"
 	journalmod "git.stit.tech/stit-core-app/backend/internal/domain/journal/module"
 	projectmod "git.stit.tech/stit-core-app/backend/internal/domain/project/module"
 	usermod "git.stit.tech/stit-core-app/backend/internal/domain/user/module"
@@ -96,6 +97,7 @@ var (
 		xpmmod.Module,
 		journalmod.Module,
 		commentmod.Module,
+		findingmod.Module,
 		exchangemod.Module,
 	)
 )

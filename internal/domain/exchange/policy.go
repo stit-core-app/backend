@@ -61,6 +61,15 @@ func undoable(own *OwnChange, value json.RawMessage) ([]ChangeItem, error) {
 	return own.Items, nil
 }
 
+// CanSyncFindings — прогон смыслового аудита шлёт только агент с правами админа: находки приходят от скилла аудита, а
+// не от человека.
+func (p *Policy) CanSyncFindings(_ context.Context, caller identity.Identity) policy.Decision {
+	if !caller.Agent {
+		return policy.Deny("only an agent syncs audit findings")
+	}
+	return adminOnly(caller)
+}
+
 // CanOverwriteMap — перезапись файлов карты из базы решает человек; запрос шлёт он или агент после его «да».
 func (p *Policy) CanOverwriteMap(_ context.Context, caller identity.Identity) policy.Decision {
 	return adminOnly(caller)

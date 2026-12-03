@@ -238,12 +238,14 @@ func TestTrusted_BeginMapWrite(t *testing.T) {
 func TestTrusted_BeginMapWrite_OwnFiles(t *testing.T) {
 	t.Parallel()
 	source, changes, comments := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n"), []byte("comments: []\n")
+	findings := []byte("context: 1\nfindings: []\n")
 	tr, m := newTrusted(t)
 	files, folder := onDisk(t, "xpm: 4\n")
 	folder.NoteWrite()
 	files[0].Data = source
 	files[1] = project.MapFile{Name: files[1].Name, Data: comments}
 	files[2] = project.MapFile{Name: files[2].Name, Data: changes}
+	files[4] = project.MapFile{Name: files[4].Name, Data: findings}
 	m.folders.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(folder, nil).Once()
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 	m.fork.EXPECT().ReadMap(mock.Anything, resolved, "clinic").Return(files, nil).Once()
@@ -253,11 +255,46 @@ func TestTrusted_BeginMapWrite_OwnFiles(t *testing.T) {
 	seen := stamp.At
 
 	got, err := tr.BeginMapWrite(context.Background(), project.WriteMapFilesInput{
-		ProjectID: "p1", Slug: "clinic", Source: source, Changes: changes, Comments: comments,
+		ProjectID: "p1", Slug: "clinic", Source: source, Changes: changes, Comments: comments, Findings: findings,
 	}, &seen)
 
 	require.NoError(t, err)
 	require.Equal(t, project.Comparison{Changed: []string{}}, got.Compare(project.Fingerprints(files)), "the next write knows the files")
+}
+
+// Слияние прогона аудита идёт в форке проекта: карта, находки базы и прогон — как пришли, итог помощника — как есть.
+func TestTrusted_MergeMapFindings(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	merged := &project.MergedFindings{File: []byte("context: 1\n"), Added: []project.FindingKey{{Code: "XPM-A12", Ref: "xpm:point:clinic/3"}}}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().MergeFindings(mock.Anything, resolved, "clinic", []byte("xpm: 4\n"), []byte("context: 1\n"), []byte("{}")).
+		Return(merged, nil).Once()
+
+	got, err := tr.MergeMapFindings(context.Background(), "p1", "clinic", []byte("xpm: 4\n"), []byte("context: 1\n"), []byte("{}"))
+
+	require.NoError(t, err)
+	require.Same(t, merged, got)
+}
+
+// Папки с файлом находок — те, у которых есть его отпечаток с содержимым: файла не было при загрузке или он ушёл с
+// записью — папки нет в ответе.
+func TestTrusted_FindingsMapFolders(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	files, with := onDisk(t, "xpm: 4\n")
+	files[4] = project.MapFile{Name: files[4].Name, Data: []byte("context: 1\n")}
+	require.NoError(t, with.RecordLoaded(project.Fingerprints(files), stamp))
+	_, without := onDisk(t, "xpm: 4\n")
+	other, err := project.NewMapFolder("p1", "other", project.AccessEditable, "")
+	require.NoError(t, err)
+	other.Files = project.Fingerprints([]project.MapFile{{Name: files[4].Name, Data: []byte("context: 1\n")}})
+	m.folders.EXPECT().ListAll(mock.Anything).Return([]*project.MapFolder{without, with, other}, nil).Once()
+
+	got, err := tr.FindingsMapFolders(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, []*project.MapFolder{with}, got, "a fingerprint of another map's file does not count")
 }
 
 // Запись файлов открывается под замком папки в транзакции вызывающего: true — файлы отстают от базы.
@@ -304,7 +341,9 @@ func TestTrusted_OverwriteMapFiles(t *testing.T) {
 	in.At = time.Date(2026, 12, 2, 19, 0, 0, 0, time.UTC)
 	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), resolved, temps, in.At.Add(-time.Hour)).Return(nil).Once()
 	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), resolved, []project.MapFile{
-		{Name: "docs/xpm/clinic/map.yaml", Data: in.Source}, {Name: "docs/xpm/clinic/map.md", Data: []byte("# база\n")},
+		{Name: "docs/xpm/clinic/map.yaml", Data: in.Source},
+		{Name: "docs/xpm/clinic/map.findings.yaml", Absent: true},
+		{Name: "docs/xpm/clinic/map.md", Data: []byte("# база\n")},
 	}, in.Seen).Return(nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
 		return f.Sync == project.SyncOK && f.WrittenAt.Equal(in.At) && f.Compare(in.Seen).Changed[0] == "docs/xpm/clinic/map.yaml"
@@ -315,17 +354,21 @@ func TestTrusted_OverwriteMapFiles(t *testing.T) {
 
 // temps — файлы записи карты clinic: их временные файлы старше часа убираются перед записью.
 var temps = []string{
-	"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md",
+	"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml",
+	"docs/xpm/clinic/map.findings.yaml", "docs/xpm/clinic/map.md",
 }
 
 // Файлы карты пишутся под замком папки после сверки с диском и уборки остатков оборванной записи старше часа: файл
-// слоя, файл правок (без него — только файл слоя) и map.md, который собрала утилита из файла слоя; у папки — отпечатки
-// записанного, время записи, файлы догнали базу.
+// слоя, файл правок (без него — только файл слоя), файл находок — записей нет, файла быть не должно — и map.md,
+// который собрала утилита из файла слоя; у папки — отпечатки записанного, время записи, файлы догнали базу.
 func TestTrusted_WriteMapFiles(t *testing.T) {
 	t.Parallel()
 	source, md := []byte("xpm: 4\n# правка\n"), []byte("# правка\n")
 	at := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
-	for _, changes := range [][]byte{[]byte("context: 1\n"), nil} {
+	for _, tc := range []struct{ changes, findings []byte }{
+		{changes: []byte("context: 1\n"), findings: []byte("context: 1\nfindings: []\n")}, {},
+	} {
+		changes := tc.changes
 		tr, m := newTrusted(t)
 		files, folder := onDisk(t, "xpm: 4\n")
 		folder.NoteWrite()
@@ -333,6 +376,7 @@ func TestTrusted_WriteMapFiles(t *testing.T) {
 		if changes != nil {
 			written = append(written, project.MapFile{Name: "docs/xpm/clinic/map.changes.yaml", Data: changes})
 		}
+		written = append(written, project.MapFile{Name: "docs/xpm/clinic/map.findings.yaml", Data: tc.findings, Absent: tc.findings == nil})
 		_, want := onDisk(t, "xpm: 4\n")
 		want.NoteWrite()
 		want.RecordWritten(project.Fingerprints(files), project.Fingerprints(written), at)
@@ -347,7 +391,7 @@ func TestTrusted_WriteMapFiles(t *testing.T) {
 		m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), want).Return(nil).Once().NotBefore(write)
 
 		ok, err := tr.WriteMapFiles(context.Background(), project.WriteMapFilesInput{
-			ProjectID: "p1", Slug: "clinic", Source: source, Changes: changes, At: at,
+			ProjectID: "p1", Slug: "clinic", Source: source, Changes: changes, Findings: tc.findings, At: at,
 		})
 
 		require.NoError(t, err)
@@ -778,6 +822,37 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				_, err := tr.CreateMapFolder(context.Background(), "p1", "novaya")
 				return err
 			}},
+		},
+		"FindingsMapFolders": {
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.folders.EXPECT().ListAll(mock.Anything).Return(nil, outcome).Once()
+				_, err := tr.FindingsMapFolders(context.Background())
+				return err
+			}},
+		},
+		"MergeMapFindings": {
+			{nil, func(t *testing.T, _ error) error {
+				tr, _ := newTrusted(t)
+				_, err := tr.MergeMapFindings(context.Background(), "p1", "../etc", nil, nil, nil)
+				return err
+			}},
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.MergeMapFindings(context.Background(), "p1", "clinic", nil, nil, nil)
+				return err
+			}},
+			{
+				append(slices.Clone(forkErrs), project.ErrFormatVersionMismatch, project.ErrLayerUtilityFailed, project.ErrMergeRefused),
+				func(t *testing.T, outcome error) error {
+					tr, m := newTrusted(t)
+					m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+					m.fork.EXPECT().MergeFindings(mock.Anything, resolved, "clinic", mock.Anything, mock.Anything, mock.Anything).Return(nil, outcome).Once()
+					_, err := tr.MergeMapFindings(context.Background(), "p1", "clinic", nil, nil, nil)
+					return err
+				},
+			},
 		},
 		"CheckMap": {
 			{nil, func(t *testing.T, _ error) error {

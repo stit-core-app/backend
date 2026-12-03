@@ -837,6 +837,68 @@ func (_c *MockFolders_Reload_Call) RunAndReturn(run func(ctx context.Context, pr
 	return _c
 }
 
+// WithFindings provides a mock function for the type MockFolders
+func (_mock *MockFolders) WithFindings(ctx context.Context) ([]exchange.FolderKey, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WithFindings")
+	}
+
+	var r0 []exchange.FolderKey
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]exchange.FolderKey, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []exchange.FolderKey); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.FolderKey)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFolders_WithFindings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WithFindings'
+type MockFolders_WithFindings_Call struct {
+	*mock.Call
+}
+
+// WithFindings is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockFolders_Expecter) WithFindings(ctx interface{}) *MockFolders_WithFindings_Call {
+	return &MockFolders_WithFindings_Call{Call: _e.mock.On("WithFindings", ctx)}
+}
+
+func (_c *MockFolders_WithFindings_Call) Run(run func(ctx context.Context)) *MockFolders_WithFindings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFolders_WithFindings_Call) Return(folderKeys []exchange.FolderKey, err error) *MockFolders_WithFindings_Call {
+	_c.Call.Return(folderKeys, err)
+	return _c
+}
+
+func (_c *MockFolders_WithFindings_Call) RunAndReturn(run func(ctx context.Context) ([]exchange.FolderKey, error)) *MockFolders_WithFindings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // WriteFiles provides a mock function for the type MockFolders
 func (_mock *MockFolders) WriteFiles(ctx context.Context, projectID string, slug string, files exchange.MapExport, at time.Time) (bool, error) {
 	ret := _mock.Called(ctx, projectID, slug, files, at)

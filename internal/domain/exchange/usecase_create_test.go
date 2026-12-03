@@ -126,6 +126,7 @@ func TestCreateMap(t *testing.T) {
 	m.mapRead.EXPECT().Map(alive, "p1", "zapis-k-vrachu-2").Return(&exchange.Map{Source: newSource}, nil).Once().NotBefore(begin)
 	m.changes.EXPECT().File(alive, "p1", "zapis-k-vrachu-2").Return(newChanges, nil).Once().NotBefore(begin)
 	m.posts.EXPECT().File(alive, "p1", "zapis-k-vrachu-2").Return(nil, nil).Once().NotBefore(begin)
+	m.findings.EXPECT().Export(alive, "p1", "zapis-k-vrachu-2").Return(nil, nil).Once().NotBefore(begin)
 	m.folders.EXPECT().WriteFiles(alive, "p1", "zapis-k-vrachu-2", exchange.MapExport{Source: newSource, Changes: newChanges}, now).
 		Return(true, nil).Once()
 	arrangeCard(m)

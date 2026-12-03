@@ -37,6 +37,7 @@ type ucMocks struct {
 	comments   *mocks.MockCommentRestorer
 	threads    *mocks.MockCommentReader
 	posts      *mocks.MockCommentWriter
+	findings   *mocks.MockFindings
 }
 
 // newUC — usecase на строгих моках портов и настоящей policy: вызов, которого кейс не ждёт, — провал.
@@ -52,12 +53,12 @@ func newLoggedUC(t *testing.T, log logkit.Logger) (*exchange.Usecase, ucMocks) {
 		mocks.NewMockStrategy(t), mocks.NewMockFolders(t), mocks.NewMockMapRestorer(t), mocks.NewMockJournalRestorer(t),
 		mocks.NewMockMapReader(t), mocks.NewMockJournalReader(t), mocks.NewMockMapEditor(t), mocks.NewMockJournalWriter(t),
 		mocks.NewMockSignatures(t), mocks.NewMockBuiltin(t), mocks.NewMockMapPlanner(t), mocks.NewMockCommentRestorer(t),
-		mocks.NewMockCommentReader(t), mocks.NewMockCommentWriter(t),
+		mocks.NewMockCommentReader(t), mocks.NewMockCommentWriter(t), mocks.NewMockFindings(t),
 	}
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: m.strategy, Folders: m.folders, Maps: m.maps, Journals: m.journals, MapRead: m.mapRead, Journal: m.journal,
 		Editor: m.editor, Planner: m.planner, Changes: m.changes, Signatures: m.signatures, Builtin: m.builtin,
-		Comments: m.comments, Threads: m.threads, Posts: m.posts,
+		Comments: m.comments, Threads: m.threads, Posts: m.posts, Findings: m.findings,
 		Tx:    pgtest.Identity{},
 		Clock: clockkit.NewFixed(now), Policy: exchange.NewPolicy(), Log: log,
 	})
@@ -72,6 +73,7 @@ func clinicFiles(changes bool) []exchange.File {
 	}
 	if changes {
 		files[2] = exchange.File{Name: "docs/xpm/clinic/map.changes.yaml", Data: []byte("context: 1\n")}
+		files = append(files, exchange.File{Name: "docs/xpm/clinic/map.findings.yaml", Data: []byte("context: 1\nmap: xpm:map:clinic\n")})
 	}
 	return files
 }
@@ -102,6 +104,7 @@ func TestLoadProject(t *testing.T) {
 	m.journals.EXPECT().PrepareJournal(notInTx, "p1", "clinic", []byte("context: 1\n")).Return(saveIn(t, &saved), nil).Once()
 	m.maps.EXPECT().PrepareMap(notInTx, "p1", "clinic", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 	m.comments.EXPECT().PrepareComments(notInTx, "p1", "clinic", []byte("comments: []\n")).Return(saveIn(t, &saved), nil).Once()
+	m.findings.EXPECT().PrepareFindings(notInTx, "p1", "clinic", []byte("context: 1\nmap: xpm:map:clinic\n")).Return(saveIn(t, &saved), nil).Once()
 	m.folders.EXPECT().Record(mock.MatchedBy(pgkit.InTx), "p1", "clinic", files, exchange.Stamp{By: "агент", At: now}).
 		Return(nil).Once()
 
@@ -112,7 +115,7 @@ func TestLoadProject(t *testing.T) {
 		{Slug: "atlas", Outcome: exchange.OutcomeInBase, Findings: []exchange.Finding{}},
 		{Slug: "clinic", Outcome: exchange.OutcomeLoaded, Findings: warning},
 	}}, report)
-	require.Equal(t, 3, saved, "the journal, the map and the comments are written")
+	require.Equal(t, 4, saved, "the journal, the map, the comments and the findings are written")
 }
 
 // Нет файла правок — журнал восстанавливается пустым.
@@ -126,6 +129,7 @@ func TestLoadProject_NoChangesFile(t *testing.T) {
 	m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 	m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 	m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+	m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 	m.folders.EXPECT().Record(mock.Anything, "p1", "clinic", clinicFiles(false), exchange.Stamp{By: "агент", At: now}).Return(nil).Once()
 
 	report, err := uc.LoadProject(identitytest.Admin("a1"), "p1")
@@ -171,12 +175,20 @@ func TestLoadProject_Refused(t *testing.T) {
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).Return(nil, exchange.ErrInvalidMapFiles).Once()
 		}, exchange.ErrInvalidMapFiles},
+		{"findings", func(m ucMocks) {
+			loadable(m)
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", mock.Anything).Return(nil, exchange.ErrInvalidMapFiles).Once()
+		}, exchange.ErrInvalidMapFiles},
 		{"journal write", func(m ucMocks) {
 			loadable(m)
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).
 				Return(func(context.Context) error { return exchange.ErrNotFound }, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 		}, exchange.ErrNotFound},
 		{"map write", func(m ucMocks) {
 			loadable(m)
@@ -184,6 +196,7 @@ func TestLoadProject_Refused(t *testing.T) {
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).
 				Return(func(context.Context) error { return failure }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 		}, failure},
 		{"comments write", func(m ucMocks) {
 			loadable(m)
@@ -191,12 +204,22 @@ func TestLoadProject_Refused(t *testing.T) {
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).
 				Return(func(context.Context) error { return exchange.ErrNotFound }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+		}, exchange.ErrNotFound},
+		{"findings write", func(m ucMocks) {
+			loadable(m)
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", mock.Anything).
+				Return(func(context.Context) error { return exchange.ErrNotFound }, nil).Once()
 		}, exchange.ErrNotFound},
 		{"folder", func(m ucMocks) {
 			loadable(m)
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "p1", "clinic", mock.Anything).Return(noSave, nil).Once()
 			m.folders.EXPECT().Record(mock.Anything, "p1", "clinic", mock.Anything, mock.Anything).Return(failure).Once()
 		}, failure},
 	}

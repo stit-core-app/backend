@@ -130,6 +130,10 @@ func (uc *Usecase) loadFolder(ctx context.Context, in LoadMapFolderInput, files 
 	if err != nil {
 		return nil, err
 	}
+	saveFindings, err := uc.d.Findings.PrepareFindings(ctx, in.ProjectID, in.Slug, data(files, layerFile(in.Slug, "map.findings.yaml")))
+	if err != nil {
+		return nil, err
+	}
 	stamp := Stamp{By: by, At: uc.d.Clock.Now()}
 	if err := saveJournal(ctx); err != nil {
 		return nil, err
@@ -138,6 +142,9 @@ func (uc *Usecase) loadFolder(ctx context.Context, in LoadMapFolderInput, files 
 		return nil, err
 	}
 	if err := saveComments(ctx); err != nil {
+		return nil, err
+	}
+	if err := saveFindings(ctx); err != nil {
 		return nil, err
 	}
 	if err := uc.d.Folders.Reload(ctx, in.ProjectID, in.Slug, files, stamp); err != nil {

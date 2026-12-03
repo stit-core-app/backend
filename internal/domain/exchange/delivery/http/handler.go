@@ -30,6 +30,9 @@ type Usecase interface {
 	DeleteComment(ctx context.Context, in exchange.CommentRefInput) error
 	RestoreComment(ctx context.Context, in exchange.CommentRefInput) (*exchange.CommentThread, error)
 	LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)
+	ListMapFindings(ctx context.Context, projectID, slug string) (*exchange.FindingsView, error)
+	SyncAuditFindings(ctx context.Context, in exchange.SyncFindingsInput) (*exchange.FindingsSync, error)
+	AnswerFinding(ctx context.Context, in exchange.AnswerFindingInput) (*exchange.FindingItem, error)
 }
 
 type Handler struct {
@@ -283,6 +286,48 @@ func Register(api huma.API, h *Handler) {
 			"удалённая — как есть. Карту после удаления загрузили из файлов — удалённых веток в базе нет: 409 " +
 			"COMMENT_RESTORE_UNAVAILABLE. Подпись, ворота и файл — как у postComment.",
 	})), h.restoreComment)
+	huma.Register(api, listMapFindingsErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "listMapFindings",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps/{map}/findings",
+		Tags:        []string{"maps"},
+		Summary:     "Находки карты",
+		Description: "Находки смыслового аудита и решения по находкам проверки карты из базы, по порядку списка: " +
+			"«открыта», «править», потом «принята» и «ложная»; внутри — ошибка, предупреждение, подсказка. open — " +
+			"сколько ждут ответа, audits — последние прогоны аудита по лучам: пусто — аудит ещё не запускали. Фильтров " +
+			"и страниц нет: панель элемента берёт находки своего ref из того же ответа. Только чтение.",
+	})), h.listMapFindings)
+
+	huma.Register(api, syncAuditFindingsErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "syncAuditFindings",
+		Method:      http.MethodPut,
+		Path:        "/api/projects/{id}/maps/{map}/findings/{audit}",
+		Tags:        []string{"maps"},
+		Summary:     "Прогон смыслового аудита по карте",
+		Description: "Только агент с правами админа; переключатель правок агента прогон не останавливает: это не правка " +
+			"карты. Прогон сливается с находками карты правилами помощника общей проверки (context.py merge) на снимке " +
+			"форка с картой и находками из базы и трогает только находки своего аудита в своих границах — лучах lenses и " +
+			"элементах refs: открытую и «править» по ключу code, ref, field обновляет — тексты, тяжесть, время, — новую " +
+			"добавляет в конец «открытой», «принята» и «ложная» не поднимает, открытые и «править», которых прогон не " +
+			"дал, убирает, решения — когда их элемента в карте нет. Ответ — ключи находок по спискам. Повтор того же " +
+			"прогона ничего не меняет; изменил что-то — запись в карту: ворота записи, как у editMap, и файл " +
+			"map.findings.yaml после неё тем же шагом, что после правки. Прогон, который помощник не сливает, или не по " +
+			"форме — 422 FINDING_INVALID, причина — в логе сервиса.",
+	})), h.syncAuditFindings)
+
+	huma.Register(api, answerFindingErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "answerFinding",
+		Method:      http.MethodPost,
+		Path:        "/api/projects/{id}/maps/{map}/findings/answer",
+		Tags:        []string{"maps"},
+		Summary:     "Ответ на находку карты",
+		Description: "Ответ человека на находку по ключу code, ref, field: править — «Нужна правка», принята — «Так " +
+			"задумано», ложная — «Находка ложная», обе — только с причиной why (иначе 422 FINDING_WHY_REQUIRED), " +
+			"открыта — «Отменить»: ответ снимается, находка снова ждёт ответа. Подпись — строка подписи из настроек " +
+			"кабинета (нет — 409 EXCHANGE_NO_SIGNATURE), у агента, который пишет ответ со слов человека, — «агент». " +
+			"Ответ — находка, как в списке. Тот же ответ с той же причиной ничего не меняет; изменил — запись в карту: " +
+			"ворота записи, как у editMap, и файл map.findings.yaml после неё. Находки нет — 404 FINDING_NOT_FOUND.",
+	})), h.answerFinding)
 }
 
 func (h *Handler) listMapChanges(ctx context.Context, in *ExchangeMapChangesInput) (*ExchangeMapChangesOutput, error) {
@@ -457,6 +502,9 @@ var (
 	restoreGoneRule      = httpkit.ErrorRule{Err: exchange.ErrRestoreUnavailable, Status: http.StatusConflict, Code: "COMMENT_RESTORE_UNAVAILABLE", Detail: "Ветку не вернуть: карту загрузили из файлов, удалённых веток в базе больше нет."}
 	projectArchivedRule  = httpkit.ErrorRule{Err: exchange.ErrProjectArchived, Status: http.StatusConflict, Code: "EXCHANGE_PROJECT_ARCHIVED", Detail: "Проект в архиве, его только читают. Верните его из архива в списке проектов."}
 	invalidMapRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidMap, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP", Detail: "Карта не заведена: из названия не выходит адрес или паспорт не по схеме слоя. Назовите карту буквами или цифрами и проверьте поля паспорта.", Field: "body.name"}
+	findingInvalidRule   = httpkit.ErrorRule{Err: exchange.ErrFindingInvalid, Status: http.StatusUnprocessableEntity, Code: "FINDING_INVALID", Detail: "Прогон аудита или ответ на находку не по форме: аудит, лучи, тяжесть, тексты, повтор ключа или предел. Исправьте прогон по схеме находок общего контекста и пришлите снова."}
+	findingNotFoundRule  = httpkit.ErrorRule{Err: exchange.ErrFindingNotFound, Status: http.StatusNotFound, Code: "FINDING_NOT_FOUND", Detail: "Такой находки у карты нет. Обновите список находок и ответьте снова."}
+	whyRequiredRule      = httpkit.ErrorRule{Err: exchange.ErrFindingWhyRequired, Status: http.StatusUnprocessableEntity, Code: "FINDING_WHY_REQUIRED", Detail: "Ответ «Так задумано» и «Находка ложная» — только с причиной. Напишите, почему, и ответьте снова.", Field: "body.why"}
 	brokenReferenceRule  = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
 	exchangeErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
@@ -466,11 +514,19 @@ var (
 		mapStableRule, editCheckFailedRule, invalidResultRule, brokenReferenceRule, linkExistsRule, elementChangedRule, undoRule,
 		overwriteDeniedRule, previewStaleRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule, loadStaleRule,
 		fileNotFoundRule, unreadableFileRule, commentNotFoundRule, invalidPostRule, alreadyResolvedRule, notResolvedRule,
-		restoreGoneRule, projectArchivedRule, invalidMapRule, authgate.ForbiddenRule)
+		restoreGoneRule, projectArchivedRule, invalidMapRule, findingInvalidRule, findingNotFoundRule, whyRequiredRule,
+		authgate.ForbiddenRule)
 
 	createMapErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, utilityFailedRule, invalidFilesRule,
 		filesChangedRule, agentEditsRule, requestIDRule, requestReusedRule, noSignatureRule, editCheckFailedRule,
 		projectArchivedRule, invalidMapRule, authgate.ForbiddenRule)
+	listMapFindingsErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
+	syncAuditFindingsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
+		invalidFilesRule, readOnlyRule, filesDivergedRule, staleViewRule, findingInvalidRule, projectArchivedRule,
+		authgate.ForbiddenRule)
+	answerFindingErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
+		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, findingInvalidRule, findingNotFoundRule, whyRequiredRule,
+		projectArchivedRule, authgate.ForbiddenRule)
 	loadMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, noSignatureRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule,
 		loadStaleRule, projectArchivedRule, authgate.ForbiddenRule)

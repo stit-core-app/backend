@@ -101,4 +101,12 @@ var (
 	ErrProjectArchived = errors.New("exchange: project is archived")
 	// ErrInvalidMap — новая карта не по схеме слоя или из её названия не выходит адрес.
 	ErrInvalidMap = errors.New("exchange: the new map is not by the layer schema")
+	// ErrFindingInvalid — прогон аудита или ответ на находку не по форме: аудит не скилл аудита, лучей нет, луч check или
+	// луч находки вне лучей прогона, тяжесть или текст не по форме, повтор ключа, сверх предела; прогон, который
+	// помощник слияния не сливает.
+	ErrFindingInvalid = errors.New("exchange: invalid findings run or answer")
+	// ErrFindingNotFound — находки с таким ключом у карты нет.
+	ErrFindingNotFound = errors.New("exchange: finding not found")
+	// ErrFindingWhyRequired — «принята» или «ложная» без причины.
+	ErrFindingWhyRequired = errors.New("exchange: finding answer without a reason")
 )

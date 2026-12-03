@@ -132,6 +132,7 @@ func arrangeCommentGate(m ucMocks, locked []string) {
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(baseChanges, nil).Once().NotBefore(lock)
 	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(commentsFile, nil).Once().NotBefore(lock)
+	m.findings.EXPECT().Export(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
 	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, exchange.MapExport{
 		Source: baseSource, Changes: baseChanges, Comments: commentsFile,
 	}).Return(nil, nil).Once()
@@ -323,6 +324,7 @@ func TestCommentWrites_Refused(t *testing.T) {
 		m.mapRead.EXPECT().Map(mock.Anything, "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once()
 		m.changes.EXPECT().File(mock.Anything, "p1", "clinic").Return(baseChanges, nil).Once()
 		m.posts.EXPECT().File(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+		m.findings.EXPECT().Export(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
 	}
 	opened := func(m ucMocks) {
 		exported(m)

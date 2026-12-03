@@ -21,7 +21,7 @@
         {
           "slug": "zapis-k-vrachu",
           "access": "editable",
-          "source": "stit-core-app/strategy 19d550faaef2c5866d87ef7572f9680f3f0e3e13, docs/xpm/zapis-k-vrachu: map.yaml, map.md и prep.yaml"
+          "source": "stit-core-app/strategy 19d550faaef2c5866d87ef7572f9680f3f0e3e13, docs/xpm/zapis-k-vrachu: map.yaml, map.md и prep.yaml; 0c288d88783c87bd9b4122a9b51781f33078344a: map.findings.yaml"
         }
       ]
     }

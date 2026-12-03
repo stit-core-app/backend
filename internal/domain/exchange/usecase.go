@@ -29,6 +29,9 @@ type Strategy interface {
 	// CheckEdit — карта slug после правки проверена утилитой слоя на снимке форка, где файл карты — source, а файл
 	// правок — changes: находки; ошибки среди них — ещё и ErrEditCheckFailed.
 	CheckEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]Finding, error)
+	// MergeFindings — прогон аудита run слит с находками карты slug помощником общей проверки на снимке форка, где файл
+	// карты — source, а файл находок — findings из базы (nil — его нет); помощник не сливает — ErrFindingInvalid.
+	MergeFindings(ctx context.Context, projectID, slug string, source, findings, run []byte) (*MergedFindings, error)
 }
 
 // Folders — папки карт проекта в базе.
@@ -51,6 +54,8 @@ type Folders interface {
 	WriteFiles(ctx context.Context, projectID, slug string, files MapExport, at time.Time) (bool, error)
 	// Behind — папки карт всех проектов, у которых файлы отстают от базы.
 	Behind(ctx context.Context) ([]FolderKey, error)
+	// WithFindings — папки карт всех проектов, у которых файл находок лежал при последней загрузке или записи.
+	WithFindings(ctx context.Context) ([]FolderKey, error)
 	// Files — файлы папки карты slug на диске с отпечатками по порядку файлов карты.
 	Files(ctx context.Context, projectID, slug string) ([]DiskFile, error)
 	// Browse — папка карты slug проекта и файлы её папки для показа: файлы карты и map.md, время изменения и сверка с
@@ -84,6 +89,28 @@ type JournalRestorer interface {
 	PrepareJournal(ctx context.Context, projectID, slug string, source []byte) (Save, error)
 	// DeleteJournal убирает журнал карты slug проекта с правками в транзакции вызывающего; его нет — ничего.
 	DeleteJournal(ctx context.Context, projectID, slug string) error
+}
+
+// Findings — находки карт в базе: список, прогон аудита и ответ человека, файл находок из базы и из файла.
+type Findings interface {
+	// List — находки карты slug проекта: записи файла по его порядку, метки — за ними; прогоны аудита.
+	List(ctx context.Context, projectID, slug string) (*MapFindings, error)
+	// RunFile — прогон аудита in в форме run.json помощника слияния; не по форме — ErrFindingInvalid.
+	RunFile(in SyncFindingsInput) ([]byte, error)
+	// Sync — записи файла находок file, слитого с прогоном (nil — записей нет), заменяют записи файла карты в базе, метки
+	// остаются; прогоны runs — с новым временем; в транзакции вызывающего. Ответ — находки после прогона и true, если
+	// записи файла изменились.
+	Sync(ctx context.Context, projectID, slug string, file []byte, runs []FindingRun) (*MapFindings, bool, error)
+	// Answer — ответ in на находку с подписью by и временем at в транзакции вызывающего: находка после ответа и true,
+	// если она изменилась.
+	Answer(ctx context.Context, in AnswerFindingInput, by, at string) (*MapFinding, bool, error)
+	// Export — файл находок карты из базы; записей нет — nil.
+	Export(ctx context.Context, projectID, slug string) ([]byte, error)
+	// PrepareFindings — находки карты из файла находок source (nil — файла нет): разбор и проверки — сразу, запись в базу
+	// — возвращённой Save: находки — как в файле, метки уходят, прогоны аудита — по записям.
+	PrepareFindings(ctx context.Context, projectID, slug string, source []byte) (Save, error)
+	// Untouched — у карты в базе нет ни находок, ни прогонов аудита: файл находок в базу не брали.
+	Untouched(ctx context.Context, projectID, slug string) (bool, error)
 }
 
 // MapReader — карта slug проекта из базы; Heads — имя и статус карт slugs по slug, без снимков файлов.
@@ -220,6 +247,7 @@ type Authorizer interface {
 	CanReadMaps(ctx context.Context, caller identity.Identity) policy.Decision
 	CanEditMap(ctx context.Context, caller identity.Identity) policy.Decision
 	CanOverwriteMap(ctx context.Context, caller identity.Identity) policy.Decision
+	CanSyncFindings(ctx context.Context, caller identity.Identity) policy.Decision
 }
 
 type UsecaseDeps struct {
@@ -230,6 +258,7 @@ type UsecaseDeps struct {
 	Maps       MapRestorer
 	Journals   JournalRestorer
 	Comments   CommentRestorer
+	Findings   Findings
 	MapRead    MapReader
 	Threads    CommentReader
 	Posts      CommentWriter
@@ -422,7 +451,7 @@ func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapVi
 }
 
 // load — карта slug из файлов: проверка утилитой отдаёт файлы того же чтения, что видела, — они и лягут в базу. Разбор и
-// проверки журнала, карты и комментариев — до транзакции, в транзакции — только их запись и папка.
+// проверки журнала, карты, комментариев и находок — до транзакции, в транзакции — только их запись и папка.
 func (uc *Usecase) load(ctx context.Context, projectID, slug string) ([]Finding, error) {
 	findings, files, err := uc.d.Strategy.Check(ctx, projectID, slug)
 	if err != nil {
@@ -443,6 +472,10 @@ func (uc *Usecase) load(ctx context.Context, projectID, slug string) ([]Finding,
 	if err != nil {
 		return nil, err
 	}
+	saveFindings, err := uc.d.Findings.PrepareFindings(ctx, projectID, slug, data(files, layer+"map.findings.yaml"))
+	if err != nil {
+		return nil, err
+	}
 	stamp := Stamp{By: loader, At: uc.d.Clock.Now()}
 	return findings, uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		err := saveJournal(txCtx)
@@ -451,6 +484,9 @@ func (uc *Usecase) load(ctx context.Context, projectID, slug string) ([]Finding,
 		}
 		if err == nil {
 			err = saveComments(txCtx)
+		}
+		if err == nil {
+			err = saveFindings(txCtx)
 		}
 		if err == nil {
 			err = uc.d.Folders.Record(txCtx, projectID, slug, files, stamp)

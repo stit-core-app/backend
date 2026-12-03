@@ -61,6 +61,11 @@ packages:
       JournalWriter:
       Signatures:
       Builtin:
+      Findings:
+  git.stit.tech/stit-core-app/backend/internal/domain/finding:
+    interfaces:
+      FindingRepository:
+      FindingsCodec:
   git.stit.tech/stit-core-app/backend/internal/domain/exchange/delivery/http:
     interfaces:
       Usecase:

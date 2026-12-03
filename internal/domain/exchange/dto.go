@@ -601,11 +601,12 @@ type DecideInput struct {
 }
 
 // MapExport — файлы карты из базы, как они ложатся в папку карты: файл слоя Source, файл правок Changes и файл
-// комментариев Comments (nil — такого файла нет).
+// комментариев Comments (nil — такого файла нет), файл находок Findings (nil — записей нет, файла быть не должно).
 type MapExport struct {
 	Source   []byte
 	Changes  []byte
 	Comments []byte
+	Findings []byte
 }
 
 // PostCommentInput — новая ветка карты Slug проекта у адреса Ref, поле Field (пусто — весь элемент), с текстом Text: вид

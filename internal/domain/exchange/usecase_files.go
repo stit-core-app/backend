@@ -2,9 +2,12 @@ package exchange
 
 import "context"
 
-// WriteBehindMaps — файлы карт всех проектов догоняют базу: при старте сервиса и по таймеру. Отказ одной карты — в
-// лог, остальные пишутся.
+// WriteBehindMaps — файлы карт всех проектов догоняют базу: при старте сервиса и по таймеру. Сначала находки из файлов,
+// которых в базе ещё нет (adoptFindings), — иначе запись стёрла бы их. Отказ одной карты — в лог, остальные пишутся.
 func (uc *Usecase) WriteBehindMaps(ctx context.Context) error {
+	if err := uc.adoptFindings(ctx); err != nil {
+		return err
+	}
 	folders, err := uc.d.Folders.Behind(ctx)
 	if err != nil {
 		return err
@@ -23,8 +26,8 @@ func (uc *Usecase) writeFiles(ctx context.Context, projectID, slug string) {
 	}
 }
 
-// mapFiles — под замком папки: файлы отстают от базы — карта, файлы правок и комментариев из базы и map.md ложатся в
-// папку проекта.
+// mapFiles — под замком папки: файлы отстают от базы — карта, файлы правок, комментариев и находок из базы и map.md
+// ложатся в папку проекта.
 func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
 	return uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		behind, err := uc.d.Folders.BeginFilesWrite(txCtx, projectID, slug)
@@ -47,8 +50,8 @@ func (uc *Usecase) mapFiles(ctx context.Context, projectID, slug string) error {
 	})
 }
 
-// export — карта slug проекта, файл правок её журнала и файл комментариев из базы, как они ложатся в файлы карты;
-// журнала или веток нет — такого файла nil.
+// export — карта slug проекта, файл правок её журнала, файл комментариев и файл находок из базы, как они ложатся в
+// файлы карты; журнала или веток нет — такого файла nil, записей находок нет — файла находок nil.
 func (uc *Usecase) export(ctx context.Context, projectID, slug string) (MapExport, error) {
 	m, err := uc.d.MapRead.Map(ctx, projectID, slug)
 	if err != nil {
@@ -62,5 +65,9 @@ func (uc *Usecase) export(ctx context.Context, projectID, slug string) (MapExpor
 	if err != nil {
 		return MapExport{}, err
 	}
-	return MapExport{Source: m.Source, Changes: changes, Comments: comments}, nil
+	findings, err := uc.d.Findings.Export(ctx, projectID, slug)
+	if err != nil {
+		return MapExport{}, err
+	}
+	return MapExport{Source: m.Source, Changes: changes, Comments: comments, Findings: findings}, nil
 }

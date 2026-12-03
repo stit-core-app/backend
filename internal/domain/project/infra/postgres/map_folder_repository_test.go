@@ -96,6 +96,11 @@ func TestMapFolderRepository(t *testing.T) {
 		require.Len(t, list, 2)
 		require.Equal(t, atlas, list[0])
 		require.Equal(t, "clinic", list[1].Slug)
+		all, err := repo.ListAll(ctx)
+		require.NoError(t, err)
+		require.Len(t, all, 2, "folders of all projects")
+		require.Equal(t, atlas, all[0])
+		require.Equal(t, "clinic", all[1].Slug)
 		for _, id := range []string{other.ID, "00000000-0000-0000-0000-000000000000"} {
 			none, err := repo.List(ctx, id)
 			require.NoError(t, err)
@@ -149,6 +154,8 @@ func TestMapFolderRepository(t *testing.T) {
 		_, err = repo.List(canceled, acme.ID)
 		require.ErrorIs(t, err, context.Canceled)
 		_, err = repo.ListBehind(canceled)
+		require.ErrorIs(t, err, context.Canceled)
+		_, err = repo.ListAll(canceled)
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }

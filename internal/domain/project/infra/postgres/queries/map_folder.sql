@@ -24,6 +24,12 @@ FROM map_folders
 WHERE project_id = $1
 ORDER BY map_ref;
 
+-- name: ListAllMapFolders :many
+SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
+       loaded_by, loaded_at, sync, created_at, updated_at, written_at
+FROM map_folders
+ORDER BY project_id, map_ref;
+
 -- name: ListBehindMapFolders :many
 SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
        loaded_by, loaded_at, sync, created_at, updated_at, written_at

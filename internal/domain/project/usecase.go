@@ -42,6 +42,8 @@ type MapFolderRepository interface {
 	ListBehind(ctx context.Context) ([]*MapFolder, error)
 	// Delete убирает папку карты slug проекта в транзакции вызывающего; её нет — ничего.
 	Delete(ctx context.Context, projectID, slug string) error
+	// ListAll — папки карт всех проектов по проекту и адресу карты.
+	ListAll(ctx context.Context) ([]*MapFolder, error)
 }
 
 // StrategyFork — форки стратегии в папке проектов.
@@ -63,6 +65,9 @@ type StrategyFork interface {
 	CheckEdit(ctx context.Context, strategy, slug string, edited []MapFile) ([]Finding, error)
 	// Build — map.md карты slug, который собирает утилита слоя из файла карты source.
 	Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error)
+	// MergeFindings — прогон аудита run слит с находками карты slug помощником общей проверки на снимке форка, где файл
+	// карты — source, а файл находок — findings (nil — его нет); помощник не сливает — ErrMergeRefused.
+	MergeFindings(ctx context.Context, strategy, slug string, source, findings, run []byte) (*MergedFindings, error)
 	// Write кладёт файлы в форк: каждый — временным файлом в той же папке и переименованием, файл на диске — прежний
 	// или новый целиком. seen — отпечатки диска, по которым сверили запись: файл, который с тех пор изменился, пропал
 	// или появился, — ErrFilesChanged, и ничего не переименовано.

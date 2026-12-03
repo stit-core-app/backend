@@ -401,11 +401,19 @@ func (s *snapshot) files(names []string) ([]File, error) {
 	return out, nil
 }
 
-// replace — файлы edited в снимке вместо файлов форка: папку карты снимок уже завёл.
+// replace — файлы edited в снимке вместо файлов форка: папку карты снимок уже завёл; файла с Absent в снимке нет.
 func (s *snapshot) replace(edited []File) error {
 	for _, f := range edited {
-		dst := filepath.Join(s.dir, filepath.FromSlash(f.Name))
-		if err := errors.Join(os.MkdirAll(filepath.Dir(dst), 0o700), os.WriteFile(dst, f.Data, 0o600)); err != nil {
+		name := filepath.Join(s.dir, filepath.FromSlash(f.Name))
+		var err error
+		if f.Absent {
+			if err = os.Remove(name); errors.Is(err, fs.ErrNotExist) {
+				err = nil
+			}
+		} else {
+			err = errors.Join(os.MkdirAll(filepath.Dir(name), 0o700), os.WriteFile(name, f.Data, 0o600))
+		}
+		if err != nil {
 			return fmt.Errorf("layertool: snapshot: %w", err)
 		}
 	}

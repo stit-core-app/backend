@@ -41,6 +41,10 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
 	},
+	"MergeMapFindings": {
+		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
+		ErrFormatVersionMismatch, ErrLayerUtilityFailed, ErrMergeRefused,
+	},
 	"ListMapFolders":  {ErrNotFound},
 	"BrowseMapFolder": {ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound},
 	"BeginMapWrite": {
@@ -52,7 +56,8 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerUtilityFailed,
 	},
-	"BehindMapFolders": {},
+	"BehindMapFolders":   {},
+	"FindingsMapFolders": {},
 	"OverwriteMapFiles": {
 		ErrNotFound, ErrInvalidMapFolder, ErrReadOnly, ErrFilesChanged, ErrStrategyUnavailable, ErrOutsideProjects,
 		ErrStrategyNotFound, ErrUnreadableMapFile, ErrFormatVersionMismatch, ErrLayerUtilityFailed, ErrProjectArchived,
@@ -144,6 +149,19 @@ func (t *Trusted) CheckMapEdit(ctx context.Context, projectID, slug string, sour
 	return t.d.Fork.CheckEdit(ctx, p.Strategy, slug, []MapFile{
 		{Name: layer + "map.yaml", Data: source}, {Name: layer + "map.changes.yaml", Data: changes},
 	})
+}
+
+// MergeMapFindings — прогон аудита run слит с находками карты slug проекта помощником общей проверки на снимке форка,
+// где файл карты — source, а файл находок — findings из базы (nil — его нет): новый файл находок и ключи по спискам.
+func (t *Trusted) MergeMapFindings(ctx context.Context, projectID, slug string, source, findings, run []byte) (*MergedFindings, error) {
+	if !slugPattern.MatchString(slug) {
+		return nil, ErrInvalidMapFolder
+	}
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return t.d.Fork.MergeFindings(ctx, p.Strategy, slug, source, findings, run)
 }
 
 // ListMapFolders — папки карт проекта в базе: доступ, отпечатки, отметка загрузки, состояние и пишет ли приложение файлы
@@ -294,13 +312,14 @@ func (t *Trusted) BeginMapFilesWrite(ctx context.Context, projectID, slug string
 const staleTempAge = time.Hour
 
 // WriteMapFilesInput — файлы карты slug проекта из базы: файл слоя Source, файл правок Changes и файл комментариев
-// Comments (nil — такого файла нет); At — время записи.
+// Comments (nil — такого файла нет), файл находок Findings (nil — записей нет, файла быть не должно); At — время записи.
 type WriteMapFilesInput struct {
 	ProjectID string
 	Slug      string
 	Source    []byte
 	Changes   []byte
 	Comments  []byte
+	Findings  []byte
 	At        time.Time
 }
 
@@ -395,7 +414,7 @@ func (t *Trusted) OverwriteMapFiles(ctx context.Context, in OverwriteMapFilesInp
 }
 
 // writeSet — файлы карты из базы, которые пишет приложение, по порядку MapFiles: файл слоя, файл комментариев и файл
-// правок, если они есть.
+// правок, если они есть, и файл находок — без записей его быть не должно (CTX-F03).
 func writeSet(in WriteMapFilesInput) []MapFile {
 	layer := "docs/xpm/" + in.Slug + "/"
 	next := []MapFile{{Name: layer + "map.yaml", Data: in.Source}}
@@ -405,7 +424,7 @@ func writeSet(in WriteMapFilesInput) []MapFile {
 	if in.Changes != nil {
 		next = append(next, MapFile{Name: layer + "map.changes.yaml", Data: in.Changes})
 	}
-	return next
+	return append(next, MapFile{Name: layer + "map.findings.yaml", Data: in.Findings, Absent: in.Findings == nil})
 }
 
 // writeMapFiles — файлы карты из базы и собранный map.md в папку проекта поверх диска disk, по которому сверили запись:
@@ -415,7 +434,7 @@ func writeMapFiles(
 	ctx context.Context, d TrustedDeps, f *MapFolder, strategy string, in WriteMapFilesInput, disk []Fingerprint, md []byte,
 ) error {
 	layer, next := "docs/xpm/"+in.Slug+"/", writeSet(in)
-	temps := []string{layer + "map.yaml", layer + "map.comments.yaml", layer + "map.changes.yaml", layer + "map.md"}
+	temps := []string{layer + "map.yaml", layer + "map.comments.yaml", layer + "map.changes.yaml", layer + "map.findings.yaml", layer + "map.md"}
 	if err := d.Fork.Sweep(ctx, strategy, temps, in.At.Add(-staleTempAge)); err != nil {
 		return err
 	}
@@ -429,6 +448,16 @@ func writeMapFiles(
 // BehindMapFolders — папки карт всех проектов, у которых файлы отстают от базы, по проекту и адресу карты.
 func (t *Trusted) BehindMapFolders(ctx context.Context) ([]*MapFolder, error) {
 	return t.d.Folders.ListBehind(ctx)
+}
+
+// FindingsMapFolders — папки карт всех проектов, у которых файл находок лежал при последней загрузке или записи: у папки
+// есть его отпечаток; по проекту и адресу карты.
+func (t *Trusted) FindingsMapFolders(ctx context.Context) ([]*MapFolder, error) {
+	folders, err := t.d.Folders.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(folders, func(f *MapFolder) bool { return !f.Holds("map.findings.yaml") }), nil
 }
 
 // noteChanged — у папки — состояние диска, когда запись остановил файл, сохранённый мимо приложения после сверки.

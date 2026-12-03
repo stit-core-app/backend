@@ -65,6 +65,7 @@ func arrangeLock(m ucMocks) {
 	m.mapRead.EXPECT().Map(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(&exchange.Map{Source: baseSource}, nil).Once().NotBefore(lock)
 	m.changes.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(baseChanges, nil).Once().NotBefore(lock)
 	m.posts.EXPECT().File(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
+	m.findings.EXPECT().Export(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil, nil).Once().NotBefore(lock)
 }
 
 // arrangeCheck — итог правки на снимке форка: файл правок журнала после записи и проверка утилитой слоя без ошибок.
@@ -115,6 +116,7 @@ func TestEditMap(t *testing.T) {
 	m.mapRead.EXPECT().Map(alive, "p1", "clinic").Return(&exchange.Map{Source: edited}, nil).Once().NotBefore(begin)
 	m.changes.EXPECT().File(alive, "p1", "clinic").Return([]byte("context: 1\n# правка\n"), nil).Once().NotBefore(begin)
 	m.posts.EXPECT().File(alive, "p1", "clinic").Return(nil, nil).Once().NotBefore(begin)
+	m.findings.EXPECT().Export(alive, "p1", "clinic").Return(nil, nil).Once().NotBefore(begin)
 	m.folders.EXPECT().WriteFiles(alive, "p1", "clinic", exchange.MapExport{Source: edited, Changes: []byte("context: 1\n# правка\n")}, now).Return(true, nil).Once()
 	arrangePlaced(m, added)
 

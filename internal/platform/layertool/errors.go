@@ -10,6 +10,9 @@ var (
 	ErrLayerCheckFailed = errors.New("layertool: map check failed")
 	// ErrLayerUtilityFailed — утилита не отработала: код 2, сигнал, таймаут, вывод сверх предела или не список находок.
 	ErrLayerUtilityFailed = errors.New("layertool: layer utility failed")
+	// ErrMergeRefused — помощник общей проверки не сливает прогон аудита: прогон, его границы или файл находок не
+	// годятся; его слова — в тексте ошибки.
+	ErrMergeRefused = errors.New("layertool: findings merge refused")
 	// ErrOutsideProjects — форк с переходами по ссылкам — вне папки проектов или сама она.
 	ErrOutsideProjects = errors.New("layertool: path outside the projects directory")
 	// ErrForkFile — файл форка, который читает проверка, — ссылка, не обычный файл, сверх предела или подменён при

@@ -23,6 +23,7 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/commentsfile"
 	commentpg "git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/postgres"
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
+	findingpg "git.stit.tech/stit-core-app/backend/internal/domain/finding/infra/postgres"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/changesfile"
 	journalpg "git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/postgres"
@@ -123,7 +124,8 @@ func (f *faultyFork) Write(ctx context.Context, strategy string, files []project
 
 // Новый образ встроенного проекта на базе и диске: нетронутая карта, чьи файлы в образе другие, берётся из образа заново;
 // правленная остаётся, есть она в описи или нет; лишняя нетронутая уходит из базы — журнал, карта и папка — и с диска
-// одной транзакцией: файл не убрать — не убрано ничего, следующий старт убирает её.
+// одной транзакцией: файл не убрать — не убрано ничего, следующий старт убирает её. Файл находок в образе — тоже
+// другой файл карты: карта берётся заново, его находки — в базу.
 func TestLoadBuiltinProject_NewImage(t *testing.T) {
 	t.Parallel()
 	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
@@ -155,7 +157,7 @@ func TestLoadBuiltinProject_NewImage(t *testing.T) {
 		return exchange.NewUsecase(exchange.UsecaseDeps{
 			Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Builtin: newBuiltinAdapter(trusted),
 			Maps: maps2, Journals: journals2, MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2,
-			Comments: comments, Threads: comments, Posts: comments,
+			Comments: comments, Threads: comments, Posts: comments, Findings: findingsOf(pg.DB(t), tx),
 			Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
 			Tx:         tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: rec,
 		})
@@ -245,4 +247,20 @@ func TestLoadBuiltinProject_NewImage(t *testing.T) {
 		listed = append(listed, c.Summary.Slug)
 	}
 	require.Equal(t, []string{"zapis-k-vrachu", "dozvon-v-kliniku", "analizy"}, listed, "the maps of the image first, the edited ones stay")
+
+	audit := []byte("context: 1\nmap: xpm:map:zapis-k-vrachu\nfindings:\n- ref: xpm:map:zapis-k-vrachu\n  audit: xpm-audit\n" +
+		"  lens: roles\n  code: XPM-S11\n  severity: подсказка\n  title: Вопрос к встрече\n  risk: Карта не закончена\n" +
+		"  suggestion: Спросить владельца карты\n  evidence: map.yaml\n  at: '2026-12-03T04:13:16+03:00'\n  state: открыта\n")
+	v3 := clinicImage(t, layer, [2]string{"zapis-k-vrachu", "# образ 2\n"}, [2]string{"dozvon-v-kliniku", "# образ 2\n"})
+	require.NoError(t, os.WriteFile(filepath.Join(v3, "maps", "clinic", "zapis-k-vrachu", "map.findings.yaml"), audit, 0o600))
+	require.NoError(t, start(v3, "").LoadBuiltinProject(ctx))
+
+	found, err := findingpg.NewRepository(pg.DB(t)).List(context.Background(), clinic.ID, "zapis-k-vrachu")
+	require.NoError(t, err)
+	require.Len(t, found.Findings, 1, "the findings of the image file are in the base")
+	require.Equal(t, "XPM-S11", found.Findings[0].Code)
+	data, err := os.ReadFile(filepath.Join(root, "docs", "xpm", "zapis-k-vrachu", "map.findings.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, audit, data, "and the file in the folder")
+	stays("dozvon-v-kliniku", true)
 }

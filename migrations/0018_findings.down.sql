@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS map_checks;
+DROP TABLE IF EXISTS finding_runs;
+DROP TABLE IF EXISTS findings;

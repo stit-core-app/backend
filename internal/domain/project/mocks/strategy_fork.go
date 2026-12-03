@@ -415,6 +415,98 @@ func (_c *MockStrategyFork_Maps_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// MergeFindings provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) MergeFindings(ctx context.Context, strategy string, slug string, source []byte, findings []byte, run []byte) (*project.MergedFindings, error) {
+	ret := _mock.Called(ctx, strategy, slug, source, findings, run)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MergeFindings")
+	}
+
+	var r0 *project.MergedFindings
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, []byte) (*project.MergedFindings, error)); ok {
+		return returnFunc(ctx, strategy, slug, source, findings, run)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []byte, []byte, []byte) *project.MergedFindings); ok {
+		r0 = returnFunc(ctx, strategy, slug, source, findings, run)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*project.MergedFindings)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []byte, []byte, []byte) error); ok {
+		r1 = returnFunc(ctx, strategy, slug, source, findings, run)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategyFork_MergeFindings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MergeFindings'
+type MockStrategyFork_MergeFindings_Call struct {
+	*mock.Call
+}
+
+// MergeFindings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+//   - slug string
+//   - source []byte
+//   - findings []byte
+//   - run []byte
+func (_e *MockStrategyFork_Expecter) MergeFindings(ctx interface{}, strategy interface{}, slug interface{}, source interface{}, findings interface{}, run interface{}) *MockStrategyFork_MergeFindings_Call {
+	return &MockStrategyFork_MergeFindings_Call{Call: _e.mock.On("MergeFindings", ctx, strategy, slug, source, findings, run)}
+}
+
+func (_c *MockStrategyFork_MergeFindings_Call) Run(run func(ctx context.Context, strategy string, slug string, source []byte, findings []byte, run []byte)) *MockStrategyFork_MergeFindings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		var arg4 []byte
+		if args[4] != nil {
+			arg4 = args[4].([]byte)
+		}
+		var arg5 []byte
+		if args[5] != nil {
+			arg5 = args[5].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_MergeFindings_Call) Return(mergedFindings *project.MergedFindings, err error) *MockStrategyFork_MergeFindings_Call {
+	_c.Call.Return(mergedFindings, err)
+	return _c
+}
+
+func (_c *MockStrategyFork_MergeFindings_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string, source []byte, findings []byte, run []byte) (*project.MergedFindings, error)) *MockStrategyFork_MergeFindings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ReadFolder provides a mock function for the type MockStrategyFork
 func (_mock *MockStrategyFork) ReadFolder(ctx context.Context, strategy string, slug string) ([]project.FolderFile, error) {
 	ret := _mock.Called(ctx, strategy, slug)

@@ -393,6 +393,57 @@ def test_load_map_folder(admin: Api) -> None:
 
 
 @pytest.mark.e2e
+def test_map_findings(admin: Api, agent: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+    seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
+    point = {"code": "XPM-E01", "ref": "xpm:point:clinic/1", "field": "name"}
+    gone = {"code": "XPM-E02", "ref": "xpm:point:clinic/999"}
+    text = {
+        "lens": "point-cut",
+        "severity": "подсказка",
+        "title": "Точка названа словами регистратуры",
+        "risk": "Пациент не узнает свой шаг",
+        "suggestion": "Спросить на встрече, как пациент называет этот шаг",
+        "evidence": "map.yaml: узел 1",
+    }
+    run = {
+        "lenses": ["point-cut"],
+        "at": "2026-12-03T10:00:00+03:00",
+        "seen_load": seen,
+        "findings": [{**point, **text}, {**gone, **text}],
+    }
+    audit = f"{path}/findings/xpm-audit"
+    assert admin.status("PUT", audit, json=run) == 403, "only an agent syncs audit findings"
+    synced = agent.expect("PUT", audit, json=run, expected=200).json()["data"]
+    assert (synced["added"], synced["report"]) == ([point], [gone])
+
+    listed = admin.expect("GET", f"{path}/findings", expected=200).json()["data"]
+    assert listed["open"] == 1
+    assert listed["audits"] == [{"audit": "xpm-audit", "lens": "point-cut", "at": run["at"]}]
+    [found] = listed["findings"]
+    assert (found["kind"], found["code"], found["state"]) == ("audit", "XPM-E01", "открыта")
+    tree = admin.expect("GET", f"{path}/files", expected=200).json()["data"]
+    files = {f["name"]: f for g in tree["groups"] for f in g["files"]}
+    assert files["map.findings.yaml"]["exists"], "the run is in the findings file of the map"
+
+    answer = {**point, "answer": "принята", "seen_load": seen}
+    answers = f"{path}/findings/answer"
+    refused = admin.expect("POST", answers, json=answer, expected=422).json()
+    assert refused["code"] == "FINDING_WHY_REQUIRED"
+    answer["why"] = "Так говорит регистратура"
+    answered = admin.expect("POST", answers, json=answer, expected=200).json()["data"]
+    decided = answered["decided"]
+    assert (answered["state"], decided["why"]) == ("принята", answer["why"])
+
+    again = agent.expect("PUT", audit, json=run, expected=200).json()["data"]
+    kept = [k["code"] for k in again["kept"]]
+    assert kept == ["XPM-E01"], "the run does not reopen an accepted finding"
+    assert admin.expect("GET", f"{path}/findings", expected=200).json()["data"]["open"] == 0
+
+
+@pytest.mark.e2e
 def test_create_map(admin: Api) -> None:
     """В конце файла: новые карты ложатся в том форка, а перечень карт форка в начале файла —
     ровно clinic."""

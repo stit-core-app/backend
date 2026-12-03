@@ -123,6 +123,7 @@ func TestLoadBuiltinProject(t *testing.T) {
 	files := []exchange.File{
 		{Name: "docs/xpm/kak-rabotat/map.yaml", Data: []byte("xpm: 4\n")},
 		{Name: "docs/xpm/kak-rabotat/map.comments.yaml", Data: []byte("comments: []\n")},
+		{Name: "docs/xpm/kak-rabotat/map.findings.yaml", Data: []byte("findings: []\n")},
 	}
 	refused := errors.New("check failed")
 	m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1", "c1"}, nil).Once()
@@ -138,12 +139,13 @@ func TestLoadBuiltinProject(t *testing.T) {
 	m.journals.EXPECT().PrepareJournal(notInTx, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 	m.maps.EXPECT().PrepareMap(notInTx, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 	m.comments.EXPECT().PrepareComments(notInTx, "b1", "kak-rabotat", []byte("comments: []\n")).Return(saveIn(t, &saved), nil).Once()
+	m.findings.EXPECT().PrepareFindings(notInTx, "b1", "kak-rabotat", []byte("findings: []\n")).Return(saveIn(t, &saved), nil).Once()
 	m.builtin.EXPECT().Record(mock.MatchedBy(pgkit.InTx), "b1", "kak-rabotat", files, exchange.Stamp{By: "приложение", At: now}).
 		Return(nil).Once()
 
 	require.NoError(t, uc.LoadBuiltinProject(context.Background()))
 
-	require.Equal(t, 3, saved, "the journal, the map and the comments are written")
+	require.Equal(t, 4, saved, "the journal, the map, the comments and the findings are written")
 	failed, ok := rec.Find(slog.LevelWarn, "built-in map not loaded")
 	require.True(t, ok)
 	require.Equal(t, "dozvon-v-kliniku", failed.Str("map"))
@@ -230,12 +232,28 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(nil, failure).Once()
 		}},
+		{"findings", func(t *testing.T, m ucMocks) {
+			saved := 0
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(nil, failure).Once()
+		}},
 		{"record", func(t *testing.T, m ucMocks) {
 			saved := 0
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 			m.builtin.EXPECT().Record(mock.Anything, "b1", "kak-rabotat", files, mock.Anything).Return(failure).Once()
+		}},
+		{"findings save", func(t *testing.T, m ucMocks) {
+			saved := 0
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
+				Return(func(context.Context) error { return failure }, nil).Once()
 		}},
 		{"journal save", func(t *testing.T, m ucMocks) {
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
@@ -244,6 +262,8 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 				Return(func(context.Context) error { t.Error("the map is saved after the journal failed"); return nil }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
 				Return(func(context.Context) error { t.Error("the comments are saved after the journal failed"); return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
+				Return(func(context.Context) error { t.Error("the findings are saved after the journal failed"); return nil }, nil).Once()
 		}},
 		{"map save", func(t *testing.T, m ucMocks) {
 			saved := 0
@@ -252,6 +272,8 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 				Return(func(context.Context) error { return failure }, nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
 				Return(func(context.Context) error { t.Error("the comments are saved after the map failed"); return nil }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
+				Return(func(context.Context) error { t.Error("the findings are saved after the map failed"); return nil }, nil).Once()
 		}},
 		{"comments save", func(t *testing.T, m ucMocks) {
 			saved := 0
@@ -259,6 +281,8 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
 			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
 				Return(func(context.Context) error { return failure }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
+				Return(func(context.Context) error { t.Error("the findings are saved after the comments failed"); return nil }, nil).Once()
 		}},
 	}
 	for _, tc := range tests {
@@ -297,19 +321,17 @@ func TestLoadBuiltinProject_Retires(t *testing.T) {
 	m.builtin.EXPECT().Stale(mock.Anything, "b1", "приложение").Return([]string{}, nil).Once()
 	m.strategy.EXPECT().Maps(mock.Anything, "b1").Return([]string{}, nil).Once()
 	m.folders.EXPECT().Loaded(mock.Anything, "b1").Return([]string{}, nil).Once()
-	threads := map[string]int{}
+	threads, findings := map[string]int{}, map[string]int{}
+	gone := func(left map[string]int, slug string) exchange.Save {
+		return func(ctx context.Context) error {
+			require.True(t, pgkit.InTx(ctx), "the threads and the findings leave in the transaction of the map")
+			left[slug]++
+			return nil
+		}
+	}
 	for _, slug := range []string{"dozvon-v-kliniku", "zapis-k-vrachu", "edited", "broken"} {
-		count := 0
-		m.comments.EXPECT().PrepareComments(mock.Anything, "c1", slug, []byte(nil)).RunAndReturn(
-			func(context.Context, string, string, []byte) (exchange.Save, error) {
-				return func(ctx context.Context) error {
-					require.True(t, pgkit.InTx(ctx), "the threads leave in the transaction of the map")
-					count++
-					threads[slug] = count
-					return nil
-				}, nil
-			},
-		).Once()
+		m.comments.EXPECT().PrepareComments(mock.Anything, "c1", slug, []byte(nil)).Return(gone(threads, slug), nil).Once()
+		m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", slug, []byte(nil)).Return(gone(findings, slug), nil).Once()
 	}
 	for _, slug := range []string{"dozvon-v-kliniku", "zapis-k-vrachu"} {
 		begin := m.builtin.EXPECT().BeginRetire(inTx, "c1", slug, "приложение").Return(true, nil).Once()
@@ -328,6 +350,7 @@ func TestLoadBuiltinProject_Retires(t *testing.T) {
 	m.journals.EXPECT().PrepareJournal(mock.Anything, "c1", "zapis-k-vrachu", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 	m.maps.EXPECT().PrepareMap(mock.Anything, "c1", "zapis-k-vrachu", files[0].Data).Return(saveIn(t, &saved), nil).Once()
 	m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zapis-k-vrachu", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+	m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zapis-k-vrachu", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 	m.builtin.EXPECT().Record(inTx, "c1", "zapis-k-vrachu", files, exchange.Stamp{By: "приложение", At: now}).Return(nil).Once()
 
 	require.NoError(t, uc.LoadBuiltinProject(context.Background()))
@@ -342,8 +365,9 @@ func TestLoadBuiltinProject_Retires(t *testing.T) {
 	refused, ok := rec.Find(slog.LevelWarn, "built-in map not retired")
 	require.True(t, ok)
 	require.Equal(t, []string{"broken", failure.Error()}, []string{refused.Str("map"), refused.Str("error")})
-	require.Equal(t, 3, saved, "the image version is loaded as a new map")
+	require.Equal(t, 4, saved, "the image version is loaded as a new map")
 	require.Equal(t, map[string]int{"dozvon-v-kliniku": 1, "zapis-k-vrachu": 1}, threads, "the threads leave with the retired maps")
+	require.Equal(t, map[string]int{"dozvon-v-kliniku": 1, "zapis-k-vrachu": 1}, findings, "the findings leave with the retired maps")
 }
 
 // Отказы ухода карты — в лог: ветки комментариев, замок папки, журнал, ветки в базе, папка; карты описи ложатся заново,
@@ -356,17 +380,32 @@ func TestLoadBuiltinProject_RetireRefused(t *testing.T) {
 		"comments": func(m ucMocks) {
 			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(nil, failure).Once()
 		},
+		"findings": func(m ucMocks) {
+			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).Return(nil, failure).Once()
+		},
 		"lock": func(m ucMocks) {
 			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
 			m.builtin.EXPECT().BeginRetire(mock.Anything, "c1", "zabor", "приложение").Return(false, failure).Once()
 		},
 		"journal": func(m ucMocks) {
 			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
 			m.builtin.EXPECT().BeginRetire(mock.Anything, "c1", "zabor", "приложение").Return(true, nil).Once()
 			m.journals.EXPECT().DeleteJournal(mock.Anything, "c1", "zabor").Return(failure).Once()
 		},
 		"threads": func(m ucMocks) {
 			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).
+				Return(func(context.Context) error { return failure }, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+			m.builtin.EXPECT().BeginRetire(mock.Anything, "c1", "zabor", "приложение").Return(true, nil).Once()
+			m.journals.EXPECT().DeleteJournal(mock.Anything, "c1", "zabor").Return(nil).Once()
+			m.maps.EXPECT().DeleteMap(mock.Anything, "c1", "zabor").Return(nil).Once()
+		},
+		"findings save": func(m ucMocks) {
+			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).
 				Return(func(context.Context) error { return failure }, nil).Once()
 			m.builtin.EXPECT().BeginRetire(mock.Anything, "c1", "zabor", "приложение").Return(true, nil).Once()
 			m.journals.EXPECT().DeleteJournal(mock.Anything, "c1", "zabor").Return(nil).Once()
@@ -374,6 +413,7 @@ func TestLoadBuiltinProject_RetireRefused(t *testing.T) {
 		},
 		"folder": func(m ucMocks) {
 			m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+			m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
 			m.builtin.EXPECT().BeginRetire(mock.Anything, "c1", "zabor", "приложение").Return(true, nil).Once()
 			m.journals.EXPECT().DeleteJournal(mock.Anything, "c1", "zabor").Return(nil).Once()
 			m.maps.EXPECT().DeleteMap(mock.Anything, "c1", "zabor").Return(nil).Once()
@@ -396,6 +436,7 @@ func TestLoadBuiltinProject_RetireRefused(t *testing.T) {
 	m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"c1"}, nil).Once()
 	m.builtin.EXPECT().Stale(mock.Anything, "c1", "приложение").Return([]string{"zabor"}, nil).Once()
 	m.comments.EXPECT().PrepareComments(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
+	m.findings.EXPECT().PrepareFindings(mock.Anything, "c1", "zabor", []byte(nil)).Return(none, nil).Once()
 	m.builtin.EXPECT().BeginRetire(mock.Anything, "c1", "zabor", "приложение").Return(true, nil).Once()
 	m.journals.EXPECT().DeleteJournal(mock.Anything, "c1", "zabor").Return(nil).Once()
 	m.maps.EXPECT().DeleteMap(mock.Anything, "c1", "zabor").Return(nil).Once()

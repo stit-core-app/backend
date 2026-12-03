@@ -32,6 +32,8 @@ var Module = fx.Module(
 		func(a *usersAdapter) exchange.Signatures { return a },
 		newBuiltinAdapter,
 		func(a *builtinAdapter) exchange.Builtin { return a },
+		newFindingsAdapter,
+		func(a *findingsAdapter) exchange.Findings { return a },
 		exchange.NewPolicy,
 		exchange.NewUsecase,
 		exchangehttp.NewHandler,

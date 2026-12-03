@@ -96,6 +96,7 @@ func TestProjectAdapter_Files(t *testing.T) {
 	a, m := newProjectPorts(t)
 	at := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
 	source, changes, comments := []byte("xpm: 4\n# правка\n"), []byte("context: 1\n"), []byte("comments: []\n")
+	findings := []byte("context: 1\nfindings: []\n")
 	disk := []project.MapFile{{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true}}
 	behind := &project.MapFolder{
 		ProjectID: "p1", Slug: "clinic", Access: project.AccessEditable, Files: project.Fingerprints(disk), Revision: 1, Sync: project.SyncBehind,
@@ -105,13 +106,15 @@ func TestProjectAdapter_Files(t *testing.T) {
 	m.projects.EXPECT().GetByID(mock.MatchedBy(pgkit.InTx), "p1").Return(acme, nil).Once()
 	m.fork.EXPECT().ReadMap(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic").Return(disk, nil).Once()
 	m.fork.EXPECT().Sweep(mock.MatchedBy(pgkit.InTx), "/projects/acme", []string{
-		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml", "docs/xpm/clinic/map.md",
+		"docs/xpm/clinic/map.yaml", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/map.changes.yaml",
+		"docs/xpm/clinic/map.findings.yaml", "docs/xpm/clinic/map.md",
 	}, at.Add(-time.Hour)).Return(nil).Once()
 	m.fork.EXPECT().Build(mock.MatchedBy(pgkit.InTx), "/projects/acme", "clinic", source).Return([]byte("# правка\n"), nil).Once()
 	m.fork.EXPECT().Write(mock.MatchedBy(pgkit.InTx), "/projects/acme", []project.MapFile{
 		{Name: "docs/xpm/clinic/map.yaml", Data: source},
 		{Name: "docs/xpm/clinic/map.comments.yaml", Data: comments},
 		{Name: "docs/xpm/clinic/map.changes.yaml", Data: changes},
+		{Name: "docs/xpm/clinic/map.findings.yaml", Data: findings},
 		{Name: "docs/xpm/clinic/map.md", Data: []byte("# правка\n")},
 	}, project.Fingerprints(disk)).Return(nil).Once()
 	m.folders.EXPECT().Update(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(f *project.MapFolder) bool {
@@ -121,7 +124,7 @@ func TestProjectAdapter_Files(t *testing.T) {
 	due, err := a.BeginFilesWrite(ctx, "p1", "clinic")
 	require.NoError(t, err)
 	require.True(t, due)
-	written, err := a.WriteFiles(ctx, "p1", "clinic", exchange.MapExport{Source: source, Changes: changes, Comments: comments}, at)
+	written, err := a.WriteFiles(ctx, "p1", "clinic", exchange.MapExport{Source: source, Changes: changes, Comments: comments, Findings: findings}, at)
 	require.NoError(t, err)
 	require.True(t, written)
 

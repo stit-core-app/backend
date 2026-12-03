@@ -29,6 +29,9 @@ var (
 	ErrLayerCheckFailed = errors.New("project: layer check found errors in the map")
 	// ErrLayerUtilityFailed — утилита слоя не отработала: сбой, таймаут или вывод не по контракту.
 	ErrLayerUtilityFailed = errors.New("project: layer utility failed")
+	// ErrMergeRefused — помощник общей проверки не сливает прогон аудита: прогон, его границы или файл находок не
+	// годятся.
+	ErrMergeRefused = errors.New("project: findings merge refused")
 	// ErrReadOnly — карта только для чтения: в неё не пишут.
 	ErrReadOnly = errors.New("project: map is read-only")
 	// ErrFilesChanged — файлы карты изменились или пропали мимо приложения: запись ждёт загрузки или перезаписи.

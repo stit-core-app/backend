@@ -157,6 +157,11 @@ func NewMapFolder(projectID, slug string, access Access, reason string) (*MapFol
 	return &MapFolder{ProjectID: projectID, Slug: slug, Access: access, ReadOnlyReason: reason, Files: []Fingerprint{}, Sync: SyncOK}, nil
 }
 
+// Holds — файл name папки карты лежал при последней загрузке или записи: у папки есть его отпечаток с содержимым.
+func (f *MapFolder) Holds(name string) bool {
+	return slices.ContainsFunc(f.Files, func(fp Fingerprint) bool { return fp.Name == "docs/xpm/"+f.Slug+"/"+name && fp.SHA256 != "" })
+}
+
 // Ref — адрес карты целиком по канону слоёв методов.
 func (f *MapFolder) Ref() string { return "xpm:map:" + f.Slug }
 

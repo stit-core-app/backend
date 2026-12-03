@@ -61,11 +61,16 @@ func (uc *Usecase) retireBuiltinMaps(ctx context.Context, projectID string) (boo
 	return retired, nil
 }
 
-// retireBuiltin — карта slug встроенного проекта уходит одной транзакцией под замком папки: журнал, карта и ветки
-// комментариев из базы, папка из базы и её файлы с диска; карту, которую тронули после проверки, оставляют (false).
+// retireBuiltin — карта slug встроенного проекта уходит одной транзакцией под замком папки: журнал, карта, ветки
+// комментариев и находки из базы, папка из базы и её файлы с диска; карту, которую тронули после проверки, оставляют
+// (false).
 func (uc *Usecase) retireBuiltin(ctx context.Context, projectID, slug string) (bool, error) {
-	// Веток у ушедшей карты нет — как у карты без файла комментариев.
+	// Веток и находок у ушедшей карты нет — как у карты без их файлов.
 	saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, nil)
+	if err != nil {
+		return false, err
+	}
+	saveFindings, err := uc.d.Findings.PrepareFindings(ctx, projectID, slug, nil)
 	if err != nil {
 		return false, err
 	}
@@ -82,6 +87,9 @@ func (uc *Usecase) retireBuiltin(ctx context.Context, projectID, slug string) (b
 			return err
 		}
 		if err := saveComments(txCtx); err != nil {
+			return err
+		}
+		if err := saveFindings(txCtx); err != nil {
 			return err
 		}
 		retired = true
@@ -134,6 +142,10 @@ func (uc *Usecase) loadBuiltin(ctx context.Context, projectID, slug string) erro
 	if err != nil {
 		return err
 	}
+	saveFindings, err := uc.d.Findings.PrepareFindings(ctx, projectID, slug, data(files, layer+"map.findings.yaml"))
+	if err != nil {
+		return err
+	}
 	stamp := Stamp{By: builtinLoader, At: uc.d.Clock.Now()}
 	return uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		err := saveJournal(txCtx)
@@ -142,6 +154,9 @@ func (uc *Usecase) loadBuiltin(ctx context.Context, projectID, slug string) erro
 		}
 		if err == nil {
 			err = saveComments(txCtx)
+		}
+		if err == nil {
+			err = saveFindings(txCtx)
 		}
 		if err == nil {
 			err = uc.d.Builtin.Record(txCtx, projectID, slug, files, stamp)

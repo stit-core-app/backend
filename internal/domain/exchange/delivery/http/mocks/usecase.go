@@ -39,6 +39,74 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
 }
 
+// AnswerFinding provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) AnswerFinding(ctx context.Context, in exchange.AnswerFindingInput) (*exchange.FindingItem, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AnswerFinding")
+	}
+
+	var r0 *exchange.FindingItem
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.AnswerFindingInput) (*exchange.FindingItem, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.AnswerFindingInput) *exchange.FindingItem); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.FindingItem)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.AnswerFindingInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_AnswerFinding_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AnswerFinding'
+type MockUsecase_AnswerFinding_Call struct {
+	*mock.Call
+}
+
+// AnswerFinding is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.AnswerFindingInput
+func (_e *MockUsecase_Expecter) AnswerFinding(ctx interface{}, in interface{}) *MockUsecase_AnswerFinding_Call {
+	return &MockUsecase_AnswerFinding_Call{Call: _e.mock.On("AnswerFinding", ctx, in)}
+}
+
+func (_c *MockUsecase_AnswerFinding_Call) Run(run func(ctx context.Context, in exchange.AnswerFindingInput)) *MockUsecase_AnswerFinding_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.AnswerFindingInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.AnswerFindingInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_AnswerFinding_Call) Return(findingItem *exchange.FindingItem, err error) *MockUsecase_AnswerFinding_Call {
+	_c.Call.Return(findingItem, err)
+	return _c
+}
+
+func (_c *MockUsecase_AnswerFinding_Call) RunAndReturn(run func(ctx context.Context, in exchange.AnswerFindingInput) (*exchange.FindingItem, error)) *MockUsecase_AnswerFinding_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateMap provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) CreateMap(ctx context.Context, in exchange.CreateMapInput) (*exchange.MapCard, error) {
 	ret := _mock.Called(ctx, in)
@@ -694,6 +762,80 @@ func (_c *MockUsecase_ListMapFiles_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// ListMapFindings provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ListMapFindings(ctx context.Context, projectID string, slug string) (*exchange.FindingsView, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMapFindings")
+	}
+
+	var r0 *exchange.FindingsView
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*exchange.FindingsView, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *exchange.FindingsView); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.FindingsView)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ListMapFindings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMapFindings'
+type MockUsecase_ListMapFindings_Call struct {
+	*mock.Call
+}
+
+// ListMapFindings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockUsecase_Expecter) ListMapFindings(ctx interface{}, projectID interface{}, slug interface{}) *MockUsecase_ListMapFindings_Call {
+	return &MockUsecase_ListMapFindings_Call{Call: _e.mock.On("ListMapFindings", ctx, projectID, slug)}
+}
+
+func (_c *MockUsecase_ListMapFindings_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockUsecase_ListMapFindings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ListMapFindings_Call) Return(findingsView *exchange.FindingsView, err error) *MockUsecase_ListMapFindings_Call {
+	_c.Call.Return(findingsView, err)
+	return _c
+}
+
+func (_c *MockUsecase_ListMapFindings_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*exchange.FindingsView, error)) *MockUsecase_ListMapFindings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListMaps provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) ListMaps(ctx context.Context, projectID string, page paging.Page) ([]exchange.MapCard, int, error) {
 	ret := _mock.Called(ctx, projectID, page)
@@ -1246,6 +1388,74 @@ func (_c *MockUsecase_SetCommentState_Call) Return(commentThread *exchange.Comme
 }
 
 func (_c *MockUsecase_SetCommentState_Call) RunAndReturn(run func(ctx context.Context, in exchange.CommentStateInput) (*exchange.CommentThread, error)) *MockUsecase_SetCommentState_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SyncAuditFindings provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) SyncAuditFindings(ctx context.Context, in exchange.SyncFindingsInput) (*exchange.FindingsSync, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SyncAuditFindings")
+	}
+
+	var r0 *exchange.FindingsSync
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.SyncFindingsInput) (*exchange.FindingsSync, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.SyncFindingsInput) *exchange.FindingsSync); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.FindingsSync)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.SyncFindingsInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_SyncAuditFindings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SyncAuditFindings'
+type MockUsecase_SyncAuditFindings_Call struct {
+	*mock.Call
+}
+
+// SyncAuditFindings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.SyncFindingsInput
+func (_e *MockUsecase_Expecter) SyncAuditFindings(ctx interface{}, in interface{}) *MockUsecase_SyncAuditFindings_Call {
+	return &MockUsecase_SyncAuditFindings_Call{Call: _e.mock.On("SyncAuditFindings", ctx, in)}
+}
+
+func (_c *MockUsecase_SyncAuditFindings_Call) Run(run func(ctx context.Context, in exchange.SyncFindingsInput)) *MockUsecase_SyncAuditFindings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.SyncFindingsInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.SyncFindingsInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_SyncAuditFindings_Call) Return(findingsSync *exchange.FindingsSync, err error) *MockUsecase_SyncAuditFindings_Call {
+	_c.Call.Return(findingsSync, err)
+	return _c
+}
+
+func (_c *MockUsecase_SyncAuditFindings_Call) RunAndReturn(run func(ctx context.Context, in exchange.SyncFindingsInput) (*exchange.FindingsSync, error)) *MockUsecase_SyncAuditFindings_Call {
 	_c.Call.Return(run)
 	return _c
 }

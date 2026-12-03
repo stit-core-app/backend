@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -34,6 +33,7 @@ type fake struct {
 	Swap   []string `json:"swap"`  // папка форка и ссылка, которой её подменить во время работы
 	Echo   bool     `json:"echo"`  // находка, чей текст — карта, которую получила утилита
 	Build  string   `json:"build"` // map.md, который build кладёт рядом с картой
+	Copy   string   `json:"copy"`  // папка, куда утилита копирует рабочую папку — снимок, который она видела
 }
 
 // call — что подставная утилита получила: аргументы, окружение, рабочую папку и файлы папки --repo.
@@ -46,8 +46,12 @@ type call struct {
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 3 && os.Args[1] == "-I" && os.Args[2] == "-B" {
+		script := os.Args[3]
+		if script == "-c" && len(os.Args) > 5 {
+			script = os.Args[5] // код слияния: первый его аргумент — скрипт помощника
+		}
 		// syscall.Exit — мимо хуков выхода: бинарь с покрытием без GOCOVERDIR написал бы в stderr утилиты своё.
-		syscall.Exit(runFake(os.Args[3]))
+		syscall.Exit(runFake(script))
 	}
 	os.Exit(m.Run())
 }
@@ -64,7 +68,7 @@ func runFake(script string) int {
 	args := os.Args[1:]
 	if f.Record != "" {
 		dir, _ := os.Getwd()
-		rec, err := json.Marshal(call{Args: args, Env: os.Environ(), Dir: dir, Files: files(args[slices.Index(args, "--repo")+1])})
+		rec, err := json.Marshal(call{Args: args, Env: os.Environ(), Dir: dir, Files: files(dir)})
 		if err != nil || os.WriteFile(f.Record, rec, 0o600) != nil {
 			return 3
 		}
@@ -94,10 +98,32 @@ func runFake(script string) int {
 	if f.Build != "" && os.WriteFile(filepath.Join(filepath.Dir(args[len(args)-1]), "map.md"), []byte(f.Build), 0o600) != nil {
 		return 3
 	}
+	if f.Copy != "" && copyDir(f.Copy) != nil {
+		return 3
+	}
 	time.Sleep(time.Duration(f.Sleep) * time.Millisecond)
 	os.Stdout.WriteString(out)
 	os.Stderr.WriteString(f.Stderr)
 	return f.Exit
+}
+
+// copyDir — файлы рабочей папки в папку to по тем же путям.
+func copyDir(to string) error {
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	for _, name := range files(dir) {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(to, filepath.FromSlash(name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(dst), 0o700), os.WriteFile(dst, data, 0o600)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // files — файлы папки от её корня, через «/».

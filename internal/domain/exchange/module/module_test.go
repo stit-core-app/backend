@@ -13,10 +13,12 @@ import (
 	"git.stit.tech/stit-core/golibinfra/logkit"
 )
 
-// Таймер файлов карт: период — из конфигурации, первый прогон — на старте сервиса, тело — запись отставших карт.
+// Таймер файлов карт: период — из конфигурации, первый прогон — на старте сервиса, тело — находки из файлов и запись
+// отставших карт.
 func TestWriteFilesJob(t *testing.T) {
 	t.Parallel()
 	folders := mocks.NewMockFolders(t)
+	folders.EXPECT().WithFindings(mock.Anything).Return([]exchange.FolderKey{}, nil).Once()
 	folders.EXPECT().Behind(mock.Anything).Return([]exchange.FolderKey{}, nil).Once()
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{Folders: folders, Log: logkit.Nop()})
 
