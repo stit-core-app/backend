@@ -37,9 +37,9 @@ func (j *Journal) Record(d Draft, expected int) (Change, error) {
 	return c, nil
 }
 
-// Decide разбирает столкновение n правкой d — confirm или reject человека в конце журнала — и ставит столкновению
-// статус и разбор. Нет правки n — ErrChangeNotFound; её разобрали — ErrAlreadyDecided; она не столкновение —
-// ErrNotPending; разбор не confirm или reject или его пишет агент — ErrInvalidChange.
+// Decide разбирает неразобранную правку n — столкновение или допущение агента — правкой d — confirm или reject человека
+// в конце журнала — и ставит ей статус и разбор. Нет правки n — ErrChangeNotFound; её разобрали — ErrAlreadyDecided; у
+// неё нет статуса — ErrNotPending; разбор не confirm или reject или его пишет агент — ErrInvalidChange.
 func (j *Journal) Decide(n int, d Draft) (Change, error) {
 	if n < 1 || n > len(j.Changes) {
 		return Change{}, ErrChangeNotFound
@@ -47,7 +47,7 @@ func (j *Journal) Decide(n int, d Draft) (Change, error) {
 	switch target := j.Changes[n-1]; {
 	case target.Decided != nil:
 		return Change{}, ErrAlreadyDecided
-	case target.State != StateCollision:
+	case target.State != StateCollision && target.State != StateAssumed:
 		return Change{}, ErrNotPending
 	case d.By == agentAuthor || d.Action != ActionConfirm && d.Action != ActionReject:
 		return Change{}, fmt.Errorf("%w: a decision is confirm or reject of a person", ErrInvalidChange)

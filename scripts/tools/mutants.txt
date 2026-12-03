@@ -8086,10 +8086,10 @@ internal/domain/journal/record.go
 - case target.Decided != nil:
 + case target.Decided != nil && false:
 
-## journal-2012 record — Decide: разбирается не столкновение
+## journal-2012 record — Decide: разбирается правка без статуса
 internal/domain/journal/record.go
-- case target.State != StateCollision:
-+ case target.State != StateCollision && false:
+- case target.State != StateCollision && target.State != StateAssumed:
++ case target.State != StateCollision && target.State != StateAssumed && false:
 
 ## journal-2013 record — Decide: разбор агента принят
 internal/domain/journal/record.go
@@ -8212,13 +8212,13 @@ internal/domain/journal/collision.go
 
 ## journal-2033 collision — changedMap: столкновение меняет карту
 internal/domain/journal/collision.go
-- func (j *Journal) changedMap(c Change) bool { return !collided(c) && !j.rejectsCollision(c) }
-+ func (j *Journal) changedMap(c Change) bool { return !j.rejectsCollision(c) }
+- return !collided(c) && !j.rejectsCollision(c) && !j.confirmsAssumption(c)
++ return !j.rejectsCollision(c) && !j.confirmsAssumption(c)
 
 ## journal-2034 collision — changedMap: reject столкновения меняет карту
 internal/domain/journal/collision.go
-- func (j *Journal) changedMap(c Change) bool { return !collided(c) && !j.rejectsCollision(c) }
-+ func (j *Journal) changedMap(c Change) bool { return !collided(c) }
+- return !collided(c) && !j.rejectsCollision(c) && !j.confirmsAssumption(c)
++ return !collided(c) && !j.confirmsAssumption(c)
 
 ## journal-2035 collision — Collides: правки до версии автора в счёт
 internal/domain/journal/collision.go
@@ -8247,13 +8247,13 @@ internal/domain/journal/collision.go
 
 ## journal-2041 collision — Behind: правка, что на карту не встала, — действующая
 internal/domain/journal/collision.go
-- if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
-+ if slices.ContainsFunc(j.Changes[i].Items, func(x Item) bool { return overlaps(x, it) }) {
+- slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
++ slices.ContainsFunc(j.Changes[i].Items, func(x Item) bool { return overlaps(x, it) }) {
 
 ## journal-2042 collision — Behind: правка другого места — действующая
 internal/domain/journal/collision.go
-- if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
-+ if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return x.Ref != "" }) {
+- slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
++ slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return x.Ref != "" }) {
 
 ## journal-2043 collision — Behind: действующая не найдена
 internal/domain/journal/collision.go
@@ -9446,50 +9446,60 @@ internal/domain/exchange/usecase_decide.go
 - if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil {
 + if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil {
 
-## exchange-2060 usecase — decide: элементы — другого столкновения
+## exchange-2060 usecase — decide: элементы — другой правки
 internal/domain/exchange/usecase_decide.go
-- if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N && c.State == stateCollision }); i >= 0 {
-+ if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.State == stateCollision }); i >= 0 {
+- if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N }); i >= 0 {
++ if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N != 0 }); i >= 0 {
 
-## exchange-2061 usecase — decide: элементы — не столкновения
+## exchange-2061 usecase — decide: элементы допущения не берутся
 internal/domain/exchange/usecase_decide.go
-- if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N && c.State == stateCollision }); i >= 0 {
-+ if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N }); i >= 0 {
+- if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N }); i >= 0 {
++ if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N && c.State == stateCollision }); i >= 0 {
 
 ## exchange-2062 usecase — decide: элементы столкновения теряются
 internal/domain/exchange/usecase_decide.go
 - draft.Items = append(draft.Items, it.ChangeItem)
 + _ = it
 
-## exchange-2063 usecase — decide: confirm не считает пришедшее
+## exchange-2063 usecase — decide: разбор не считает карту
 internal/domain/exchange/usecase_decide.go
-- if in.Decision == actionConfirm && len(draft.Items) > 0 {
-+ if in.Decision == actionConfirm && len(draft.Items) > 0 && false {
+- if input := decisionEdit(in, target, draft); input != nil {
++ if input := decisionEdit(in, target, draft); input != nil && false {
 
-## exchange-2064 usecase — decide: reject меняет карту
+## exchange-2064 usecase — decisionEdit: reject столкновения меняет карту
 internal/domain/exchange/usecase_decide.go
-- if in.Decision == actionConfirm && len(draft.Items) > 0 {
-+ if len(draft.Items) > 0 {
+- case target.State != stateAssumed:
+- return nil
++ case target.State != stateAssumed && false:
++ return nil
 
-## exchange-2065 usecase — decide: confirm без элементов считает пришедшее
+## exchange-2065 usecase — decisionEdit: правка вне неразобранных считается
 internal/domain/exchange/usecase_decide.go
-- if in.Decision == actionConfirm && len(draft.Items) > 0 {
-+ if in.Decision == actionConfirm {
+- if target == nil {
+- return nil
+- }
+- items := draft.Items
++ if target == nil && false {
++ return nil
++ }
++ items := draft.Items
 
 ## exchange-2066 usecase — decide: журнал — не на версии разбора
 internal/domain/exchange/usecase_decide.go
 - replay, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, j.Version)
 + replay, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, j.Version-1)
 
-## exchange-2067 usecase — decide: подтверждение без журнала карты
+## exchange-2067 usecase — decide: разбор без журнала карты
 internal/domain/exchange/usecase_decide.go
-- Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items,
-+ Journal: nil, Taken: replay.Refs, Incoming: draft.Items,
+- input.Journal, input.Taken = replay.Items, replay.Refs
++ input.Journal, input.Taken = nil, replay.Refs
 
-## exchange-2068 usecase — decide: пришедшее не доходит
+## exchange-2068 usecase — decisionEdit: пришедшее не доходит
 internal/domain/exchange/usecase_decide.go
-- Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items,
-+ Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items[:0],
+- case target.State == stateCollision && in.Decision == actionConfirm:
+- input.Incoming = items
++ case target.State == stateCollision && in.Decision == actionConfirm:
++ input.Incoming = items[:0]
 
 ## exchange-2069 usecase — decide: пришедшее уже на карте — отказ
 internal/domain/exchange/usecase_decide.go
@@ -10925,12 +10935,12 @@ internal/platform/layertool/write.go
 ## journal-1100 trusted — Created: ключ не первой правки ведёт к карте
 internal/domain/journal/trusted.go
 - if n != 1 || stored != hash {
-+ if stored != hash {
++ if min(n, 1) != 1 || stored != hash {
 
 ## journal-1101 trusted — Created: ключ с другим телом ведёт к карте
 internal/domain/journal/trusted.go
 - if n != 1 || stored != hash {
-+ if n != 1 {
++ if n != 1 || stored[:0] != "" {
 
 ## journal-1102 trusted — Created: ключа нет — отказ, а не новая карта
 internal/domain/journal/trusted.go
@@ -10952,7 +10962,7 @@ internal/domain/journal/infra/postgres/queries/journal.sql
 ## xpm-1100 create — NewSlug: занятый адрес не обходится
 internal/domain/xpm/create.go
 - for k := 2; slices.Contains(taken, slug); k++ {
-+ for k := 2; false; k++ {
++ for k := 2; slices.Contains(taken[:0], slug); k++ {
 
 ## xpm-1101 create — NewSlug: первый суффикс — -1
 internal/domain/xpm/create.go
@@ -11127,7 +11137,7 @@ internal/domain/exchange/usecase_create.go
 ## exchange-1118 usecase — createHash: поля без кавычек сливаются
 internal/domain/exchange/usecase_create.go
 - b = strconv.AppendQuote(b, f)
-+ b = append(b, f...)
++ b = append(strconv.AppendQuote(b, "")[:len(b)], f...)
 
 ## exchange-1119 handler — createMap: края границы перепутаны
 internal/domain/exchange/delivery/http/handler_create.go
@@ -11193,7 +11203,7 @@ internal/domain/project/trusted.go
 - return nil, ErrProjectArchived
 - }
 - f, err := NewMapFolder(projectID, slug, AccessEditable, "")
-+ if false {
++ if !p.CanWrite() && false {
 + return nil, ErrProjectArchived
 + }
 + f, err := NewMapFolder(projectID, slug, AccessEditable, "")
@@ -11362,3 +11372,181 @@ internal/domain/project/map_folder.go
 internal/platform/layertool/write.go
 - if errors.Is(err, fs.ErrNotExist) {
 + if errors.Is(err, fs.ErrNotExist) && false {
+
+## journal-2101 record — Decide: допущение не разбирается
+internal/domain/journal/record.go
+- case target.State != StateCollision && target.State != StateAssumed:
++ case target.State != StateCollision:
+
+## journal-2102 collision — changedMap: confirm допущения меняет карту
+internal/domain/journal/collision.go
+- return !collided(c) && !j.rejectsCollision(c) && !j.confirmsAssumption(c)
++ return !collided(c) && !j.rejectsCollision(c)
+
+## journal-2103 collision — Behind: confirm допущения — действующая
+internal/domain/journal/collision.go
+- if !j.confirmsAssumption(j.Changes[i]) &&
++ if !j.confirmsAssumption(j.Changes[i]) && false ||
+
+## journal-2104 effective — EffectiveAt: confirm допущения действует
+internal/domain/journal/effective.go
+- if !j.confirmsAssumption(c) {
++ if !j.confirmsAssumption(c) || true {
+
+## journal-2105 effective — confirmsAssumption: confirm столкновения — след
+internal/domain/journal/effective.go
+- return d.Decided != nil && d.Decided.N == c.N && priorState(d) == StateAssumed
++ return d.Decided != nil && d.Decided.N == c.N
+
+## journal-2106 effective — confirmsAssumption: reject допущения — след
+internal/domain/journal/effective.go
+- return c.Action == ActionConfirm && slices.ContainsFunc(j.Changes, func(d Change) bool {
++ return c.Action != "" && slices.ContainsFunc(j.Changes, func(d Change) bool {
+
+## journal-2107 effective — confirmsAssumption: след по разбору другой правки
+internal/domain/journal/effective.go
+- return d.Decided != nil && d.Decided.N == c.N && priorState(d) == StateAssumed
++ return d.Decided != nil && priorState(d) == StateAssumed
+
+## exchange-2101 usecase — decisionEdit: разбор без элементов считает карту
+internal/domain/exchange/usecase_decide.go
+- if len(input.Incoming) == 0 && len(input.Undo) == 0 {
++ if false {
+
+## exchange-2102 usecase — decisionEdit: удаление поля — удаление элемента
+internal/domain/exchange/usecase_decide.go
+- removal := func(it ChangeItem) bool { return it.Op == opRemove && it.Field == "" }
++ removal := func(it ChangeItem) bool { return it.Op == opRemove }
+
+## exchange-2103 usecase — decisionEdit: confirm допущения ставит не удаления
+internal/domain/exchange/usecase_decide.go
+- input.Incoming = append(slices.DeleteFunc(slices.Clone(items), func(it ChangeItem) bool { return !removal(it) }),
++ input.Incoming = append(slices.DeleteFunc(slices.Clone(items), removal),
+
+## exchange-2104 usecase — decisionEdit: reject допущения отменяет и удаления
+internal/domain/exchange/usecase_decide.go
+- input.Action, input.Undo = actionUndo, slices.DeleteFunc(slices.Clone(items), removal)
++ input.Action, input.Undo = actionUndo, slices.Clone(items)
+
+## exchange-2105 usecase — decisionEdit: reject допущения — не отмена
+internal/domain/exchange/usecase_decide.go
+- input.Action, input.Undo = actionUndo, slices.DeleteFunc(slices.Clone(items), removal)
++ input.Action, input.Undo = actionReject, slices.DeleteFunc(slices.Clone(items), removal)
+
+## exchange-2106 usecase — decide: confirm допущения пишет расчёт, а не след
+internal/domain/exchange/usecase_decide.go
+- if target.State == stateCollision || in.Decision == actionReject {
++ if true {
+
+## exchange-2107 usecase — decide: reject допущения пишет след
+internal/domain/exchange/usecase_decide.go
+- if target.State == stateCollision || in.Decision == actionReject {
++ if target.State == stateCollision {
+
+## journal-2108 claims — confirmClaims: числа переписаны дробью
+internal/domain/journal/claims.go
+- dec.UseNumber()
+
+## journal-2109 claims — confirmClaims: подтверждённое значение не берётся
+internal/domain/journal/claims.go
+- if out, err := json.Marshal(tree); err == nil {
++ if out, err := json.Marshal(tree); err != nil {
+
+## journal-2110 claims — confirmIn: подтверждается и не допущение
+internal/domain/journal/claims.go
+- if claim, ok := n["claim"].(map[string]any); ok && claim["state"] == StateAssumed {
++ if claim, ok := n["claim"].(map[string]any); ok {
+
+## journal-2111 claims — confirmIn: подпись и время разбора не ставятся
+internal/domain/journal/claims.go
+- claim["state"], claim["by"], claim["at"] = StateConfirmed, by, at
++ claim["state"] = StateConfirmed
+
+## journal-2112 claims — confirmIn: поля объекта не смотрятся
+internal/domain/journal/claims.go
+- for _, child := range n {
+- changed = confirmIn(child, by, at) || changed
+- }
+- case []any:
++ for _, child := range n {
++ changed = changed || child == nil
++ }
++ case []any:
+
+## journal-2113 claims — confirmIn: список — только до первой формулировки
+internal/domain/journal/claims.go
+- case []any:
+- for _, child := range n {
+- changed = confirmIn(child, by, at) || changed
++ case []any:
++ for _, child := range n {
++ changed = changed || confirmIn(child, by, at)
+
+## journal-2114 effective — applied: подтверждённое допущение с формулировками допущения
+internal/domain/journal/effective.go
+- confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil
++ confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil && false
+
+## journal-2115 effective — applied: формулировки подтверждены до разбора
+internal/domain/journal/effective.go
+- confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil
++ confirmed := c.State == StateConfirmed && c.Decided != nil
+
+## exchange-2108 claims — confirmedClaims: числа переписаны дробью
+internal/domain/exchange/claims.go
+- dec.UseNumber()
+
+## exchange-2109 claims — confirmedClaims: правки формулировок не выходят
+internal/domain/exchange/claims.go
+- if after, err := json.Marshal(tree); err == nil {
++ if after, err := json.Marshal(tree); err != nil {
+
+## exchange-2110 claims — confirmIn: подтверждается и не допущение
+internal/domain/exchange/claims.go
+- if claim, ok := n["claim"].(map[string]any); ok && claim["state"] == stateAssumed {
++ if claim, ok := n["claim"].(map[string]any); ok {
+
+## exchange-2111 claims — confirmIn: подпись и время разбора не ставятся
+internal/domain/exchange/claims.go
+- claim["state"], claim["by"], claim["at"] = stateConfirmed, by, at
++ claim["state"] = stateConfirmed
+
+## exchange-2112 claims — confirmIn: поля объекта не смотрятся
+internal/domain/exchange/claims.go
+- for _, child := range n {
+- changed = confirmIn(child, by, at) || changed
+- }
+- case []any:
++ for _, child := range n {
++ changed = changed || child == nil
++ }
++ case []any:
+
+## exchange-2113 claims — confirmIn: элементы списка не смотрятся
+internal/domain/exchange/claims.go
+- case []any:
+- for _, child := range n {
+- changed = confirmIn(child, by, at) || changed
++ case []any:
++ for _, child := range n {
++ changed = changed || child == nil
+
+## exchange-2114 claims — confirmedClaims: правка формулировок — не изменение значения
+internal/domain/exchange/claims.go
+- out = append(out, ChangeItem{Ref: it.Ref, Field: it.Field, Op: opChange, Before: it.After, After: after})
++ out = append(out, ChangeItem{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: after})
+
+## exchange-2115 usecase — decisionEdit: confirm допущения без формулировок
+internal/domain/exchange/usecase_decide.go
+- confirmedClaims(items, draft.By, draft.At)...)
++ confirmedClaims(items[:0], draft.By, draft.At)...)
+
+## exchange-2116 usecase — decisionEdit: формулировки подписаны временем
+internal/domain/exchange/usecase_decide.go
+- confirmedClaims(items, draft.By, draft.At)...)
++ confirmedClaims(items, draft.At, draft.By)...)
+
+## journal-2116 effective — applied: подтверждённая без разбора — паника
+internal/domain/journal/effective.go
+- confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil
++ confirmed := !waiting && c.State == StateConfirmed

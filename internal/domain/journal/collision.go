@@ -20,8 +20,11 @@ func (j *Journal) rejectsCollision(c Change) bool {
 	})
 }
 
-// changedMap — правка меняла карту: не столкновение и не reject столкновения.
-func (j *Journal) changedMap(c Change) bool { return !collided(c) && !j.rejectsCollision(c) }
+// changedMap — правка меняла карту: не столкновение, не reject столкновения и не confirm допущения — его элементы на
+// карте уже были, а удалённые в правке не найти.
+func (j *Journal) changedMap(c Change) bool {
+	return !collided(c) && !j.rejectsCollision(c) && !j.confirmsAssumption(c)
+}
 
 // Collides — элементы items, посчитанные на карте версии expected, пересекаются с правкой после неё, которая меняла
 // карту: изменить и вернуть (reject, undo) — тоже изменить. Перенос из файлов не в счёт: после вида ложится только
@@ -44,7 +47,8 @@ func (j *Journal) Collides(items []Item, expected int) bool {
 // перенос из файлов тоже; nil — его не меняла ни одна.
 func (j *Journal) Behind(it Item) *Change {
 	for i := len(j.Changes) - 1; i >= 0; i-- {
-		if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
+		if !j.confirmsAssumption(j.Changes[i]) &&
+			slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
 			c := j.Changes[i]
 			return &c
 		}

@@ -13,16 +13,22 @@ import (
 	"git.stit.tech/stit-core/golibinfra/idkit"
 )
 
-// Статусы столкновения после разбора: confirm — подтверждено, reject — отклонено.
+// Статусы неразобранной правки после разбора: confirm — подтверждено, reject — отклонено; допущение — неразобранная
+// правка агента.
 const (
 	stateConfirmed = "подтверждено"
 	stateRejected  = "отклонено"
+	stateAssumed   = "допущение"
 )
 
-// DecideMapChange — человек разбирает столкновение n карты slug проекта: confirm ставит пришедшее на место
-// действующего, reject оставляет действующее. Разбор ложится в журнал правкой с подписью, у столкновения — статус и
-// разбор; после записи в базу файлы карты догоняют её. Повтор ключа запроса с тем же телом отдаёт записанный разбор,
-// с другим — ErrRequestReused; разбор другим ключом — ErrChangeDecided.
+// opRemove — удаление элемента: удаление допущения на карту не встаёт до подтверждения.
+const opRemove = "удаление"
+
+// DecideMapChange — человек разбирает неразобранную правку n карты slug проекта. Столкновение: confirm ставит
+// пришедшее на место действующего, reject оставляет действующее. Допущение агента: confirm его принимает — карта
+// меняется только его удалениями, reject возвращает его элементы к before. Разбор ложится в журнал правкой с подписью, у
+// разобранной правки — статус и разбор; после записи в базу файлы карты догоняют её. Повтор ключа запроса с тем же
+// телом отдаёт записанный разбор, с другим — ErrRequestReused; разбор другим ключом — ErrChangeDecided.
 func (uc *Usecase) DecideMapChange(ctx context.Context, in DecideMapInput) (*DecideMapOutput, error) {
 	caller, ok := identity.From(ctx)
 	if !ok {
@@ -71,10 +77,10 @@ func (uc *Usecase) DecideMapChange(ctx context.Context, in DecideMapInput) (*Dec
 	return &DecideMapOutput{Change: *out, Decided: in.N, State: state}, nil
 }
 
-// decide — разбор в транзакции: замок папки и сверка с диском, повтор ключа, столкновение n из журнала. Confirm
-// считает пришедшее на карте сейчас — только расходящиеся места, ложится в журнал за переносом из файлов, проверяется
-// утилитой и пишет карту в базу; reject и confirm, чьё пришедшее уже на карте, карту не меняют — их элементы те же,
-// что у столкновения. Почему разбирать нечего, решает журнал.
+// decide — разбор в транзакции: замок папки и сверка с диском, повтор ключа, неразобранная правка n из журнала.
+// Разбор, который меняет карту (decisionEdit), считается на карте сейчас, ложится в журнал за переносом из файлов,
+// проверяется утилитой и пишет карту в базу; разбор, который карту не меняет, — след: его элементы — элементы правки n.
+// Почему разбирать нечего, решает журнал.
 func (uc *Usecase) decide(ctx context.Context, in DecideMapInput, by, hash string) (*EditMapOutput, error) {
 	if _, err := uc.d.Folders.BeginFilesWrite(ctx, in.ProjectID, in.Slug); err != nil {
 		return nil, err
@@ -95,25 +101,25 @@ func (uc *Usecase) decide(ctx context.Context, in DecideMapInput, by, hash strin
 		return nil, err
 	}
 	draft := Draft{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Decision, Items: []ChangeItem{}}
-	if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N && c.State == stateCollision }); i >= 0 {
-		for _, it := range j.Pending[i].Items {
+	var target *Change
+	if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N }); i >= 0 {
+		target = &j.Pending[i]
+		for _, it := range target.Items {
 			draft.Items = append(draft.Items, it.ChangeItem)
 		}
 	}
 	drafts := []Draft{}
 	var edit *MapEdit
-	if in.Decision == actionConfirm && len(draft.Items) > 0 {
+	if input := decisionEdit(in, target, draft); input != nil {
 		replay, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, j.Version)
 		if err != nil {
 			return nil, err
 		}
-		edit, err = uc.d.Editor.EditMap(ctx, MapEditInput{
-			ProjectID: in.ProjectID, Slug: in.Slug, Action: actionConfirm, Ref: mapRef(in.Slug),
-			Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items,
-		})
+		input.Journal, input.Taken = replay.Items, replay.Refs
+		edit, err = uc.d.Editor.EditMap(ctx, *input)
 		switch {
 		case errors.Is(err, ErrNothingChanged):
-			// Пришедшее уже на карте: подтверждение ложится без правки карты, элементы — как у столкновения.
+			// Всё уже на карте: разбор ложится без правки карты, его элементы — след.
 			edit = nil
 		case err != nil:
 			return nil, err
@@ -121,7 +127,9 @@ func (uc *Usecase) decide(ctx context.Context, in DecideMapInput, by, hash strin
 			if drafts, err = withPull(edit.Pull, loaded, in.Slug); err != nil {
 				return nil, err
 			}
-			draft.Items = edit.Items
+			if target.State == stateCollision || in.Decision == actionReject {
+				draft.Items = edit.Items
+			}
 		}
 	}
 	out, err := uc.d.Changes.Decide(ctx, DecideInput{
@@ -139,7 +147,35 @@ func (uc *Usecase) decide(ctx context.Context, in DecideMapInput, by, hash strin
 	return out, nil
 }
 
-// mapRef — адрес карты целиком: подтверждение столкновения — действие над картой.
+// decisionEdit — правка карты разбором in правки target, черновик разбора — draft с элементами target; nil — разбор
+// карту не меняет. Confirm столкновения ставит пришедшее; confirm допущения — его удаления, до подтверждения они не
+// действовали, и его формулировки, подтверждённые разбором; reject допущения отменяет остальные его элементы, как
+// отмена правки. Reject столкновения и разбор допущения без таких элементов карту не меняют.
+func decisionEdit(in DecideMapInput, target *Change, draft Draft) *MapEditInput {
+	if target == nil {
+		return nil
+	}
+	items := draft.Items
+	removal := func(it ChangeItem) bool { return it.Op == opRemove && it.Field == "" }
+	input := &MapEditInput{ProjectID: in.ProjectID, Slug: in.Slug, Action: in.Decision, Ref: mapRef(in.Slug)}
+	switch {
+	case target.State == stateCollision && in.Decision == actionConfirm:
+		input.Incoming = items
+	case target.State != stateAssumed:
+		return nil
+	case in.Decision == actionConfirm:
+		input.Incoming = append(slices.DeleteFunc(slices.Clone(items), func(it ChangeItem) bool { return !removal(it) }),
+			confirmedClaims(items, draft.By, draft.At)...)
+	default:
+		input.Action, input.Undo = actionUndo, slices.DeleteFunc(slices.Clone(items), removal)
+	}
+	if len(input.Incoming) == 0 && len(input.Undo) == 0 {
+		return nil
+	}
+	return input
+}
+
+// mapRef — адрес карты целиком: разбор правки — действие над картой.
 func mapRef(slug string) string { return "xpm:map:" + slug }
 
 // decisionHash — отпечаток тела запроса разбора: номер столкновения и решение.

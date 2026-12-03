@@ -5,8 +5,12 @@
 """
 
 import hashlib
+import json
+import re
+import subprocess
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
@@ -488,3 +492,90 @@ def test_archive_project(admin: Api) -> None:
     assert back["state"] == "active"
     posted = admin.expect("POST", f"{path}/comments", json=post, expected=200).json()["data"]
     assert posted["state"] == "открыт", "the project takes writes again"
+
+
+def fork_write(rel: str, text: str) -> None:
+    """Файл учебного форка в томе стека — так агент пишет файлы карты мимо кабинета."""
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        ["bash", "test/stack/fork.sh", rel],
+        input=text,
+        text=True,
+        capture_output=True,
+        check=False,
+        cwd=root,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def agent_rename(admin: Api, path: str, name: str) -> int:
+    """Допущение агента: в файлах карты он переименовал точку 1 правкой со статусом «допущение»,
+    кабинет загрузил файлы; номер правки."""
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    [point] = [n for n in view["content"]["nodes"] if n["id"] == "1"]
+    files = f"{path}/files"
+    source = admin.expect("GET", f"{files}/map.yaml", expected=200).json()["data"]["text"]
+    changes = admin.expect("GET", f"{files}/map.changes.yaml", expected=200).json()["data"]["text"]
+    line = f"name: {point['name']}\n"
+    assert source.count(line) == 1, "the name of point 1 is a plain line of the map"
+    found = re.search(r"^( *)- n: ", changes, re.M)
+    assert found, "the changes file lists changes"
+    n = int(view["version"]) + 1
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    entry = [
+        f"- n: {n}",
+        f'  at: "{at}"',
+        "  by: агент",
+        "  action: edit",
+        "  items:",
+        "    - ref: xpm:point:clinic/1",
+        "      field: name",
+        "      op: изменение",
+        f"      before: {json.dumps(point['name'], ensure_ascii=False)}",
+        f"      after: {json.dumps(name, ensure_ascii=False)}",
+        "  state: допущение",
+    ]
+    tail = "".join(found.group(1) + e + "\n" for e in entry)
+    fork_write("docs/xpm/clinic/map.changes.yaml", changes + tail)
+    fork_write("docs/xpm/clinic/map.yaml", source.replace(line, f"name: {name}\n"))
+    load = f"{path}/load"
+    shown = admin.expect("POST", load, json={"mode": "preview"}, expected=200).json()["data"]
+    seen = [{"name": f["name"], "sha256": f["sha256"]} for f in shown["files"]]
+    admin.expect("POST", load, json={"mode": "confirm", "seen_files": seen}, expected=200)
+    return n
+
+
+@pytest.mark.e2e
+def test_decide_assumption(admin: Api) -> None:
+    """Допущение агента из файлов разбирает человек: confirm оставляет значение агента, reject
+    возвращает прежнее обратной правкой; повтор ключа — тот же разбор."""
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+
+    n = agent_rename(admin, path, "Записаться онлайн")
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    assert [(c["n"], c["state"]) for c in view["pending"]] == [(n, "допущение")]
+    assert "Записаться онлайн" in view["source"], "a pending change of the agent stands on the map"
+    seen = view["folder"]["loaded"]["at"]
+    confirm = {"decision": "confirm", "seen_load": seen, "request_id": str(uuid.uuid4())}
+    decision = f"{path}/changes/{n}/decision"
+    confirmed = admin.expect("POST", decision, json=confirm, expected=200).json()["data"]
+    assert confirmed["decided"] == {"n": n, "state": "подтверждено"}
+    assert [it["after"] for it in confirmed["items"]] == ["Записаться онлайн"], "the trace of it"
+    kept = admin.expect("GET", path, expected=200).json()["data"]
+    assert kept["pending"] == [] and "Записаться онлайн" in kept["source"]
+
+    n = agent_rename(admin, path, "Записаться по телефону")
+    seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
+    reject = {"decision": "reject", "seen_load": seen, "request_id": str(uuid.uuid4())}
+    decision = f"{path}/changes/{n}/decision"
+    rejected = admin.expect("POST", decision, json=reject, expected=200).json()["data"]
+    assert rejected["decided"] == {"n": n, "state": "отклонено"}
+    [back] = rejected["items"]
+    assert (back["before"], back["after"]) == ("Записаться по телефону", "Записаться онлайн")
+    again = admin.expect("POST", decision, json=reject, expected=200).json()["data"]
+    assert again == rejected, "the same key is the same decision"
+    final = admin.expect("GET", path, expected=200).json()["data"]
+    assert final["pending"] == [] and "Записаться онлайн" in final["source"]
+    assert "Записаться по телефону" not in final["source"]

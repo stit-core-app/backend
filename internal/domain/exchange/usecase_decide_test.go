@@ -116,18 +116,18 @@ func TestDecideMapChange_MapStays(t *testing.T) {
 	}
 }
 
-// Правка n — не неразобранное столкновение: разбор без элементов, без расчёта; почему разбирать нечего, решает журнал.
-func TestDecideMapChange_NotACollision(t *testing.T) {
+// Правка n — не неразобранная: разбор без элементов, без расчёта; почему разбирать нечего, решает журнал.
+func TestDecideMapChange_NotPending(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
-	hash := "4d7a92d3a09e6f48a1869295b2b684c16fe68137e193e58d0a7f79222a900172"
+	hash := "a13c63a305d609874b62bfae6ceae4ab33aabc0582b8f28a6e6638d519bbc692"
 	arrangeDecide(m, hash, nil)
 	m.changes.EXPECT().Decide(mock.MatchedBy(pgkit.InTx), exchange.DecideInput{
-		ProjectID: "p1", Slug: "clinic", N: 3, RequestID: requestID, Hash: hash,
+		ProjectID: "p1", Slug: "clinic", N: 4, RequestID: requestID, Hash: hash,
 		Drafts: []exchange.Draft{{At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "confirm", Items: []exchange.ChangeItem{}}},
 	}).Return(nil, exchange.ErrChangeNotPending).Once()
 	in := decideConfirm
-	in.N = 3
+	in.N = 4
 
 	got, err := uc.DecideMapChange(identitytest.Admin("a1"), in)
 

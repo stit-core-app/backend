@@ -69,7 +69,7 @@ func TestJournal_Collides(t *testing.T) {
 }
 
 // reject столкновения — след отклонённого: карту он не менял, пересечения не даёт; reject правки агента вернул место —
-// даёт.
+// даёт. confirm столкновения поставил пришедшее — даёт; confirm допущения — след: допущение уже стояло на карте.
 func TestJournal_Collides_Reject(t *testing.T) {
 	t.Parallel()
 	name := item("xpm:point:s/1", "name", journal.OpChange)
@@ -81,6 +81,15 @@ func TestJournal_Collides_Reject(t *testing.T) {
 	confirmed := resolvedAs(change(1, "Врач", "edit", "", name), journal.StateConfirmed, 2, "")
 	require.True(t, (&journal.Journal{Changes: []journal.Change{confirmed, change(2, "Аналитик", "confirm", "", name)}}).Collides([]journal.Item{name}, 1),
 		"a confirm of a collision changed the map")
+	assumed := resolvedAs(change(1, "агент", "rename", "", name), journal.StateConfirmed, 2, "")
+	require.False(t, (&journal.Journal{Changes: []journal.Change{assumed, change(2, "Аналитик", "confirm", "", name)}}).Collides([]journal.Item{name}, 1),
+		"a confirm of an assumption is a trace")
+	collided := resolvedAs(change(2, "Врач", "edit", "", name), journal.StateConfirmed, 4, "")
+	both := &journal.Journal{Changes: []journal.Change{
+		resolvedAs(change(1, "агент", "rename", "", name), journal.StateConfirmed, 3, ""), collided,
+		change(3, "Аналитик", "confirm", "", name), change(4, "Аналитик", "confirm", "", name),
+	}}
+	require.True(t, both.Collides([]journal.Item{name}, 3), "a confirm traces its own assumption only")
 }
 
 // Правка, чьё место после версии автора меняли, ложится столкновением: номер — следующий, место занято до разбора.
@@ -156,6 +165,17 @@ func TestJournal_Decide(t *testing.T) {
 		require.Equal(t, resolvedAs(change(2, "Аналитик", "edit", "", name), state, 6, ""), j.Changes[1])
 		require.Equal(t, 6, j.Version())
 	}
+	for _, action := range []string{"confirm", "reject"} {
+		j := journalOf()
+		assumed := item("xpm:point:s/2", "name", journal.OpChange)
+
+		got, err := j.Decide(3, journal.Draft{At: "2026-12-02T13:00:00Z", By: "Аналитик", Action: action, Items: []journal.Item{assumed}})
+
+		require.NoError(t, err, action)
+		require.Equal(t, []any{6, action}, []any{got.N, got.Action})
+		state := map[string]string{"confirm": journal.StateConfirmed, "reject": journal.StateRejected}[action]
+		require.Equal(t, resolvedAs(change(3, "агент", "rename", "", assumed), state, 6, ""), j.Changes[2], "an assumption is decided")
+	}
 	tests := []struct {
 		name  string
 		n     int
@@ -165,7 +185,6 @@ func TestJournal_Decide(t *testing.T) {
 		{"no change before", 0, func(*journal.Draft) {}, journal.ErrChangeNotFound},
 		{"no change after", 6, func(*journal.Draft) {}, journal.ErrChangeNotFound},
 		{"an edit of a person", 1, func(*journal.Draft) {}, journal.ErrNotPending},
-		{"an assumption of the agent", 3, func(*journal.Draft) {}, journal.ErrNotPending},
 		{"decided", 4, func(*journal.Draft) {}, journal.ErrAlreadyDecided},
 		{"by the agent", 2, func(d *journal.Draft) { d.By = "агент" }, journal.ErrInvalidChange},
 		{"not a decision", 2, func(d *journal.Draft) { d.Action = "edit" }, journal.ErrInvalidChange},
@@ -187,8 +206,8 @@ func TestJournal_Decide(t *testing.T) {
 }
 
 // Карта на версии at: правка агента, разобранная после at, на ней ещё ждала разбора — её удаление элемента не
-// действует, отклонённая — действует, как неразобранная; разобранная до at — по разбору. Столкновение и reject не
-// действуют на любой версии; версия вне журнала — его край.
+// действует, отклонённая — действует, как неразобранная; разобранная до at — по разбору. Столкновение, reject и confirm
+// допущения — след: после него допущение действует само — не действуют на любой версии; версия вне журнала — его край.
 func TestJournal_EffectiveAt(t *testing.T) {
 	t.Parallel()
 	edit := item("xpm:point:s/1", "name", journal.OpChange)
@@ -204,7 +223,7 @@ func TestJournal_EffectiveAt(t *testing.T) {
 	}}
 
 	require.Equal(t, []journal.Item{edit, note, note}, j.EffectiveAt(4), "both changes of the agent wait for a decision")
-	require.Equal(t, []journal.Item{edit, gone, note, gone}, j.EffectiveAt(6))
+	require.Equal(t, []journal.Item{edit, gone, note}, j.EffectiveAt(6))
 	require.Equal(t, j.EffectiveAt(6), j.Effective())
 	require.Equal(t, j.EffectiveAt(6), j.EffectiveAt(9))
 	require.Empty(t, j.EffectiveAt(-1))
@@ -238,4 +257,7 @@ func TestJournal_Behind(t *testing.T) {
 	require.Equal(t, &assumed, (&journal.Journal{Changes: []journal.Change{pull, assumed}}).Behind(name),
 		"a pending change of the agent stands on the map")
 	require.JSONEq(t, `"после"`, string(j.Behind(name).Items[0].After))
+	confirmed := resolvedAs(change(2, "агент", "rename", "", name), journal.StateConfirmed, 3, "")
+	require.Equal(t, &confirmed, (&journal.Journal{Changes: []journal.Change{pull, confirmed, change(3, "Аналитик", "confirm", "", name)}}).Behind(name),
+		"a confirm of an assumption is a trace: the assumption puts the place")
 }

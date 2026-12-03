@@ -34,22 +34,37 @@ func (j *Journal) Effective() []Item { return j.EffectiveAt(j.Version()) }
 func (j *Journal) EffectiveAt(at int) []Item {
 	out := []Item{}
 	for _, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
-		out = append(out, applied(c, at)...)
+		if !j.confirmsAssumption(c) {
+			out = append(out, applied(c, at)...)
+		}
 	}
 	return out
 }
 
+// confirmsAssumption — правка c — confirm допущения агента: её элементы — след, после неё допущение действует само,
+// удаления тоже.
+func (j *Journal) confirmsAssumption(c Change) bool {
+	return c.Action == ActionConfirm && slices.ContainsFunc(j.Changes, func(d Change) bool {
+		return d.Decided != nil && d.Decided.N == c.N && priorState(d) == StateAssumed
+	})
+}
+
 // applied — элементы правки c, действующие на версии at. Не действуют столкновение — его значение ставит правка
 // confirm, — reject и правка, отклонённая до at: карта такая, будто её не было. Удаление элемента правкой агента, не
-// подтверждённой до at, не действует: элемент остаётся, пока человек не подтвердит удаление.
+// подтверждённой до at, не действует: элемент остаётся, пока человек не подтвердит удаление. У допущения, подтверждённого
+// до at, формулировки допущения — подтверждённые разбором.
 func applied(c Change, at int) []Item {
 	// Правку агента, разобранную после at, на версии at ещё ждал разбор.
 	waiting := c.State == StateAssumed || c.Decided != nil && c.Decided.N > at
 	if collided(c) || c.Action == ActionReject || !waiting && c.State == StateRejected {
 		return nil
 	}
+	confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil
 	out := []Item{}
 	for _, it := range c.Items {
+		if confirmed {
+			it.After = confirmClaims(it.After, *c.Decided)
+		}
 		if !waiting || it.Op != OpRemove || it.Field != "" {
 			out = append(out, it)
 		}

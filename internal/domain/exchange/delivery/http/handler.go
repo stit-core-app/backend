@@ -119,15 +119,18 @@ func Register(api huma.API, h *Handler) {
 		Method:      http.MethodPost,
 		Path:        "/api/projects/{id}/maps/{map}/changes/{n}/decision",
 		Tags:        []string{"maps"},
-		Summary:     "Разбор столкновения человеком",
-		Description: "Столкновение n разбирает человек: confirm — пришедшее встаёт на место действующего, reject — " +
-			"остаётся действующее. Разбор — одна правка журнала confirm или reject с подписью учётной записи: у " +
-			"confirm before — что на карте сейчас, after — пришедшее; у reject элементы столкновения как есть, карта не " +
-			"меняется. У столкновения — статус «подтверждено» или «отклонено» и разбор: номер, подпись и время. " +
-			"Итог confirm проверяет утилита слоя, как правку. Повтор ключа request_id с тем же решением отдаёт " +
-			"записанный разбор; столкновение уже разобрано другим ключом — 409 EXCHANGE_CHANGE_DECIDED. Правки с " +
-			"номером n нет — 404 EXCHANGE_CHANGE_NOT_FOUND, она не столкновение — 409 EXCHANGE_CHANGE_NOT_PENDING; " +
-			"агент столкновения не разбирает — 403 EXCHANGE_AGENT_CANNOT_DECIDE.",
+		Summary:     "Разбор столкновения или допущения агента человеком",
+		Description: "Неразобранную правку n разбирает человек. Столкновение: confirm — пришедшее встаёт на место " +
+			"действующего, before — что на карте сейчас, after — пришедшее; reject — остаётся действующее, элементы " +
+			"разбора — элементы столкновения как есть. Допущение агента: confirm принимает его — карта меняется только " +
+			"его удалениями элементов, до подтверждения они не действовали, элементы разбора — элементы допущения как " +
+			"есть; reject возвращает элементы допущения к before — элементы разбора обратные, как у отмены; элементы, " +
+			"изменённые после допущения переносом из файлов, — 409 EXCHANGE_ELEMENT_CHANGED. Разбор — одна правка " +
+			"журнала confirm или reject с подписью учётной записи; у разобранной правки — статус «подтверждено» или " +
+			"«отклонено» и разбор: номер, подпись и время. Итог, который меняет карту, проверяет утилита слоя, как " +
+			"правку. Повтор ключа request_id с тем же решением отдаёт записанный разбор; правка уже разобрана другим " +
+			"ключом — 409 EXCHANGE_CHANGE_DECIDED. Правки с номером n нет — 404 EXCHANGE_CHANGE_NOT_FOUND, у неё нет " +
+			"статуса — 409 EXCHANGE_CHANGE_NOT_PENDING; агент не разбирает — 403 EXCHANGE_AGENT_CANNOT_DECIDE.",
 	})), h.decideMapChange)
 
 	huma.Register(api, overwriteMapErrors.Declare(authgate.Secured(huma.Operation{
@@ -425,7 +428,7 @@ var (
 	elementLockedRule    = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_LOCKED", Detail: "Элемент — в неразобранной правке — столкновение или правка агента: его меняет только её разбор. Разберите её и повторите правку."}
 	changeNotFoundRule   = httpkit.ErrorRule{Err: exchange.ErrChangeNotFound, Status: http.StatusNotFound, Code: "EXCHANGE_CHANGE_NOT_FOUND", Detail: "Правки с этим номером в журнале карты нет. Обновите карту и выберите столкновение среди неразобранных правок."}
 	changeDecidedRule    = httpkit.ErrorRule{Err: exchange.ErrChangeDecided, Status: http.StatusConflict, Code: "EXCHANGE_CHANGE_DECIDED", Detail: "Столкновение уже разобрали. Обновите карту — разбор уже на ней."}
-	changeNotPendingRule = httpkit.ErrorRule{Err: exchange.ErrChangeNotPending, Status: http.StatusConflict, Code: "EXCHANGE_CHANGE_NOT_PENDING", Detail: "Правка с этим номером — не столкновение: разбирать в ней нечего. Обновите карту и выберите столкновение среди неразобранных правок."}
+	changeNotPendingRule = httpkit.ErrorRule{Err: exchange.ErrChangeNotPending, Status: http.StatusConflict, Code: "EXCHANGE_CHANGE_NOT_PENDING", Detail: "Правка с этим номером — не столкновение и не допущение: разбирать в ней нечего. Обновите карту и выберите правку среди неразобранных."}
 	agentDecideRule      = httpkit.ErrorRule{Err: exchange.ErrAgentCannotDecide, Status: http.StatusForbidden, Code: "EXCHANGE_AGENT_CANNOT_DECIDE", Detail: "Столкновения разбирает только человек. Передайте разбор человеку — он сделает его в кабинете."}
 	readOnlyRule         = httpkit.ErrorRule{Err: exchange.ErrReadOnly, Status: http.StatusConflict, Code: "EXCHANGE_MAP_READ_ONLY", Detail: "Карта открыта только для чтения, правка в неё не записывается. Правьте карту, открытую для правки."}
 	filesDivergedRule    = httpkit.ErrorRule{Err: exchange.ErrFilesDiverged, Status: http.StatusConflict, Code: "EXCHANGE_MAP_FILES_CHANGED", Detail: "Файлы карты изменились или пропали мимо кабинета. Загрузите карту из файлов или перезапишите файлы и повторите правку."}

@@ -515,9 +515,9 @@ type ExchangeDecideMapChangeInput struct {
 	Map  string `doc:"Папка карты в docs/xpm"                                           maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
 	N    int    `doc:"Номер столкновения в журнале карты"                               minimum:"1"     path:"n"`
 	Body struct {
-		Decision  string     `json:"decision"   doc:"confirm — взять пришедшее, reject — оставить действующее"                                                                                                                                            enum:"confirm,reject"`
+		Decision  string     `json:"decision"   doc:"confirm — взять пришедшее столкновения или принять допущение, reject — оставить действующее или вернуть допущение к before"                                                                                         enum:"confirm,reject"`
 		SeenLoad  *time.Time `json:"seen_load"  doc:"Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали; сверяется до миллисекунды"`
-		RequestID string     `json:"request_id" doc:"Ключ запроса — новый UUID на разбор: повтор с ним отдаёт записанный разбор"                                                                                                                          format:"uuid"`
+		RequestID string     `json:"request_id" doc:"Ключ запроса — новый UUID на разбор: повтор с ним отдаёт записанный разбор"                                                                                                                                         format:"uuid"`
 	}
 }
 

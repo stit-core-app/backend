@@ -82,3 +82,34 @@ func TestJournal_LastBy(t *testing.T) {
 		})
 	}
 }
+
+// Допущение, подтверждённое до версии, действует с формулировками допущения, подтверждёнными разбором: состояние, подпись
+// и время разбора, origin прежний; числа — как написаны. Подтверждённая раньше формулировка, значение без формулировок
+// и удаление — как есть; до разбора и в журнале формулировки — как их написал агент.
+func TestJournal_EffectiveAt_ConfirmedClaims(t *testing.T) {
+	t.Parallel()
+	claim := func(state, by string) string {
+		return `{"state":"` + state + `","by":"` + by + `","at":"2026-12-02T11:00:00Z","origin":"агент"}`
+	}
+	linked := journal.Item{Ref: "xpm:point:s/1", Op: journal.OpAdd, After: json.RawMessage(`{"id":"1","refs":[` +
+		`{"ref":"xpm:point:s/2","claim":` + claim(journal.StateAssumed, "агент") + `},` +
+		`{"ref":"xpm:point:s/3","claim":` + claim(journal.StateAssumed, "агент") + `},` +
+		`{"ref":"xpm:point:s/4","claim":` + claim(journal.StateConfirmed, "Врач") + `}],"size":1.50}`)}
+	plain := item("xpm:point:s/5", "name", journal.OpChange)
+	gone := item("xpm:point:s/6", "", journal.OpRemove)
+	j := &journal.Journal{Changes: []journal.Change{
+		resolvedAs(change(1, "агент", "add", "", linked, plain, gone), journal.StateConfirmed, 2, ""),
+		change(2, "Аналитик", "confirm", "", linked, plain, gone),
+	}}
+
+	got := j.EffectiveAt(2)
+
+	confirmed := `{"state":"подтверждено","by":"Аналитик","at":"2026-12-02T13:00:00Z","origin":"агент"}`
+	require.Len(t, got, 3)
+	require.JSONEq(t, `{"id":"1","refs":[{"ref":"xpm:point:s/2","claim":`+confirmed+`},{"ref":"xpm:point:s/3","claim":`+confirmed+`},`+
+		`{"ref":"xpm:point:s/4","claim":`+claim(journal.StateConfirmed, "Врач")+`}],"size":1.50}`, string(got[0].After))
+	require.Contains(t, string(got[0].After), "1.50", "numbers stay as written")
+	require.Equal(t, []journal.Item{plain, gone}, got[1:])
+	require.Equal(t, []journal.Item{linked, plain}, j.EffectiveAt(1), "before the decision the claims are assumptions")
+	require.Equal(t, []journal.Item{linked, plain, gone}, j.Changes[0].Items, "the journal keeps what the agent wrote")
+}
