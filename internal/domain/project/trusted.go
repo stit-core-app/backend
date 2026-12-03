@@ -107,6 +107,7 @@ func (t *Trusted) BrowseMapFolder(ctx context.Context, projectID, slug string) (
 	if err != nil {
 		return nil, err
 	}
+	folders[i].FilesWrite = t.d.Fork.WriteAccess(ctx, owner.Strategy, slug)
 	return &BrowsedFolder{Folder: folders[i], Root: owner.Root(), Files: folders[i].Browse(files)}, nil
 }
 
@@ -139,16 +140,22 @@ func (t *Trusted) CheckMapEdit(ctx context.Context, projectID, slug string, sour
 	})
 }
 
-// ListMapFolders — папки карт проекта в базе: доступ, отпечатки, отметка загрузки и состояние; порядок — по адресу
-// карты, у встроенного проекта — по описи, карты вне описи — за ними.
+// ListMapFolders — папки карт проекта в базе: доступ, отпечатки, отметка загрузки, состояние и пишет ли приложение файлы
+// папки на этом устройстве; порядок — по адресу карты, у встроенного проекта — по описи, карты вне описи — за ними.
 func (t *Trusted) ListMapFolders(ctx context.Context, projectID string) ([]*MapFolder, error) {
 	p, err := t.d.Projects.GetByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	folders, err := t.d.Folders.List(ctx, projectID)
-	if err != nil || p.Origin != OriginBuiltin {
-		return folders, err
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range folders {
+		f.FilesWrite = t.d.Fork.WriteAccess(ctx, p.Strategy, f.Slug)
+	}
+	if p.Origin != OriginBuiltin {
+		return folders, nil
 	}
 	bp, _ := t.d.Builtin.Catalog().project(p.Org)
 	return bp.order(folders), nil

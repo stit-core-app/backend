@@ -102,29 +102,36 @@ var (
 	at        = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	writtenAt = at.Add(time.Hour)
 	clinic    = exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: exchange.Folder{
-		Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &writtenAt,
+		Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &writtenAt, FilesWrite: "open",
 	}}
 	clinicJS = `{"map":"clinic","ref":"xpm:map:clinic","name":"Запись к врачу","status":"draft","version":4,"default":false,` +
 		`"folder":{"access":"editable","sync":"ok","loaded":{"by":"агент","at":"2026-01-01T12:00:00Z"},` +
-		`"written_at":"2026-01-01T13:00:00Z"}`
+		`"written_at":"2026-01-01T13:00:00Z","files_write":"open"}`
 )
 
-// Карта без правок — без последней правки, карта с правками — с ней и числом неразобранных.
+// Карта без правок — без последней правки, карта с правками — с ней и числом неразобранных; цель из паспорта — когда
+// она есть; запись в папку карты — у каждой своя.
 func TestListMaps_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
 	atlas := exchange.MapCard{Summary: exchange.MapSummary{
-		Slug: "atlas", Name: "Атлас", Status: "stable", Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"},
+		Slug: "atlas", Name: "Атлас", Status: "stable",
+		Folder: exchange.Folder{Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing", FilesWrite: "closed"},
 	}}
-	edited := exchange.MapCard{Summary: clinic, Modality: "как есть", Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2}
+	edited := exchange.MapCard{
+		Summary: clinic, Modality: "как есть", Purpose: "Найти, где теряется запись",
+		Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2,
+	}
 	uc.EXPECT().ListMaps(mock.Anything, "p1", paging.Page{Number: 2, Size: 2}).Return([]exchange.MapCard{atlas, edited}, 5, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps?page=2&size=2")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":[{"map":"atlas","ref":"xpm:map:atlas","name":"Атлас","status":"stable","version":0,"default":false,`+
-		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing"},"modality":"","pending_count":0},`+
-		clinicJS+`,"modality":"как есть","last_change":{"at":"2026-11-29T15:10:00+03:00","by":"агент"},"pending_count":2}],`+
+		`"folder":{"access":"read-only","read_only_reason":"чужая карта","sync":"missing","files_write":"closed"},`+
+		`"modality":"","pending_count":0},`+
+		clinicJS+`,"modality":"как есть","purpose":"Найти, где теряется запись",`+
+		`"last_change":{"at":"2026-11-29T15:10:00+03:00","by":"агент"},"pending_count":2}],`+
 		`"total":5,"page":2,"size":2}`, resp.Body.String())
 }
 
@@ -135,7 +142,7 @@ func TestListMaps_Default(t *testing.T) {
 	guide := exchange.MapCard{
 		Summary: exchange.MapSummary{
 			Slug: "kak-rabotat", Name: "Как работать со stit-core", Status: "draft", Default: true,
-			Folder: exchange.Folder{Access: "editable", Sync: "ok"},
+			Folder: exchange.Folder{Access: "editable", Sync: "ok", FilesWrite: "unavailable"},
 		},
 		Modality: "гибрид",
 	}
@@ -145,7 +152,7 @@ func TestListMaps_Default(t *testing.T) {
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":[{"map":"kak-rabotat","ref":"xpm:map:kak-rabotat","name":"Как работать со stit-core",`+
-		`"status":"draft","version":0,"default":true,"folder":{"access":"editable","sync":"ok"},`+
+		`"status":"draft","version":0,"default":true,"folder":{"access":"editable","sync":"ok","files_write":"unavailable"},`+
 		`"modality":"гибрид","pending_count":0}],"total":1,"page":1,"size":20}`, resp.Body.String())
 }
 

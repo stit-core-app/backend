@@ -28,6 +28,15 @@ const (
 	SyncMissing Sync = "missing"
 )
 
+// FilesWrite — пишет ли приложение файлы папки карты на этом устройстве: да, папка закрыта для записи, форка нет.
+type FilesWrite string
+
+const (
+	FilesWriteOpen        FilesWrite = "open"
+	FilesWriteClosed      FilesWrite = "closed"
+	FilesWriteUnavailable FilesWrite = "unavailable"
+)
+
 // Fingerprint — отпечаток файла карты: путь от корня форка и sha256 содержимого; пустой SHA256 — файла нет.
 type Fingerprint struct {
 	Name   string
@@ -72,7 +81,8 @@ type LoadStamp struct {
 // MapFolder — папка одной карты в стратегии: доступ, отпечатки файлов, записанных или загруженных последними, счётчики
 // записей в базе, отметка загрузки и время записи файлов. Revision растёт с каждой записью в карту, WrittenRevision —
 // при каком Revision файлы записаны или загружены: меньше — в базе есть записи, которых нет в файлах. WrittenAt — когда
-// файлы последний раз записаны из базы, nil — не записывались.
+// файлы последний раз записаны из базы, nil — не записывались. FilesWrite — пишет ли приложение файлы папки на этом
+// устройстве: его считают при чтении перечня, в базе его нет.
 type MapFolder struct {
 	ID              string
 	ProjectID       string
@@ -85,6 +95,7 @@ type MapFolder struct {
 	Loaded          *LoadStamp
 	WrittenAt       *time.Time
 	Sync            Sync
+	FilesWrite      FilesWrite
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

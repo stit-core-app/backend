@@ -266,7 +266,7 @@ func (uc *Usecase) cards(ctx context.Context, projectID string, shown []Folder, 
 				Slug: f.Slug, Name: head.Name, Status: head.Status, Version: jh.Version, Folder: f,
 				Default: isDefault(def, projectID, f.Slug),
 			},
-			Modality: head.Modality, Pending: jh.Pending,
+			Modality: head.Modality, Purpose: head.Purpose, Pending: jh.Pending,
 		}
 		if jh.Version > 0 {
 			card.Last = &Edit{At: jh.At, By: jh.By}

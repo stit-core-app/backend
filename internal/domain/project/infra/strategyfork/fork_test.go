@@ -187,6 +187,32 @@ func TestReadFolder(t *testing.T) {
 	require.True(t, files[1].ModTime.Equal(at), "map.md: %v", files[1].ModTime)
 }
 
+// Запись в папку карты открыта, и в папку, которой ещё нет, — тоже: её отсутствие видит сверка; папка только для чтения
+// — закрыта; форка нет, он вне папки проектов, папку не открыть или папки проектов нет — недоступна.
+func TestWriteAccess(t *testing.T) {
+	t.Parallel()
+	projects := projectsDir(t)
+	fork := filepath.Join(projects, "strategy")
+	require.NoError(t, os.MkdirAll(filepath.Join(fork, "docs", "xpm", "locked"), 0o000))
+	require.NoError(t, os.MkdirAll(filepath.Join(fork, "docs", "xpm", "shut"), 0o555))
+	t.Cleanup(func() {
+		require.NoError(t, os.Chmod(filepath.Join(fork, "docs", "xpm", "locked"), 0o755))
+		require.NoError(t, os.Chmod(filepath.Join(fork, "docs", "xpm", "shut"), 0o755))
+	})
+	f := newFork(t, projects)
+	ctx := t.Context()
+
+	require.Equal(t, project.FilesWriteOpen, f.WriteAccess(ctx, fork, "clinic"))
+	require.Equal(t, project.FilesWriteOpen, f.WriteAccess(ctx, fork, "atlas"), "no map folder yet")
+	require.Equal(t, project.FilesWriteClosed, f.WriteAccess(ctx, fork, "shut"))
+	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, fork, "locked"))
+	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, filepath.Join(projects, "missing"), "clinic"))
+	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, t.TempDir(), "clinic"))
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	require.Equal(t, project.FilesWriteUnavailable, none.WriteAccess(ctx, fork, "clinic"))
+}
+
 // Отказы чтения файлов форка — свои sentinel домена; без папки проектов — «недоступна».
 func TestMapsAndReadMap_Refused(t *testing.T) {
 	t.Parallel()

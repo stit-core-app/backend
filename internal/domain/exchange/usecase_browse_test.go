@@ -73,7 +73,7 @@ func TestListMapFiles(t *testing.T) {
 			Name: "map.marks.yaml", Path: layer + "map.marks.yaml", Role: "marks", Writer: exchange.WriterAgent, Exists: true,
 			State: exchange.FileUnreadable,
 		},
-		info("map.findings.yaml", layer+"map.findings.yaml", "findings", exchange.WriterAgent, exchange.FileUnreadable, 1),
+		info("map.findings.yaml", layer+"map.findings.yaml", "findings", exchange.WriterFindings, exchange.FileUnreadable, 1),
 		info("prep.yaml", state+"prep.yaml", "prep", exchange.WriterAgent, exchange.FileChanged, 8),
 		info("transcripts.yaml", state+"transcripts.yaml", "transcripts", exchange.WriterAgent, exchange.FileOutside, 13),
 	}
@@ -109,6 +109,32 @@ func TestListMapFiles_Behind(t *testing.T) {
 		exchange.FileBehind, exchange.FileUnchecked, exchange.FileMissing, exchange.FileBehind, exchange.FileUnreadable,
 		exchange.FileUnreadable, exchange.FileChanged, exchange.FileOutside,
 	}, states)
+}
+
+// Файл находок пишет кабинет: он записан, а когда база впереди — ждёт записи, как файлы правок, а не «пишет не кабинет».
+func TestListMapFiles_Findings(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		behind bool
+		want   string
+	}{{false, exchange.FileWritten}, {true, exchange.FileBehind}} {
+		uc, m := newUC(t)
+		files := browsed(tc.behind)
+		files.Files[5] = exchange.BrowseFile{
+			DiskFile: exchange.DiskFile{File: exchange.File{Name: "docs/xpm/clinic/map.findings.yaml", Data: []byte("context: 1\n")}},
+			ModTime:  modified, Tracked: true,
+		}
+		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder}, nil).Once()
+		m.folders.EXPECT().Browse(mock.Anything, "p1", "clinic").Return(files, nil).Once()
+		m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.MapHead{}, nil).Once()
+
+		view, err := uc.ListMapFiles(identitytest.Admin("a1"), "p1", "clinic")
+
+		require.NoError(t, err)
+		findings := view.Groups[0].Files[5]
+		require.Equal(t, []string{"map.findings.yaml", exchange.WriterFindings, tc.want},
+			[]string{findings.Name, findings.Writer, findings.State}, "behind: %v", tc.behind)
+	}
 }
 
 // Файл текстом — сведения, как в дереве, и содержимое.

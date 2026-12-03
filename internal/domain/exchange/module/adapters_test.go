@@ -50,6 +50,7 @@ func TestProjectAdapter_Reads(t *testing.T) {
 		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
 	}, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{{Slug: "atlas"}, {Slug: "clinic"}}, nil).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, "/projects/acme", mock.Anything).Return(project.FilesWriteOpen).Twice()
 	ctx := context.Background()
 
 	slugs, err := a.Maps(ctx, "p1")
@@ -245,7 +246,8 @@ func TestJournalsAdapter(t *testing.T) {
 	}
 }
 
-// Папки карт — доступ, причина, состояние, отметка загрузки и время записи файлов как есть; без отметки — nil.
+// Папки карт — доступ, причина, состояние, отметка загрузки, время записи файлов и запись в папку как есть; без
+// отметки — nil.
 func TestProjectAdapter_List(t *testing.T) {
 	t.Parallel()
 	a, m := newProjectPorts(t)
@@ -255,13 +257,18 @@ func TestProjectAdapter_List(t *testing.T) {
 		{Slug: "atlas", Access: project.AccessReadOnly, ReadOnlyReason: "чужая карта", Sync: project.SyncMissing},
 		{Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncOK, Loaded: &project.LoadStamp{By: "агент", At: at}, WrittenAt: &at},
 	}, nil).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, "/projects/acme", "atlas").Return(project.FilesWriteClosed).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, "/projects/acme", "clinic").Return(project.FilesWriteOpen).Once()
 
 	folders, err := a.List(context.Background(), "p1")
 
 	require.NoError(t, err)
 	require.Equal(t, []exchange.Folder{
-		{Slug: "atlas", Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing"},
-		{Slug: "clinic", Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &at},
+		{Slug: "atlas", Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing", FilesWrite: "closed"},
+		{
+			Slug: "clinic", Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &at,
+			FilesWrite: "open",
+		},
 	}, folders)
 
 	a, m = newProjectPorts(t)
@@ -321,12 +328,12 @@ func TestJournalsAdapter_Journal(t *testing.T) {
 	}
 }
 
-// Имя, статус и модальность карт и журналы без правок — по slug; ошибки xpm и journal — свои sentinel exchange.
+// Имя, статус, модальность и цель карт и журналы без правок — по slug; ошибки xpm и journal — свои sentinel exchange.
 func TestReaders_Heads(t *testing.T) {
 	t.Parallel()
 	maps, repo, codec := newMapsPorts(t)
 	repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return([]*xpm.Map{{Slug: "clinic", Name: "Запись к врачу", Status: "draft"}}, nil).Once()
-	codec.EXPECT().Modality(mock.Anything).Return("как есть", nil).Once()
+	codec.EXPECT().Passport(mock.Anything).Return(xpm.Passport{Modality: "как есть", Purpose: "Найти потери записи"}, nil).Once()
 	repo.EXPECT().Heads(mock.Anything, "p2", []string{"clinic"}).Return(nil, xpm.ErrNotFound).Once()
 	journals, journalRepo, _ := newJournalsPorts(t)
 	pendingStates := []string{journal.StateAssumed, journal.StateCollision}
@@ -337,7 +344,9 @@ func TestReaders_Heads(t *testing.T) {
 
 	heads, err := maps.Heads(ctx, "p1", []string{"clinic"})
 	require.NoError(t, err)
-	require.Equal(t, map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft", Modality: "как есть"}}, heads)
+	require.Equal(t, map[string]exchange.MapHead{
+		"clinic": {Name: "Запись к врачу", Status: "draft", Modality: "как есть", Purpose: "Найти потери записи"},
+	}, heads)
 	_, err = maps.Heads(ctx, "p2", []string{"clinic"})
 	require.ErrorIs(t, err, exchange.ErrNotFound)
 	logs, err := journals.Heads(ctx, "p1", []string{"clinic"})

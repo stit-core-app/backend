@@ -135,8 +135,10 @@ internal/domain/project/trusted_builtin.go
 
 ## project-821 trusted — ListMapFolders: папки встроенного проекта не по описи
 internal/domain/project/trusted.go
-- if err != nil || p.Origin != OriginBuiltin {
-+ if err != nil || p.Origin != OriginBuiltin || true {
+- if p.Origin != OriginBuiltin {
+- return folders, nil
++ if p.Origin != OriginBuiltin || true {
++ return folders, nil
 
 ## project-822 usecase — ConnectProject: организацию встроенного проекта переносят
 internal/domain/project/usecase.go
@@ -5588,18 +5590,33 @@ internal/domain/exchange/usecase_edit.go
 
 ## exchange-553 adapters — Heads: модальность карты теряется
 internal/domain/exchange/module/adapters.go
-- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
-+ out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status}
+- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality, Purpose: m.Purpose}
++ out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Purpose: m.Purpose}
 
 ## exchange-554 usecase — ListMaps: модальность не доходит до карточки
 internal/domain/exchange/usecase.go
-- Modality: head.Modality, Pending: jh.Pending,
-+ Pending: jh.Pending,
+- Modality: head.Modality, Purpose: head.Purpose, Pending: jh.Pending,
++ Purpose: head.Purpose, Pending: jh.Pending,
 
 ## exchange-555 dto — FromCard: модальность не уходит в ответ
 internal/domain/exchange/delivery/http/dto.go
 - v.Modality = c.Modality
 + v.Modality = ""
+
+## exchange-975 usecase — ListMaps: цель не доходит до карточки
+internal/domain/exchange/usecase.go
+- Modality: head.Modality, Purpose: head.Purpose, Pending: jh.Pending,
++ Modality: head.Modality, Pending: jh.Pending,
+
+## exchange-976 adapters — Heads: цель карты теряется
+internal/domain/exchange/module/adapters.go
+- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality, Purpose: m.Purpose}
++ out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
+
+## exchange-977 dto — FromCard: цель не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- v.Purpose = c.Purpose
++ v.Purpose = c.Purpose[:0]
 
 ## exchange-305 usecase — edit: перенос не ложится в журнал
 internal/domain/exchange/usecase_edit.go
@@ -6114,13 +6131,15 @@ internal/domain/xpm/policy.go
 
 ## xpm-480 trusted — Heads: модальность из снимка не ставится
 internal/domain/xpm/trusted.go
-- if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil {
-+ if _, err = t.d.Codec.Modality(m.Source); err != nil {
+- m.Modality, m.Purpose = p.Modality, p.Purpose
++ m.Purpose = p.Purpose
 
 ## xpm-481 trusted — Heads: сбой чтения паспорта пропущен
 internal/domain/xpm/trusted.go
-- if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil {
-+ if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil && false {
+- p, err := t.d.Codec.Passport(m.Source)
+- if err != nil {
++ p, err := t.d.Codec.Passport(m.Source)
++ if err != nil && false {
 
 ## xpm-482 repository — Heads: снимок не читается
 internal/domain/xpm/infra/postgres/repository.go
@@ -6129,15 +6148,25 @@ internal/domain/xpm/infra/postgres/repository.go
 + ProjectID: projectID, Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix), Name: row.Name, Status: row.Status,
 + Source: nil,
 
-## xpm-483 mapfile — Modality: модальность паспорта теряется
+## xpm-483 mapfile — Passport: модальность паспорта теряется
 internal/domain/xpm/infra/mapfile/mapfile.go
-- return f.Map.Modality, nil
-+ return "", nil
+- return xpm.Passport{Modality: f.Map.Modality, Purpose: f.Map.Purpose}, nil
++ return xpm.Passport{Purpose: f.Map.Purpose}, nil
 
-## xpm-484 mapfile — Modality: файл не YAML — пустая модальность без ошибки
+## xpm-484 mapfile — Passport: файл не YAML — пустой паспорт без ошибки
 internal/domain/xpm/infra/mapfile/mapfile.go
-- return "", fmt.Errorf("map modality: %w", err)
-+ return "", nil
+- return xpm.Passport{}, fmt.Errorf("map passport: %w", err)
++ return xpm.Passport{}, nil
+
+## xpm-520 trusted — Heads: цель из снимка не ставится
+internal/domain/xpm/trusted.go
+- m.Modality, m.Purpose = p.Modality, p.Purpose
++ m.Modality = p.Modality
+
+## xpm-521 mapfile — Passport: цель паспорта теряется
+internal/domain/xpm/infra/mapfile/mapfile.go
+- return xpm.Passport{Modality: f.Map.Modality, Purpose: f.Map.Purpose}, nil
++ return xpm.Passport{Modality: f.Map.Modality}, nil
 
 ## journal-400 effective — LastBy: правка другого автора
 internal/domain/journal/effective.go
@@ -6660,8 +6689,8 @@ internal/domain/exchange/usecase.go
 
 ## exchange-92 usecase — ListMaps: число неразобранных потеряно
 internal/domain/exchange/usecase.go
-- Modality: head.Modality, Pending: jh.Pending,
-+ Modality: head.Modality, Pending: min(jh.Pending, 0),
+- Modality: head.Modality, Purpose: head.Purpose, Pending: jh.Pending,
++ Modality: head.Modality, Purpose: head.Purpose, Pending: min(jh.Pending, 0),
 
 ## exchange-93 usecase — view: карта без дерева
 internal/domain/exchange/usecase.go
@@ -6837,8 +6866,8 @@ internal/domain/exchange/usecase.go
 
 ## exchange-70 adapters — Heads: статус карты потерян
 internal/domain/exchange/module/adapters.go
-- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
-+ out[m.Slug] = exchange.MapHead{Name: m.Name, Modality: m.Modality}
+- out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality, Purpose: m.Purpose}
++ out[m.Slug] = exchange.MapHead{Name: m.Name, Modality: m.Modality, Purpose: m.Purpose}
 
 ## exchange-71 handler — listMaps: всего нет в ответе
 internal/domain/exchange/delivery/http/handler.go
@@ -8124,8 +8153,8 @@ internal/domain/exchange/usecase_browse.go
 
 ## exchange-912 usecase — writeState: файл агента — «записан»
 internal/domain/exchange/usecase_browse.go
-- case writer != WriterApp:
-+ case writer != WriterApp && false:
+- case writer != WriterApp && writer != WriterFindings:
++ case writer != WriterApp && writer != WriterFindings && false:
 
 ## exchange-913 usecase — writeState: база впереди — «записан»
 internal/domain/exchange/usecase_browse.go
@@ -8157,10 +8186,105 @@ internal/platform/layertool/files.go
 - if s.Err != nil {
 + if s.Err != nil && false {
 
+## LT910 platform/layertool — Writable: папки карты нет — отказ, а не «можно писать»
+internal/platform/layertool/access.go
+- case errors.Is(err, fs.ErrNotExist):
++ case errors.Is(err, fs.ErrNotExist) && false:
+
+## LT911 platform/layertool — Writable: проверяется, что папка есть, а не право записи
+internal/platform/layertool/access.go
+- err = syscall.Faccessat(int(d.Fd()), ".", writeOK, 0)
++ err = syscall.Faccessat(int(d.Fd()), ".", writeOK&0, 0)
+
+## LT912 platform/layertool — Writable: нет прав на запись — не «только для чтения»
+internal/platform/layertool/access.go
+- if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
++ if errors.Is(err, syscall.EROFS) {
+
+## LT913 platform/layertool — Writable: причина «только для чтения» теряется
+internal/platform/layertool/access.go
+- err = fmt.Errorf("%w: %s: %w", ErrForkReadOnly, dir, err)
++ err = fmt.Errorf("%w: %s: %v", ErrForkReadOnly, dir, err)
+
+## LT914 platform/layertool — Writable: итог проверки папки теряется
+internal/platform/layertool/access.go
+- return errors.Join(writable(r, dir), r.Close())
++ return r.Close()
+
+## LT915 platform/layertool — Writable: форк не открылся — «можно писать»
+internal/platform/layertool/access.go
+- r, err := t.openFork(fork)
+- if err != nil {
+- return err
++ r, err := t.openFork(fork)
++ if err != nil {
++ return nil
+
+## LT916 platform/layertool — writable: папку не открыть — «можно писать»
+internal/platform/layertool/access.go
+- case err != nil:
+- return forkFileErr(dir, err)
++ case err != nil:
++ return nil
+
 ## project-912 strategyfork — ReadFolder: непрочитанный файл не отмечен
 internal/domain/project/infra/strategyfork/fork.go
 - Unreadable: file.Err != nil,
 + Unreadable: file.Err != nil && false,
+
+## project-960 strategyfork — WriteAccess: без папки проектов — проверка утилитой, которой нет
+internal/domain/project/infra/strategyfork/fork.go
+- if f.tool == nil {
+- return project.FilesWriteUnavailable
++ if f.tool == nil && false {
++ return project.FilesWriteUnavailable
+
+## project-961 strategyfork — WriteAccess: открытая папка — «недоступна»
+internal/domain/project/infra/strategyfork/fork.go
+- case err == nil:
+- return project.FilesWriteOpen
++ case err == nil && false:
++ return project.FilesWriteOpen
+
+## project-962 strategyfork — WriteAccess: папка только для чтения — «недоступна»
+internal/domain/project/infra/strategyfork/fork.go
+- case errors.Is(err, layertool.ErrForkReadOnly):
++ case errors.Is(err, layertool.ErrForkReadOnly) && false:
+
+## project-963 strategyfork — WriteAccess: форка нет — «открыта»
+internal/domain/project/infra/strategyfork/fork.go
+- return project.FilesWriteClosed
+- }
+- return project.FilesWriteUnavailable
++ return project.FilesWriteClosed
++ }
++ return project.FilesWriteOpen
+
+## project-964 strategyfork — Forks.WriteAccess: встроенный проект проверяет форк проектов
+internal/domain/project/infra/strategyfork/forks.go
+- return f.fork(strategy).WriteAccess(ctx, strategy, slug)
++ return f.projects.WriteAccess(ctx, strategy, slug)
+
+## project-965 trusted — ListMapFolders: запись в папку не ставится
+internal/domain/project/trusted.go
+- f.FilesWrite = t.d.Fork.WriteAccess(ctx, p.Strategy, f.Slug)
++ _ = t.d.Fork.WriteAccess(ctx, p.Strategy, f.Slug)
+
+## project-966 trusted — BrowseMapFolder: запись в папку не ставится
+internal/domain/project/trusted.go
+- folders[i].FilesWrite = t.d.Fork.WriteAccess(ctx, owner.Strategy, slug)
++ _ = t.d.Fork.WriteAccess(ctx, owner.Strategy, slug)
+
+## project-967 trusted — ListMapFolders: сбой базы — пустой перечень без ошибки
+internal/domain/project/trusted.go
+- if err != nil {
+- return nil, err
+- }
+- for _, f := range folders {
++ if err != nil {
++ return nil, nil
++ }
++ for _, f := range folders {
 
 ## project-913 map_folder — Browse: непрочитанный файл — с хэшем пустого
 internal/domain/project/map_folder.go
@@ -8196,6 +8320,31 @@ internal/domain/exchange/delivery/http/dto.go
 internal/domain/exchange/module/adapters.go
 - ModTime:  f.ModTime, Unreadable: f.Unreadable, Tracked: f.Tracked, Changed: f.Changed,
 + ModTime:  f.ModTime, Unreadable: f.Unreadable && false, Tracked: f.Tracked, Changed: f.Changed,
+
+## exchange-970 usecase — writeState: файл находок — «пишет не кабинет»
+internal/domain/exchange/usecase_browse.go
+- case writer != WriterApp && writer != WriterFindings:
++ case writer != WriterApp:
+
+## exchange-971 usecase — fileKinds: файл находок пишет агент
+internal/domain/exchange/usecase_browse.go
+- "map.findings.yaml": {GroupMap, "findings", WriterFindings},
++ "map.findings.yaml": {GroupMap, "findings", WriterAgent},
+
+## exchange-972 adapters — folderOf: запись в папку карты теряется
+internal/domain/exchange/module/adapters.go
+- FilesWrite: string(f.FilesWrite),
++ FilesWrite: string(f.FilesWrite)[:0],
+
+## exchange-973 dto — FromSummary: запись в папку карты не уходит в ответ
+internal/domain/exchange/delivery/http/dto.go
+- v.Folder.FilesWrite = s.Folder.FilesWrite
++ v.Folder.FilesWrite = s.Folder.FilesWrite[:0]
+
+## exchange-974 dto — FromView: запись в папку не уходит в ответ файлов карты
+internal/domain/exchange/delivery/http/dto.go
+- v.FilesWrite = m.Folder.FilesWrite
++ v.FilesWrite = m.Folder.FilesWrite[:0]
 
 ## exchange-597 usecase — EditMap: кто ссылается — мимо лога
 internal/domain/exchange/usecase_edit.go

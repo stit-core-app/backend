@@ -88,18 +88,24 @@ func TestTrusted_CheckMapEdit(t *testing.T) {
 	require.Equal(t, findings, got)
 }
 
-// Папки карт проекта — из базы, когда проект есть.
+// Папки карт проекта — из базы, когда проект есть; пишет ли приложение файлы — по форку для каждой папки.
 func TestTrusted_ListMapFolders(t *testing.T) {
 	t.Parallel()
 	tr, m := newTrusted(t)
-	folders := []*project.MapFolder{loadedFolder(t)}
+	other, err := project.NewMapFolder("p1", "other", project.AccessEditable, "")
+	require.NoError(t, err)
+	folders := []*project.MapFolder{loadedFolder(t), other}
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return(folders, nil).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, resolved, "clinic").Return(project.FilesWriteClosed).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, resolved, "other").Return(project.FilesWriteOpen).Once()
 
 	got, err := tr.ListMapFolders(context.Background(), "p1")
 
 	require.NoError(t, err)
 	require.Equal(t, folders, got)
+	require.Equal(t, []project.FilesWrite{project.FilesWriteClosed, project.FilesWriteOpen},
+		[]project.FilesWrite{got[0].FilesWrite, got[1].FilesWrite})
 }
 
 // Файлы папки для показа — чтение форка проекта и сверка с отпечатками своей папки из перечня папок проекта.
@@ -117,11 +123,14 @@ func TestTrusted_BrowseMapFolder(t *testing.T) {
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{other, folder}, nil).Once()
 	m.fork.EXPECT().ReadFolder(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, resolved, "clinic").Return(project.FilesWriteClosed).Once()
 
 	got, err := tr.BrowseMapFolder(context.Background(), "p1", "clinic")
 
 	require.NoError(t, err)
 	require.Same(t, folder, got.Folder)
+	require.Equal(t, project.FilesWriteClosed, got.Folder.FilesWrite)
+	require.Empty(t, other.FilesWrite, "only the browsed folder is checked")
 	require.Equal(t, resolved, got.Root)
 	require.Len(t, got.Files, len(files))
 	require.True(t, got.Files[0].Tracked)
@@ -133,6 +142,7 @@ func TestTrusted_BrowseMapFolder(t *testing.T) {
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(builtin, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{folder}, nil).Once()
 	m.fork.EXPECT().ReadFolder(mock.Anything, resolved, "clinic").Return(files, nil).Once()
+	m.fork.EXPECT().WriteAccess(mock.Anything, resolved, "clinic").Return(project.FilesWriteOpen).Once()
 	got, err = tr.BrowseMapFolder(context.Background(), "p1", "clinic")
 	require.NoError(t, err)
 	require.Empty(t, got.Root, "the builtin project has no root on the person's computer")

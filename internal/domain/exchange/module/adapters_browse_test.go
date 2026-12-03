@@ -36,12 +36,13 @@ func TestProjectAdapter_Browse(t *testing.T) {
 	m.projects.EXPECT().GetByID(caller, "p1").Return(acme, nil).Once()
 	m.folders.EXPECT().List(caller, "p1").Return([]*project.MapFolder{written}, nil).Once()
 	m.fork.EXPECT().ReadFolder(caller, "/projects/acme", "clinic").Return(files, nil).Once()
+	m.fork.EXPECT().WriteAccess(caller, "/projects/acme", "clinic").Return(project.FilesWriteClosed).Once()
 
 	got, err := a.Browse(ctx, "p1", "clinic")
 
 	require.NoError(t, err)
 	require.Equal(t, &exchange.FolderFiles{
-		Folder: exchange.Folder{Slug: "clinic", Access: "editable", Sync: "changed", WrittenAt: &at},
+		Folder: exchange.Folder{Slug: "clinic", Access: "editable", Sync: "changed", WrittenAt: &at, FilesWrite: "closed"},
 		Behind: true, Root: "/projects/acme",
 		Files: []exchange.BrowseFile{
 			{

@@ -258,6 +258,10 @@ func (f *Forks) Write(ctx context.Context, strategy string, files []project.MapF
 	return f.fork(strategy).Write(ctx, strategy, files, seen)
 }
 
+func (f *Forks) WriteAccess(ctx context.Context, strategy, slug string) project.FilesWrite {
+	return f.fork(strategy).WriteAccess(ctx, strategy, slug)
+}
+
 func (f *Forks) Sweep(ctx context.Context, strategy string, files []string, before time.Time) error {
 	return f.fork(strategy).Sweep(ctx, strategy, files, before)
 }

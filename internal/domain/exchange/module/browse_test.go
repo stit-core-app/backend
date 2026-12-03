@@ -67,3 +67,41 @@ func TestListMapFiles_Database(t *testing.T) {
 	require.Equal(t, string(fork.files["docs/xpm/clinic/map.yaml"]), file.Text)
 	require.Equal(t, exchange.FileChanged, file.State)
 }
+
+// Папка карты закрыта для записи — так и видно в папке: правка ложится в базу, а файлы ждут записи; запись открыли —
+// следующая правка догоняет файлы.
+func TestFilesWrite_Database(t *testing.T) {
+	t.Parallel()
+	db := newEditDB(t)
+	uc, fork, acme, ctx, at := db.uc, db.fork, db.acme, identitytest.Admin(db.analyst), db.at
+	folder := func() []string {
+		t.Helper()
+		view, err := uc.ListMapFiles(ctx, acme.ID, "clinic")
+		require.NoError(t, err)
+		return []string{view.Folder.FilesWrite, view.Folder.Sync, states(t, view)["map.yaml"]}
+	}
+	shut := func(closed bool) {
+		fork.mu.Lock()
+		defer fork.mu.Unlock()
+		fork.shut = closed
+	}
+	rename := func(name, key string, expected int) int {
+		t.Helper()
+		out, err := uc.EditMap(ctx, exchange.EditMapInput{
+			ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name",
+			Value: []byte(`"` + name + `"`), Expected: expected, Seen: &at, RequestID: key,
+		})
+		require.NoError(t, err, "a closed folder keeps the edit")
+		return out.Version
+	}
+	require.Equal(t, []string{"open", "ok", "written"}, folder())
+
+	shut(true)
+	version := rename("Записаться онлайн", "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9c31", 0)
+	require.Equal(t, []string{"closed", "behind", "behind"}, folder())
+
+	shut(false)
+	require.Equal(t, []string{"open", "behind", "behind"}, folder())
+	rename("Записаться по телефону", "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9c32", version)
+	require.Equal(t, []string{"open", "ok", "written"}, folder())
+}

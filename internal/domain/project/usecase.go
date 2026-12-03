@@ -65,6 +65,9 @@ type StrategyFork interface {
 	Write(ctx context.Context, strategy string, files []MapFile, seen []Fingerprint) error
 	// Sweep убирает временные файлы оборванной записи files форка, изменённые раньше before.
 	Sweep(ctx context.Context, strategy string, files []string, before time.Time) error
+	// WriteAccess — пишет ли приложение в папку карты slug форка на этом устройстве, без пробной записи; папка, которую не
+	// проверить, — недоступна.
+	WriteAccess(ctx context.Context, strategy, slug string) FilesWrite
 }
 
 // BuiltinMaps — встроенный проект образа: опись и файлы его карт.

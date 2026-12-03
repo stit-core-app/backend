@@ -94,6 +94,7 @@ func (a *projectAdapter) List(ctx context.Context, projectID string) ([]exchange
 func folderOf(f *project.MapFolder) exchange.Folder {
 	out := exchange.Folder{
 		Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync), WrittenAt: f.WrittenAt,
+		FilesWrite: string(f.FilesWrite),
 	}
 	if f.Loaded != nil {
 		out.Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}
@@ -371,7 +372,7 @@ func (a *mapsAdapter) Heads(ctx context.Context, projectID string, slugs []strin
 	}
 	out := make(map[string]exchange.MapHead, len(maps))
 	for _, m := range maps {
-		out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality}
+		out[m.Slug] = exchange.MapHead{Name: m.Name, Status: m.Status, Modality: m.Modality, Purpose: m.Purpose}
 	}
 	return out, nil
 }

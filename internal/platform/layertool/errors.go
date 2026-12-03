@@ -19,4 +19,6 @@ var (
 	ErrFileChanged = errors.New("layertool: fork file changed since it was compared")
 	// ErrInvalidSlug — имя папки карты не slug утилиты.
 	ErrInvalidSlug = errors.New("layertool: invalid map slug")
+	// ErrForkReadOnly — в папку форка приложению не писать: нет прав на запись или диск только для чтения.
+	ErrForkReadOnly = errors.New("layertool: fork folder is read-only")
 )

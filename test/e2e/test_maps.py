@@ -50,12 +50,15 @@ def test_connect_load_read_maps(admin: Api) -> None:
     clinic = maps[0]
     assert clinic["ref"] == "xpm:map:clinic"
     assert clinic["folder"]["loaded"]["by"] == "агент"
+    assert clinic["folder"]["files_write"] == "open", "the service writes into the fork volume"
     assert clinic["modality"] == "как есть"
 
     one = admin.expect("GET", f"/api/projects/{pid}/maps/clinic", expected=200).json()["data"]
     assert one["name"] == clinic["name"]
     assert one["version"] == clinic["version"]
     assert one["content"]["map"]["modality"] == clinic["modality"]
+    assert one["content"]["map"]["purpose"] == clinic["purpose"]
+    assert one["folder"]["files_write"] == "open"
     assert "xpm: 4" in one["source"]
     assert one["order"]["nodes"]
     assert admin.status("GET", f"/api/projects/{pid}/maps/absent") == 404
@@ -163,6 +166,7 @@ def test_map_files(admin: Api) -> None:
 
     tree = admin.expect("GET", path, expected=200).json()["data"]
     assert tree["root"] == "/projects/strategy"
+    assert tree["files_write"] == "open"
     assert [g["id"] for g in tree["groups"]] == ["map", "prep"]
     files = {f["name"]: f for g in tree["groups"] for f in g["files"]}
     layer = files["map.yaml"]
@@ -173,7 +177,7 @@ def test_map_files(admin: Api) -> None:
         "name": "map.findings.yaml",
         "path": "docs/xpm/clinic/map.findings.yaml",
         "role": "findings",
-        "writer": "agent",
+        "writer": "findings",
         "exists": False,
         "size": None,
         "modified_at": None,

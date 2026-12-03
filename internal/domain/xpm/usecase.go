@@ -20,8 +20,9 @@ type MapCodec interface {
 	Parse(data []byte) (MapDocument, error)
 	// Tree — map.yaml деревом для JSON по схеме слоя: псевдонимы и слияние раскрыты, ключи объектов — строки.
 	Tree(data []byte) (map[string]any, error)
-	// Modality — модальность из паспорта map.yaml; файл читается без проверок схемы: в базе он прошёл строгий разбор.
-	Modality(data []byte) (string, error)
+	// Passport — модальность и цель из паспорта map.yaml; файл читается без проверок схемы: в базе он прошёл строгий
+	// разбор.
+	Passport(data []byte) (Passport, error)
 	// Elements — карта slug по элементам с адресом: значения — JSON по схеме слоя; файл читается деревом YAML, без
 	// проверок схемы. Не дерево YAML — ErrInvalidMap.
 	Elements(data []byte, slug string) (Elements, error)

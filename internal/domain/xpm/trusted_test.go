@@ -87,7 +87,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 		{"Heads", []error{infra}, func(t *testing.T, outcome error) error {
 			tr, repo, codec := newTrusted(t)
 			repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return([]*xpm.Map{{Slug: "clinic"}}, nil).Once()
-			codec.EXPECT().Modality(mock.Anything).Return("", outcome).Once()
+			codec.EXPECT().Passport(mock.Anything).Return(xpm.Passport{}, outcome).Once()
 			_, err := tr.Heads(context.Background(), "p1", []string{"clinic"})
 			return err
 		}},
@@ -223,7 +223,7 @@ func TestTrusted_Map_TreeFails(t *testing.T) {
 	require.Nil(t, got)
 }
 
-// Имя и статус карт — из хранилища как есть, модальность — из паспорта снимка каждой карты.
+// Имя и статус карт — из хранилища как есть, модальность и цель — из паспорта снимка каждой карты; цели нет — пусто.
 func TestTrusted_Heads(t *testing.T) {
 	t.Parallel()
 	tr, repo, codec := newTrusted(t)
@@ -232,15 +232,18 @@ func TestTrusted_Heads(t *testing.T) {
 		{ProjectID: "p1", Slug: "atlas", Name: "Атлас", Status: "stable", Source: atlas},
 		{ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft", Source: clinic},
 	}, nil).Once()
-	codec.EXPECT().Modality(atlas).Return("гибрид", nil).Once()
-	codec.EXPECT().Modality(clinic).Return("как есть", nil).Once()
+	codec.EXPECT().Passport(atlas).Return(xpm.Passport{Modality: "гибрид"}, nil).Once()
+	codec.EXPECT().Passport(clinic).Return(xpm.Passport{Modality: "как есть", Purpose: "Найти потери записи"}, nil).Once()
 
 	got, err := tr.Heads(context.Background(), "p1", []string{"atlas", "clinic"})
 
 	require.NoError(t, err)
 	require.Equal(t, []*xpm.Map{
 		{ProjectID: "p1", Slug: "atlas", Name: "Атлас", Status: "stable", Modality: "гибрид", Source: atlas},
-		{ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft", Modality: "как есть", Source: clinic},
+		{
+			ProjectID: "p1", Slug: "clinic", Name: "Запись к врачу", Status: "draft", Modality: "как есть",
+			Purpose: "Найти потери записи", Source: clinic,
+		},
 	}, got)
 }
 

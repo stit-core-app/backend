@@ -238,66 +238,6 @@ func (_c *MockMapCodec_Format_Call) RunAndReturn(run func(data []byte) ([]byte, 
 	return _c
 }
 
-// Modality provides a mock function for the type MockMapCodec
-func (_mock *MockMapCodec) Modality(data []byte) (string, error) {
-	ret := _mock.Called(data)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Modality")
-	}
-
-	var r0 string
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func([]byte) (string, error)); ok {
-		return returnFunc(data)
-	}
-	if returnFunc, ok := ret.Get(0).(func([]byte) string); ok {
-		r0 = returnFunc(data)
-	} else {
-		r0 = ret.Get(0).(string)
-	}
-	if returnFunc, ok := ret.Get(1).(func([]byte) error); ok {
-		r1 = returnFunc(data)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockMapCodec_Modality_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Modality'
-type MockMapCodec_Modality_Call struct {
-	*mock.Call
-}
-
-// Modality is a helper method to define mock.On call
-//   - data []byte
-func (_e *MockMapCodec_Expecter) Modality(data interface{}) *MockMapCodec_Modality_Call {
-	return &MockMapCodec_Modality_Call{Call: _e.mock.On("Modality", data)}
-}
-
-func (_c *MockMapCodec_Modality_Call) Run(run func(data []byte)) *MockMapCodec_Modality_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 []byte
-		if args[0] != nil {
-			arg0 = args[0].([]byte)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockMapCodec_Modality_Call) Return(s string, err error) *MockMapCodec_Modality_Call {
-	_c.Call.Return(s, err)
-	return _c
-}
-
-func (_c *MockMapCodec_Modality_Call) RunAndReturn(run func(data []byte) (string, error)) *MockMapCodec_Modality_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Parse provides a mock function for the type MockMapCodec
 func (_mock *MockMapCodec) Parse(data []byte) (xpm.MapDocument, error) {
 	ret := _mock.Called(data)
@@ -354,6 +294,66 @@ func (_c *MockMapCodec_Parse_Call) Return(mapDocument xpm.MapDocument, err error
 }
 
 func (_c *MockMapCodec_Parse_Call) RunAndReturn(run func(data []byte) (xpm.MapDocument, error)) *MockMapCodec_Parse_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Passport provides a mock function for the type MockMapCodec
+func (_mock *MockMapCodec) Passport(data []byte) (xpm.Passport, error) {
+	ret := _mock.Called(data)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Passport")
+	}
+
+	var r0 xpm.Passport
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func([]byte) (xpm.Passport, error)); ok {
+		return returnFunc(data)
+	}
+	if returnFunc, ok := ret.Get(0).(func([]byte) xpm.Passport); ok {
+		r0 = returnFunc(data)
+	} else {
+		r0 = ret.Get(0).(xpm.Passport)
+	}
+	if returnFunc, ok := ret.Get(1).(func([]byte) error); ok {
+		r1 = returnFunc(data)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapCodec_Passport_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Passport'
+type MockMapCodec_Passport_Call struct {
+	*mock.Call
+}
+
+// Passport is a helper method to define mock.On call
+//   - data []byte
+func (_e *MockMapCodec_Expecter) Passport(data interface{}) *MockMapCodec_Passport_Call {
+	return &MockMapCodec_Passport_Call{Call: _e.mock.On("Passport", data)}
+}
+
+func (_c *MockMapCodec_Passport_Call) Run(run func(data []byte)) *MockMapCodec_Passport_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 []byte
+		if args[0] != nil {
+			arg0 = args[0].([]byte)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapCodec_Passport_Call) Return(passport xpm.Passport, err error) *MockMapCodec_Passport_Call {
+	_c.Call.Return(passport, err)
+	return _c
+}
+
+func (_c *MockMapCodec_Passport_Call) RunAndReturn(run func(data []byte) (xpm.Passport, error)) *MockMapCodec_Passport_Call {
 	_c.Call.Return(run)
 	return _c
 }

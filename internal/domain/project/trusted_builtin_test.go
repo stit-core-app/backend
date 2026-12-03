@@ -3,7 +3,6 @@ package project_test
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -298,28 +297,35 @@ func TestTrusted_DefaultMap(t *testing.T) {
 // описи нет, — как отдала база.
 func TestTrusted_ListMapFolders_Builtin(t *testing.T) {
 	t.Parallel()
-	alpha, dozvon := builtinFolder(t, "c1", "alpha", project.AccessEditable, ""), builtinFolder(t, "c1", "dozvon-v-kliniku", project.AccessEditable, "")
-	kak, zabor := builtinFolder(t, "c1", "kak-rabotat", project.AccessEditable, ""), builtinFolder(t, "c1", "zabor-biomateriala", project.AccessEditable, "")
-	zapis := builtinFolder(t, "c1", "zapis-k-vrachu", project.AccessEditable, "")
-	base := []*project.MapFolder{alpha, dozvon, kak, zabor, zapis}
+	base := []string{"alpha", "dozvon-v-kliniku", "kak-rabotat", "zabor-biomateriala", "zapis-k-vrachu"}
 	for _, tc := range []struct {
 		name    string
 		catalog project.BuiltinCatalog
-		want    []*project.MapFolder
+		want    []string
 	}{
-		{"by the manifest", guide, []*project.MapFolder{zapis, dozvon, zabor, alpha, kak}},
+		{"by the manifest", guide, []string{"zapis-k-vrachu", "dozvon-v-kliniku", "zabor-biomateriala", "alpha", "kak-rabotat"}},
 		{"not in the manifest", catalogOf(0), base},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tr, m, _ := newBuiltinTrusted(t, tc.catalog, 1)
+			folders := make([]*project.MapFolder, len(base))
+			for i, slug := range base {
+				folders[i] = builtinFolder(t, "c1", slug, project.AccessEditable, "")
+			}
 			m.projects.EXPECT().GetByID(mock.Anything, "c1").Return(clinicStored(), nil).Once()
-			m.folders.EXPECT().List(mock.Anything, "c1").Return(slices.Clone(base), nil).Once()
+			m.folders.EXPECT().List(mock.Anything, "c1").Return(folders, nil).Once()
+			m.fork.EXPECT().WriteAccess(mock.Anything, clinicRoot, mock.Anything).Return(project.FilesWriteOpen).Times(len(base))
 
 			got, err := tr.ListMapFolders(context.Background(), "c1")
 
 			require.NoError(t, err)
-			require.Equal(t, tc.want, got)
+			slugs := make([]string, len(got))
+			for i, f := range got {
+				slugs[i] = f.Slug
+				require.Equal(t, project.FilesWriteOpen, f.FilesWrite, f.Slug)
+			}
+			require.Equal(t, tc.want, slugs)
 		})
 	}
 }

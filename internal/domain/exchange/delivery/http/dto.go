@@ -86,6 +86,7 @@ type ExchangeFolderView struct {
 	Sync           string             `json:"sync"                       enum:"ok,behind,changed,missing"`
 	Loaded         *ExchangeStampView `json:"loaded,omitempty"`
 	WrittenAt      *time.Time         `json:"written_at,omitempty"       doc:"Когда файлы карты последний раз записаны из базы; не записывались — поля нет"`
+	FilesWrite     string             `json:"files_write"                doc:"Пишет ли приложение файлы карты на этом устройстве: open — да; closed — папка закрыта для записи, правки ждут в базе; unavailable — форка нет, правка отказывает 503"                                                                                                                enum:"open,closed,unavailable"`
 }
 
 type ExchangeMapSummaryView struct {
@@ -106,6 +107,7 @@ type ExchangeEditView struct {
 type ExchangeMapCardView struct {
 	ExchangeMapSummaryView
 	Modality     string            `json:"modality"              doc:"Модальность из паспорта карты: как есть, как будет или гибрид"                                                   enum:"как есть,как будет,гибрид"`
+	Purpose      string            `json:"purpose,omitempty"     doc:"Цель картирования из паспорта (map.purpose); нет цели — поля нет"`
 	LastChange   *ExchangeEditView `json:"last_change,omitempty" doc:"Последняя правка карты; правок нет — поля нет"`
 	PendingCount int               `json:"pending_count"         doc:"Сколько правок карты ждут разбора"`
 }
@@ -189,6 +191,7 @@ func (v *ExchangeChangeResultView) FromOutput(o *exchange.EditMapOutput) {
 func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
 	v.Map, v.Ref, v.Name, v.Status, v.Version, v.Default = s.Slug, "xpm:map:"+s.Slug, s.Name, s.Status, s.Version, s.Default
 	v.Folder = ExchangeFolderView{Access: s.Folder.Access, ReadOnlyReason: s.Folder.ReadOnlyReason, Sync: s.Folder.Sync}
+	v.Folder.FilesWrite = s.Folder.FilesWrite
 	if s.Folder.Loaded != nil {
 		v.Folder.Loaded = &ExchangeStampView{By: s.Folder.Loaded.By, At: s.Folder.Loaded.At}
 	}
@@ -198,6 +201,7 @@ func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
 func (v *ExchangeMapCardView) FromCard(c exchange.MapCard) {
 	v.FromSummary(c.Summary)
 	v.Modality = c.Modality
+	v.Purpose = c.Purpose
 	v.PendingCount = c.Pending
 	if c.Last != nil {
 		v.LastChange = &ExchangeEditView{At: c.Last.At, By: c.Last.By}
@@ -268,7 +272,7 @@ type ExchangeFileView struct {
 	Name       string     `json:"name"`
 	Path       string     `json:"path"        doc:"Путь от корня форка"`
 	Role       string     `json:"role"        enum:"map,map-text,comments,changes,marks,findings,prep,transcripts"`
-	Writer     string     `json:"writer"      doc:"Кто пишет файл"                                                                                                   enum:"app,app-build,agent"`
+	Writer     string     `json:"writer"      doc:"Кто пишет файл"                                                                                                   enum:"app,app-build,agent,findings"`
 	Exists     bool       `json:"exists"`
 	Size       *int64     `json:"size"        doc:"Размер в байтах; файла нет или он не прочитан — null"                                                             nullable:"true"`
 	ModifiedAt *time.Time `json:"modified_at" doc:"Когда файл изменён на диске; файла нет или он не прочитан — null"                                                 nullable:"true"`
@@ -288,17 +292,19 @@ type ExchangeFileGroupView struct {
 }
 
 type ExchangeMapFilesView struct {
-	Map       string                  `json:"map"`
-	Name      string                  `json:"name"`
-	Root      string                  `json:"root,omitempty"       doc:"Абсолютный путь корня форка, как его подключили: полный путь файла — root и path. У встроенного проекта поля нет: его папка — в данных приложения"`
-	Sync      string                  `json:"sync"                 doc:"Файлы карты против базы по сверке с диском"                                                                                                                                                                                                                       enum:"ok,behind,changed,missing"`
-	Loaded    *ExchangeStampView      `json:"loaded,omitempty"`
-	WrittenAt *time.Time              `json:"written_at,omitempty" doc:"Когда файлы карты последний раз записаны из базы; не записывались — поля нет"`
-	Groups    []ExchangeFileGroupView `json:"groups"`
+	Map        string                  `json:"map"`
+	Name       string                  `json:"name"`
+	Root       string                  `json:"root,omitempty"       doc:"Абсолютный путь корня форка, как его подключили: полный путь файла — root и path. У встроенного проекта поля нет: его папка — в данных приложения"`
+	Sync       string                  `json:"sync"                 doc:"Файлы карты против базы по сверке с диском"                                                                                                                                                                                                                       enum:"ok,behind,changed,missing"`
+	Loaded     *ExchangeStampView      `json:"loaded,omitempty"`
+	WrittenAt  *time.Time              `json:"written_at,omitempty" doc:"Когда файлы карты последний раз записаны из базы; не записывались — поля нет"`
+	FilesWrite string                  `json:"files_write"          doc:"Пишет ли приложение файлы карты на этом устройстве, как у getMap"                                                                                                                                                                                                 enum:"open,closed,unavailable"`
+	Groups     []ExchangeFileGroupView `json:"groups"`
 }
 
 func (v *ExchangeMapFilesView) FromView(m *exchange.MapFilesView) {
 	*v = ExchangeMapFilesView{Map: m.Slug, Name: m.Name, Root: m.Root, Sync: m.Folder.Sync, WrittenAt: m.Folder.WrittenAt}
+	v.FilesWrite = m.Folder.FilesWrite
 	if m.Folder.Loaded != nil {
 		v.Loaded = &ExchangeStampView{By: m.Folder.Loaded.By, At: m.Folder.Loaded.At}
 	}

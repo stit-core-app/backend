@@ -287,25 +287,32 @@ func TestTree(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Модальность — из паспорта файла как есть, без проверок схемы: псевдоним раскрыт, лишний ключ не мешает; паспорта нет —
-// пусто; не YAML или паспорт не объект — ошибка.
-func TestModality(t *testing.T) {
+// Модальность и цель — из паспорта файла как есть, без проверок схемы: псевдоним раскрыт, лишний ключ не мешает; цели
+// или паспорта нет — пусто; не YAML или паспорт не объект — ошибка.
+func TestPassport(t *testing.T) {
 	t.Parallel()
 	clinic, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
 	require.NoError(t, err)
 	codec := mapfile.New()
-	for data, want := range map[string]string{
-		string(clinic): "как есть",
-		"xpm: 4\nnote: &m гибрид\nmap:\n  extra: 1\n  modality: *m\n": "гибрид",
-		"xpm: 4\n": "",
+	for data, want := range map[string]xpm.Passport{
+		string(clinic): {
+			Modality: "как есть",
+			Purpose: "Увидеть, где сеть теряет пациентов между желанием попасть к врачу и заключением на руках, и выбрать " +
+				"участки для переделки записи",
+		},
+		"xpm: 4\nnote: &m гибрид\nmap:\n  extra: 1\n  modality: *m\n  purpose: Найти потери\n": {
+			Modality: "гибрид", Purpose: "Найти потери",
+		},
+		"xpm: 4\nmap:\n  modality: как будет\n": {Modality: "как будет"},
+		"xpm: 4\n": {},
 	} {
-		got, err := codec.Modality([]byte(data))
+		got, err := codec.Passport([]byte(data))
 		require.NoError(t, err)
 		require.Equal(t, want, got)
 	}
 	for _, data := range []string{"map: [\n", "map: как есть\n"} {
-		_, err := codec.Modality([]byte(data))
-		require.ErrorContains(t, err, "map modality", data)
+		_, err := codec.Passport([]byte(data))
+		require.ErrorContains(t, err, "map passport", data)
 	}
 }
 

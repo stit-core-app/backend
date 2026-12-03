@@ -700,3 +700,66 @@ func (_c *MockStrategyFork_Write_Call) RunAndReturn(run func(ctx context.Context
 	_c.Call.Return(run)
 	return _c
 }
+
+// WriteAccess provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) WriteAccess(ctx context.Context, strategy string, slug string) project.FilesWrite {
+	ret := _mock.Called(ctx, strategy, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WriteAccess")
+	}
+
+	var r0 project.FilesWrite
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) project.FilesWrite); ok {
+		r0 = returnFunc(ctx, strategy, slug)
+	} else {
+		r0 = ret.Get(0).(project.FilesWrite)
+	}
+	return r0
+}
+
+// MockStrategyFork_WriteAccess_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WriteAccess'
+type MockStrategyFork_WriteAccess_Call struct {
+	*mock.Call
+}
+
+// WriteAccess is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+//   - slug string
+func (_e *MockStrategyFork_Expecter) WriteAccess(ctx interface{}, strategy interface{}, slug interface{}) *MockStrategyFork_WriteAccess_Call {
+	return &MockStrategyFork_WriteAccess_Call{Call: _e.mock.On("WriteAccess", ctx, strategy, slug)}
+}
+
+func (_c *MockStrategyFork_WriteAccess_Call) Run(run func(ctx context.Context, strategy string, slug string)) *MockStrategyFork_WriteAccess_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_WriteAccess_Call) Return(filesWrite project.FilesWrite) *MockStrategyFork_WriteAccess_Call {
+	_c.Call.Return(filesWrite)
+	return _c
+}
+
+func (_c *MockStrategyFork_WriteAccess_Call) RunAndReturn(run func(ctx context.Context, strategy string, slug string) project.FilesWrite) *MockStrategyFork_WriteAccess_Call {
+	_c.Call.Return(run)
+	return _c
+}

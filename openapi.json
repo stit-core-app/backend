@@ -501,7 +501,8 @@
             "enum": [
               "app",
               "app-build",
-              "agent"
+              "agent",
+              "findings"
             ],
             "type": "string"
           }
@@ -607,7 +608,8 @@
             "enum": [
               "app",
               "app-build",
-              "agent"
+              "agent",
+              "findings"
             ],
             "type": "string"
           }
@@ -683,6 +685,15 @@
             ],
             "type": "string"
           },
+          "files_write": {
+            "description": "Пишет ли приложение файлы карты на этом устройстве: open — да; closed — папка закрыта для записи, правки ждут в базе; unavailable — форка нет, правка отказывает 503",
+            "enum": [
+              "open",
+              "closed",
+              "unavailable"
+            ],
+            "type": "string"
+          },
           "loaded": {
             "$ref": "#/components/schemas/ExchangeStampView"
           },
@@ -706,7 +717,8 @@
         },
         "required": [
           "access",
-          "sync"
+          "sync",
+          "files_write"
         ],
         "type": "object"
       },
@@ -994,6 +1006,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "purpose": {
+            "description": "Цель картирования из паспорта (map.purpose); нет цели — поля нет",
+            "type": "string"
+          },
           "ref": {
             "type": "string"
           },
@@ -1104,6 +1120,15 @@
       "ExchangeMapFilesView": {
         "additionalProperties": false,
         "properties": {
+          "files_write": {
+            "description": "Пишет ли приложение файлы карты на этом устройстве, как у getMap",
+            "enum": [
+              "open",
+              "closed",
+              "unavailable"
+            ],
+            "type": "string"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/ExchangeFileGroupView"
@@ -1146,6 +1171,7 @@
           "map",
           "name",
           "sync",
+          "files_write",
           "groups"
         ],
         "type": "object"
@@ -3405,7 +3431,7 @@
     },
     "/api/projects/{id}/maps/{map}/files": {
       "get": {
-        "description": "Дерево папки карты для экрана «Файлы»: группа map — файлы слоя и общего контекста в docs/xpm/\u003cкарта\u003e/, prep — подготовка встреч в ветке state. У файла — путь от корня форка, роль, кто пишет (app — кабинет после каждой правки, app-build — map.md собирает утилита вместе с картой, agent — агент), размер и время изменения на диске и состояние записи: written — такой, каким кабинет его записал или загрузил, и база не впереди; behind — база впереди, файл ещё не записан; changed — изменён в обход кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем; unreadable — файл есть, но не прочесть текстом: ссылка, не обычный файл, сверх предела, нет прав или не UTF-8 (размера и времени у такого файла нет, если он не прочитан). sync папки — по той же сверке с диском. Только чтение.",
+        "description": "Дерево папки карты для экрана «Файлы»: группа map — файлы слоя и общего контекста в docs/xpm/\u003cкарта\u003e/, prep — подготовка встреч в ветке state. У файла — путь от корня форка, роль, кто пишет (app — кабинет после каждой правки, app-build — map.md собирает утилита вместе с картой, agent — агент, findings — кабинет после проверки и ответов на находки), размер и время изменения на диске и состояние записи: written — такой, каким кабинет его записал или загрузил, и база не впереди; behind — база впереди, файл ещё не записан; changed — изменён в обход кабинета; missing — файла нет; outside — пишет не кабинет; unchecked — сверить не с чем; unreadable — файл есть, но не прочесть текстом: ссылка, не обычный файл, сверх предела, нет прав или не UTF-8 (размера и времени у такого файла нет, если он не прочитан). sync папки — по той же сверке с диском; files_write — пишет ли приложение файлы карты на этом устройстве (open, closed, unavailable). Только чтение.",
         "operationId": "listMapFiles",
         "parameters": [
           {

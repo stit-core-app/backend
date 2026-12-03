@@ -5,6 +5,7 @@ package module
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -38,6 +39,7 @@ type memoryFork struct {
 	edited [][]project.MapFile // файлы снимков проверки правок по порядку
 	refuse bool                // проверка правки находит в карте ошибки
 	broken error               // запись кладёт файлы и отказывает с этой ошибкой: запись оборвалась после переименований
+	shut   bool                // папка карты закрыта для записи: запись отказывает, файлы не меняются
 }
 
 func (f *memoryFork) Inspect(_ context.Context, path string) (string, error) { return path, nil }
@@ -95,9 +97,21 @@ func (f *memoryFork) Build(_ context.Context, _, slug string, _ []byte) ([]byte,
 
 func (f *memoryFork) Sweep(context.Context, string, []string, time.Time) error { return nil }
 
+func (f *memoryFork) WriteAccess(context.Context, string, string) project.FilesWrite {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.shut {
+		return project.FilesWriteClosed
+	}
+	return project.FilesWriteOpen
+}
+
 func (f *memoryFork) Write(_ context.Context, _ string, files []project.MapFile, _ []project.Fingerprint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.shut {
+		return fmt.Errorf("write map files: %w", fs.ErrPermission)
+	}
 	for _, file := range files {
 		f.files[file.Name] = file.Data
 	}

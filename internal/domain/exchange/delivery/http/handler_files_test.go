@@ -24,27 +24,29 @@ var layerFile = exchange.MapFileInfo{
 	Modified: &fileAt, SHA256: "aa", State: "written",
 }
 
-// Дерево файлов карты: корень форка, состояние папки, папки дерева; у файла, которого нет, размер и время — null. У
-// встроенного проекта корня нет, у папки без загрузки и записи — их отметок.
+// Дерево файлов карты: корень форка, состояние папки, запись в папку, папки дерева; у файла, которого нет, размер и
+// время — null. У встроенного проекта корня нет, у папки без загрузки и записи — их отметок.
 func TestListMapFiles_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
 	loaded := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	uc.EXPECT().ListMapFiles(mock.Anything, "p1", "clinic").Return(&exchange.MapFilesView{
 		Slug: "clinic", Name: "Запись к врачу", Root: "/projects/acme",
-		Folder: exchange.Folder{Slug: "clinic", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: loaded}, WrittenAt: &fileAt},
+		Folder: exchange.Folder{
+			Slug: "clinic", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: loaded}, WrittenAt: &fileAt, FilesWrite: "closed",
+		},
 		Groups: []exchange.FileGroup{
 			{ID: "map", Files: []exchange.MapFileInfo{layerFile, {
 				Name: "map.marks.yaml", Path: "docs/xpm/clinic/map.marks.yaml", Role: "marks", Writer: "agent", State: "missing",
 			}, {
-				Name: "map.findings.yaml", Path: "docs/xpm/clinic/map.findings.yaml", Role: "findings", Writer: "agent", Exists: true,
+				Name: "map.findings.yaml", Path: "docs/xpm/clinic/map.findings.yaml", Role: "findings", Writer: "findings", Exists: true,
 				State: "unreadable",
 			}}},
 			{ID: "prep", Files: []exchange.MapFileInfo{}},
 		},
 	}, nil).Once()
 	uc.EXPECT().ListMapFiles(mock.Anything, "p2", "kak-rabotat").Return(&exchange.MapFilesView{
-		Slug: "kak-rabotat", Name: "Как работать", Folder: exchange.Folder{Slug: "kak-rabotat", Sync: "behind"},
+		Slug: "kak-rabotat", Name: "Как работать", Folder: exchange.Folder{Slug: "kak-rabotat", Sync: "behind", FilesWrite: "open"},
 		Groups: []exchange.FileGroup{},
 	}, nil).Once()
 	api := setup(t, uc)
@@ -54,15 +56,16 @@ func TestListMapFiles_OK(t *testing.T) {
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":{"map":"clinic","name":"Запись к врачу","root":"/projects/acme","sync":"ok",`+
-		`"loaded":{"by":"агент","at":"2026-11-29T12:00:00Z"},"written_at":"2026-11-29T14:05:00Z","groups":[`+
+		`"loaded":{"by":"агент","at":"2026-11-29T12:00:00Z"},"written_at":"2026-11-29T14:05:00Z","files_write":"closed","groups":[`+
 		`{"id":"map","files":[{"name":"map.yaml","path":"docs/xpm/clinic/map.yaml","role":"map","writer":"app",`+
 		`"exists":true,"size":7,"modified_at":"2026-11-29T14:05:00Z","state":"written"},`+
 		`{"name":"map.marks.yaml","path":"docs/xpm/clinic/map.marks.yaml","role":"marks","writer":"agent",`+
 		`"exists":false,"size":null,"modified_at":null,"state":"missing"},`+
-		`{"name":"map.findings.yaml","path":"docs/xpm/clinic/map.findings.yaml","role":"findings","writer":"agent",`+
+		`{"name":"map.findings.yaml","path":"docs/xpm/clinic/map.findings.yaml","role":"findings","writer":"findings",`+
 		`"exists":true,"size":null,"modified_at":null,"state":"unreadable"}]},{"id":"prep","files":[]}]}}`, resp.Body.String())
 	handlertest.AssertStatus(t, builtin, http.StatusOK)
-	require.JSONEq(t, `{"data":{"map":"kak-rabotat","name":"Как работать","sync":"behind","groups":[]}}`, builtin.Body.String())
+	require.JSONEq(t, `{"data":{"map":"kak-rabotat","name":"Как работать","sync":"behind","files_write":"open","groups":[]}}`,
+		builtin.Body.String())
 }
 
 // Файл текстом — сведения, как в дереве, sha256 и содержимое.

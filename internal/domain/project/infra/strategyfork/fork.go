@@ -93,6 +93,22 @@ func (f *Fork) ReadFolder(_ context.Context, strategy, slug string) ([]project.F
 	return out, nil
 }
 
+// WriteAccess — пишет ли приложение в папку карты slug форка: папка только для чтения — закрыта; форка нет, он вне папки
+// проектов или папку не открыть — недоступна, как у записи правки; папки карты нет — открыта, её отсутствие видит
+// сверка. Отказ проверки перечень не роняет: папка, которую не проверить, — недоступна.
+func (f *Fork) WriteAccess(_ context.Context, strategy, slug string) project.FilesWrite {
+	if f.tool == nil {
+		return project.FilesWriteUnavailable
+	}
+	switch err := f.tool.Writable(strategy, "docs/xpm/"+slug); {
+	case err == nil:
+		return project.FilesWriteOpen
+	case errors.Is(err, layertool.ErrForkReadOnly):
+		return project.FilesWriteClosed
+	}
+	return project.FilesWriteUnavailable
+}
+
 // Check — карта slug форка проверена утилитой слоя: находки и файлы карты по порядку MapFiles из того же чтения, что
 // снимок утилиты; ошибки среди находок — ещё и ErrLayerCheckFailed.
 func (f *Fork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {

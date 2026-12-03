@@ -125,6 +125,7 @@ func TestForks_Builtin(t *testing.T) {
 	require.NoError(t, f.Write(ctx, clinic, []project.MapFile{note}, []project.Fingerprint{{Name: note.Name}}))
 	require.Equal(t, note.Data, read(t, filepath.Join(clinic, "docs", "xpm", "zapis-k-vrachu", "map.changes.yaml")))
 	require.NoError(t, f.Sweep(ctx, clinic, []string{note.Name}, time.Now()))
+	require.Equal(t, project.FilesWriteOpen, f.WriteAccess(ctx, clinic, "zapis-k-vrachu"), "the builtin folder is checked by its own fork")
 	_, err = f.Inspect(ctx, root)
 	require.ErrorIs(t, err, project.ErrOutsideProjects)
 }
@@ -268,6 +269,7 @@ func TestForks_Projects(t *testing.T) {
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	require.ErrorIs(t, f.Write(ctx, "/projects/acme", nil, nil), project.ErrStrategyUnavailable)
 	require.ErrorIs(t, f.Sweep(ctx, "/projects/acme", nil, time.Time{}), project.ErrStrategyUnavailable)
+	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, "/projects/acme", "clinic"))
 
 	projects := projectsDir(t)
 	with := newForks(t, projects, t.TempDir(), image(t, guideManifest))

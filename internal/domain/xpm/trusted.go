@@ -64,17 +64,19 @@ func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error)
 	return m, nil
 }
 
-// Heads — slug, имя, статус и модальность карт slugs проекта; модальность — из паспорта снимка файла. Карт, которых нет
-// в базе, в ответе нет.
+// Heads — slug, имя, статус, модальность и цель карт slugs проекта; модальность и цель — из паспорта снимка файла. Карт,
+// которых нет в базе, в ответе нет.
 func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error) {
 	maps, err := t.d.Maps.Heads(ctx, projectID, slugs)
 	if err != nil {
 		return nil, err
 	}
 	for _, m := range maps {
-		if m.Modality, err = t.d.Codec.Modality(m.Source); err != nil {
+		p, err := t.d.Codec.Passport(m.Source)
+		if err != nil {
 			return nil, fmt.Errorf("map %s: %w", m.Slug, err)
 		}
+		m.Modality, m.Purpose = p.Modality, p.Purpose
 	}
 	return maps, nil
 }

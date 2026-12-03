@@ -44,8 +44,8 @@ type LoadReport struct {
 	Maps []MapLoad
 }
 
-// Folder — папка карты в базе: доступ, состояние файлов, отметка загрузки и время записи файлов из базы (nil — не
-// записывались).
+// Folder — папка карты в базе: доступ, состояние файлов, отметка загрузки, время записи файлов из базы (nil — не
+// записывались) и пишет ли приложение файлы папки на этом устройстве.
 type Folder struct {
 	Slug           string
 	Access         string
@@ -53,6 +53,7 @@ type Folder struct {
 	Sync           string
 	Loaded         *Stamp
 	WrittenAt      *time.Time
+	FilesWrite     string
 }
 
 // Fingerprint — отпечаток файла папки карты: имя от корня форка и sha256 содержимого; файла нет — пусто.
@@ -96,11 +97,13 @@ const (
 	GroupPrep = "prep"
 )
 
-// Кто пишет файл папки карты: кабинет после каждой правки, утилита слоя вместе с картой, агент.
+// Кто пишет файл папки карты: кабинет после каждой правки, утилита слоя вместе с картой, агент, кабинет после проверки
+// и ответов на находки.
 const (
 	WriterApp      = "app"
 	WriterAppBuild = "app-build"
 	WriterAgent    = "agent"
+	WriterFindings = "findings"
 )
 
 // Состояние записи файла папки карты.
@@ -275,11 +278,12 @@ type ChangeDecision struct {
 	From string
 }
 
-// MapHead — имя и статус карты из паспорта, без снимка файла.
+// MapHead — имя, статус, модальность и цель карты из паспорта, без снимка файла; цели нет — пустая строка.
 type MapHead struct {
 	Name     string
 	Status   string
 	Modality string
+	Purpose  string
 }
 
 // MapSummary — карта проекта в перечне: адрес, имя, статус, версия и папка; Default — карта по умолчанию.
@@ -298,10 +302,12 @@ type Edit struct {
 	By string
 }
 
-// MapCard — карта в перечне карт: сводка, последняя правка (правок нет — nil) и число неразобранных правок.
+// MapCard — карта в перечне карт: сводка, модальность и цель из паспорта (цели нет — пустая строка), последняя правка
+// (правок нет — nil) и число неразобранных правок.
 type MapCard struct {
 	Summary  MapSummary
 	Modality string
+	Purpose  string
 	Last     *Edit
 	Pending  int
 }

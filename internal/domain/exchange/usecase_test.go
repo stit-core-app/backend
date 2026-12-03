@@ -223,8 +223,8 @@ var (
 	clinicLog  = &exchange.Journal{Version: 4, Pending: pending, Locked: []string{"xpm:point:clinic/1"}}
 )
 
-// Перечень — страница папок проекта: имя, статус и модальность карт страницы одним чтением, журналы без правок — другим,
-// папка как есть; у карты — последняя правка и число неразобранных; всего — все папки проекта.
+// Перечень — страница папок проекта: имя, статус, модальность и цель карт страницы одним чтением, журналы без правок —
+// другим, папка как есть; у карты — последняя правка и число неразобранных; всего — все папки проекта.
 func TestListMaps(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
@@ -232,7 +232,9 @@ func TestListMaps(t *testing.T) {
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{atlas, clinicFolder, {Slug: "zeta"}}, nil).Once()
 	m.builtin.EXPECT().Default(mock.Anything).Return(nil, nil).Once()
 	m.mapRead.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).
-		Return(map[string]exchange.MapHead{"clinic": {Name: "Запись к врачу", Status: "draft", Modality: "как есть"}}, nil).Once()
+		Return(map[string]exchange.MapHead{
+			"clinic": {Name: "Запись к врачу", Status: "draft", Modality: "как есть", Purpose: "Найти, где теряется запись"},
+		}, nil).Once()
 	m.journal.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(map[string]exchange.JournalHead{
 		"clinic": {Version: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Pending: 2},
 	}, nil).Once()
@@ -243,7 +245,8 @@ func TestListMaps(t *testing.T) {
 	require.Equal(t, 3, total)
 	require.Equal(t, []exchange.MapCard{{
 		Summary:  exchange.MapSummary{Slug: "clinic", Name: "Запись к врачу", Status: "draft", Version: 4, Folder: clinicFolder},
-		Modality: "как есть", Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"}, Pending: 2,
+		Modality: "как есть", Purpose: "Найти, где теряется запись", Last: &exchange.Edit{At: "2026-11-29T15:10:00+03:00", By: "агент"},
+		Pending: 2,
 	}}, list)
 }
 

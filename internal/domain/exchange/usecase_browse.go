@@ -19,7 +19,7 @@ var fileKinds = map[string]fileKind{
 	"map.comments.yaml": {GroupMap, "comments", WriterAgent},
 	"map.changes.yaml":  {GroupMap, "changes", WriterApp},
 	"map.marks.yaml":    {GroupMap, "marks", WriterAgent},
-	"map.findings.yaml": {GroupMap, "findings", WriterAgent},
+	"map.findings.yaml": {GroupMap, "findings", WriterFindings},
 	"prep.yaml":         {GroupPrep, "prep", WriterAgent},
 	"transcripts.yaml":  {GroupPrep, "transcripts", WriterAgent},
 }
@@ -102,7 +102,8 @@ func fileInfo(ff *FolderFiles, f BrowseFile) MapFileInfo {
 }
 
 // writeState — состояние записи файла f: нет файла, не прочесть текстом, нет отпечатка, изменён в обход; файл, который
-// пишет кабинет, — записан или ждёт записи, когда база впереди (behind); остальные пишет не кабинет.
+// пишет кабинет, — после правок или находок, — записан или ждёт записи, когда база впереди (behind); остальные пишет не
+// кабинет.
 func writeState(behind bool, f BrowseFile, writer string) string {
 	switch {
 	case f.Absent:
@@ -113,7 +114,7 @@ func writeState(behind bool, f BrowseFile, writer string) string {
 		return FileUnchecked
 	case f.Changed:
 		return FileChanged
-	case writer != WriterApp:
+	case writer != WriterApp && writer != WriterFindings:
 		return FileOutside
 	case behind:
 		return FileBehind
