@@ -10,8 +10,9 @@ import (
 )
 
 // Edit — действие над картой: адрес элемента, поле первого уровня и значение по схеме слоя. Новому элементу — адрес
-// вида без id или с id; значение — элемент без id: его ставит адрес. У отмены — элементы отменяемой правки, у
-// подтверждения столкновения — его элементы: их значения после встают на место.
+// вида без id или с id; значение — элемент без id: его ставит адрес. У отмены — элементы отменяемой правки, у отмены
+// разбора — элементы действующих правок без него (Restore), у подтверждения столкновения — его элементы: их значения
+// после встают на место.
 type Edit struct {
 	Action   string
 	Ref      string
@@ -19,6 +20,7 @@ type Edit struct {
 	Value    json.RawMessage
 	Undo     []Item
 	Incoming []Item
+	Restore  []Item
 }
 
 // Plan — элементы правки действия e над картой slug: значения до — из карты cur, новому элементу — id, какого не было
@@ -267,6 +269,19 @@ func inverse(slug string, cur Elements, it Item) (Item, error) {
 		return Item{Ref: it.Ref, Field: it.Field, Op: OpChange, Before: now, After: it.Before}, nil
 	}
 	return Item{}, ErrElementChanged
+}
+
+// planRestore — отмена разбора: элементы, которые ставят карту cur на карту target. Ставить нечего — ErrNothingChanged:
+// разбор карту не менял, его отмена — след; карта устойчивая — ErrMapStable.
+func planRestore(slug string, cur, target Elements) ([]Item, error) {
+	items := Transfer(slug, cur, target)
+	switch {
+	case len(items) == 0:
+		return nil, ErrNothingChanged
+	case stable(cur, slug):
+		return nil, ErrMapStable
+	}
+	return items, nil
 }
 
 // list — список JSON из значений.

@@ -6,25 +6,38 @@ import (
 )
 
 // Replay — журнал для правки карты: элементы действующих правок по порядку, адреса всех элементов, какие были в
-// журнале, — новый id не берёт ни один из них, — последняя правка автора: её он может отменить (nil — его правок нет),
-// версия журнала и элементы, с которых собирается карта, какой её видел автор (nil — он видел последнюю версию).
+// журнале, — новый id не берёт ни один из них, — последняя правка автора: её он может отменить (nil — нечего), у
+// своего разбора — элементы действующих правок после его отмены (Undone), версия журнала и элементы, с которых
+// собирается карта, какой её видел автор (nil — он видел последнюю версию).
 type Replay struct {
 	Items   []Item
 	Refs    []string
 	Own     *Change
+	Restore []Item
 	Version int
 	View    []Item
 }
 
-// LastBy — последняя правка человека by: без статуса, не перенос из файлов и не разбор; nil — такой нет.
+// LastBy — последняя своя правка человека by, разбор тоже: её он может отменить. Разбор, который отменили, и его
+// отмену не отменяют — nil, как и без своих правок.
 func (j *Journal) LastBy(by string) *Change {
-	for i := len(j.Changes) - 1; i >= 0; i-- {
-		c := j.Changes[i]
-		if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
-			return &c
+	i := j.lastOwn(by, len(j.Changes))
+	if i < 0 || j.inert(i) {
+		return nil
+	}
+	c := j.Changes[i]
+	return &c
+}
+
+// lastOwn — номер в Changes последней своей правки by среди первых end: без статуса и не перенос из файлов; -1 — такой
+// нет.
+func (j *Journal) lastOwn(by string, end int) int {
+	for i := end - 1; i >= 0; i-- {
+		if c := j.Changes[i]; c.By == by && c.State == "" && c.Action != ActionPull {
+			return i
 		}
 	}
-	return nil
+	return -1
 }
 
 // Effective — элементы действующих правок по порядку журнала: с них, начиная с пустой карты, собирается карта.
@@ -33,8 +46,8 @@ func (j *Journal) Effective() []Item { return j.EffectiveAt(j.Version()) }
 // EffectiveAt — элементы правок, действующих на версии at, по порядку журнала: карта, какой её видели на этой версии.
 func (j *Journal) EffectiveAt(at int) []Item {
 	out := []Item{}
-	for _, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
-		if !j.confirmsAssumption(c) {
+	for i, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
+		if !j.confirmsAssumption(c) && !j.inert(i) {
 			out = append(out, applied(c, at)...)
 		}
 	}

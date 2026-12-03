@@ -49,8 +49,8 @@ func bodyHash(in EditMapInput) string {
 // severityError — тяжесть находки утилиты слоя, которая останавливает правку.
 const severityError = "error"
 
-// undoable — элементы правки, которую отменяют: отменяют только свою последнюю правку, её номер — значение действия.
-func undoable(own *OwnChange, value json.RawMessage) ([]ChangeItem, error) {
+// undoable — правка, которую отменяют: отменяют только свою последнюю правку, её номер — значение действия.
+func undoable(own *OwnChange, value json.RawMessage) (*OwnChange, error) {
 	var n int
 	if json.Unmarshal(value, &n) != nil {
 		return nil, ErrInvalidEdit
@@ -58,7 +58,12 @@ func undoable(own *OwnChange, value json.RawMessage) ([]ChangeItem, error) {
 	if own == nil || own.N != n {
 		return nil, ErrUndoUnavailable
 	}
-	return own.Items, nil
+	return own, nil
+}
+
+// undoesDecision — отменяют разбор: его отмена ставит карту по действующим правкам без него, а не обратными элементами.
+func undoesDecision(own *OwnChange) bool {
+	return own.Action == actionConfirm || own.Action == actionReject
 }
 
 // CanSyncFindings — прогон смыслового аудита шлёт только агент с правами админа: находки приходят от скилла аудита, а

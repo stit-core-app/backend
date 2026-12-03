@@ -4846,19 +4846,19 @@ internal/domain/journal/trusted.go
 
 ## journal-222 trusted — Record: файл правок не дописывается
 internal/domain/journal/trusted.go
-- if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
-+ if _, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+- j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes)
++ _, err = d.Codec.Append(j.Source, j.Ref(), changes)
 
 ## journal-223 trusted — record: ключ запроса не сохраняется
 internal/domain/journal/trusted.go
-- if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+- if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
 - 	return nil, err
 - }
-- if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
-+ if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+- if reopened != nil {
++ if err := d.Journals.Append(ctx, j, changes, "", in.Hash); err != nil {
 + 	return nil, err
 + }
-+ if err := d.Journals.Append(ctx, j, changes, "", in.Hash); err != nil {
++ if reopened != nil {
 
 ## journal-224 trusted — Record: запись вне транзакции
 internal/domain/journal/trusted.go
@@ -4867,12 +4867,14 @@ internal/domain/journal/trusted.go
 
 ## journal-225 trusted — record: версия после записи — та, что видел автор
 internal/domain/journal/trusted.go
-- if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
+- if err := d.Journals.SetDecided(ctx, j.ID, *reopened); err != nil {
 - 	return nil, err
 - }
+- }
 - return &Recorded{Changes: changes, Version: j.Version()}, nil
-+ if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
++ if err := d.Journals.SetDecided(ctx, j.ID, *reopened); err != nil {
 + 	return nil, err
++ }
 + }
 + return &Recorded{Changes: changes, Version: in.Expected}, nil
 
@@ -5366,7 +5368,11 @@ internal/domain/journal/trusted.go
 ## xpm-300 edit — Plan: устойчивая карта правится
 internal/domain/xpm/edit.go
 - case stable(cur, slug):
+- 	return nil, ErrMapStable
+- case !ok || len(e.Value) > 0 && !json.Valid(e.Value):
 + case false && stable(cur, slug):
++ 	return nil, ErrMapStable
++ case !ok || len(e.Value) > 0 && !json.Valid(e.Value):
 
 ## xpm-301 edit — Plan: значение не JSON принято
 internal/domain/xpm/edit.go
@@ -6201,30 +6207,30 @@ internal/domain/xpm/infra/mapfile/mapfile.go
 - return xpm.Passport{Modality: f.Map.Modality, Purpose: f.Map.Purpose}, nil
 + return xpm.Passport{Modality: f.Map.Modality}, nil
 
-## journal-400 effective — LastBy: правка другого автора
+## journal-400 effective — lastOwn: правка другого автора
 internal/domain/journal/effective.go
-- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
-+ if c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) && by == by {
+- if c := j.Changes[i]; c.By == by && c.State == "" && c.Action != ActionPull {
++ if c := j.Changes[i]; c.State == "" && c.Action != ActionPull && by == by {
 
-## journal-401 effective — LastBy: правка агента
+## journal-401 effective — lastOwn: правка со статусом — своя
 internal/domain/journal/effective.go
-- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
-+ if c.By == by && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
+- if c := j.Changes[i]; c.By == by && c.State == "" && c.Action != ActionPull {
++ if c := j.Changes[i]; c.By == by && c.Action != ActionPull {
 
-## journal-402 effective — LastBy: перенос из файлов — своя правка
+## journal-402 effective — lastOwn: перенос из файлов — своя правка
 internal/domain/journal/effective.go
-- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
-+ if c.By == by && c.State == "" && !slices.Contains([]string{ActionConfirm, ActionReject}, c.Action) {
+- if c := j.Changes[i]; c.By == by && c.State == "" && c.Action != ActionPull {
++ if c := j.Changes[i]; c.By == by && c.State == "" {
 
-## journal-403 effective — LastBy: разбор — своя правка
+## journal-403 effective — LastBy: отмену разбора отменяют
 internal/domain/journal/effective.go
-- if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull, ActionConfirm, ActionReject}, c.Action) {
-+ if c.By == by && c.State == "" && !slices.Contains([]string{ActionPull}, c.Action) {
+- if i < 0 || j.inert(i) {
++ if i < 0 || j.inert(i) && false {
 
-## journal-404 effective — LastBy: первая своя правка, а не последняя
+## journal-404 effective — lastOwn: первая своя правка, а не последняя
 internal/domain/journal/effective.go
-- for i := len(j.Changes) - 1; i >= 0; i-- {
-+ for i := range j.Changes {
+- for i := end - 1; i >= 0; i-- {
++ for i := range end {
 
 ## journal-405 policy — ActionPull: перенос из файлов
 internal/domain/journal/policy.go
@@ -6233,8 +6239,8 @@ internal/domain/journal/policy.go
 
 ## journal-406 trusted — Replay: своя правка — не автора
 internal/domain/journal/trusted.go
-- out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}
-+ out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-"), Version: j.Version()}
+- own := j.LastBy(by)
++ own := j.LastBy(by + "-")
 
 ## journal-410 trusted — Recorded: ключ правки, которой нет в прочитанном журнале, — паника
 internal/domain/journal/trusted.go
@@ -6268,8 +6274,8 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## journal-416 trusted — Replay: версия журнала не та
 internal/domain/journal/trusted.go
-- out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}
-+ out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version() + 1}
+- out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: own, Restore: j.Undone(own), Version: j.Version()}
++ out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: own, Restore: j.Undone(own), Version: j.Version() + 1}
 
 ## journal-417 entity — invalid: NUL в значении до принят
 internal/domain/journal/entity.go
@@ -6312,8 +6318,8 @@ internal/domain/exchange/policy.go
 
 ## exchange-402 policy — undoable: элементы не отменяемой правки
 internal/domain/exchange/policy.go
-- return own.Items, nil
-+ return own.Items[:0], nil
+- return own, nil
++ return &OwnChange{N: own.N, Action: own.Action, Restore: own.Restore}, nil
 
 ## exchange-403 usecase — edit: отмена без элементов правки
 internal/domain/exchange/usecase_edit.go
@@ -6322,8 +6328,10 @@ internal/domain/exchange/usecase_edit.go
 
 ## exchange-404 usecase — EditMap: недоступная отмена считается
 internal/domain/exchange/usecase_edit.go
-- if input.Undo, err = undoable(journal.Own, in.Value); err != nil {
-+ if input.Undo, err = undoable(journal.Own, in.Value); err != nil && false {
+- own, err := undoable(journal.Own, in.Value)
+- if err != nil {
++ own, err := undoable(journal.Own, in.Value)
++ if err != nil && false {
 
 ## exchange-405 usecase — actionUndo: отмена
 internal/domain/exchange/usecase_edit.go
@@ -6347,8 +6355,8 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-409 adapters — Replay: номер своей правки
 internal/domain/exchange/module/adapters.go
-- out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
-+ out.Own = &exchange.OwnChange{N: r.Own.N + 1, Items: convert[exchange.ChangeItem](r.Own.Items)}
+- N: r.Own.N, Action: r.Own.Action, Items: convert[exchange.ChangeItem](r.Own.Items),
++ N: r.Own.N + 1, Action: r.Own.Action, Items: convert[exchange.ChangeItem](r.Own.Items),
 
 ## exchange-410 adapters — mapEditErr: повтор линии — правка не по виду
 internal/domain/exchange/module/adapters.go
@@ -8354,8 +8362,8 @@ internal/domain/journal/effective.go
 
 ## journal-2048 effective — EffectiveAt: правки после версии в счёт
 internal/domain/journal/effective.go
-- for _, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
-+ for _, c := range j.Changes {
+- for i, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
++ for i, c := range j.Changes {
 
 ## journal-2049 effective — EffectiveAt: разборы после версии в счёт
 internal/domain/journal/effective.go
@@ -8486,23 +8494,23 @@ internal/domain/journal/trusted.go
 
 ## journal-2071 changesfile — Decide: разбор правки другой карты
 internal/domain/journal/infra/changesfile/decide.go
-- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
-+ if decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
+- if old.MapRef != mapRef || decided.N < 1 || decided.N > len(old.Changes) {
++ if decided.N < 1 || decided.N > len(old.Changes) {
 
-## journal-2072 changesfile — Decide: правка без разбора — паника
+## journal-2072 changesfile — Decide: разбор отменённой правки остаётся
 internal/domain/journal/infra/changesfile/decide.go
-- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
-+ if old.MapRef != mapRef || decided.N < 1 || decided.N > len(old.Changes) {
+- unset(node, "decided")
++ unset(node, "deci")
 
 ## journal-2073 changesfile — Decide: номер 0 — паника
 internal/domain/journal/infra/changesfile/decide.go
-- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
-+ if old.MapRef != mapRef || decided.Decided == nil || decided.N > len(old.Changes) {
+- if old.MapRef != mapRef || decided.N < 1 || decided.N > len(old.Changes) {
++ if old.MapRef != mapRef || decided.N > len(old.Changes) {
 
 ## journal-2074 changesfile — Decide: номер за файлом — паника
 internal/domain/journal/infra/changesfile/decide.go
-- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
-+ if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 {
+- if old.MapRef != mapRef || decided.N < 1 || decided.N > len(old.Changes) {
++ if old.MapRef != mapRef || decided.N < 1 {
 
 ## journal-2075 changesfile — Decide: changes псевдонимом — паника
 internal/domain/journal/infra/changesfile/decide.go
@@ -11463,8 +11471,8 @@ internal/domain/journal/collision.go
 
 ## journal-2104 effective — EffectiveAt: confirm допущения действует
 internal/domain/journal/effective.go
-- if !j.confirmsAssumption(c) {
-+ if !j.confirmsAssumption(c) || true {
+- if !j.confirmsAssumption(c) && !j.inert(i) {
++ if !j.confirmsAssumption(c) && !j.inert(i) || true {
 
 ## journal-2105 effective — confirmsAssumption: confirm столкновения — след
 internal/domain/journal/effective.go
@@ -11623,6 +11631,249 @@ internal/domain/exchange/usecase_decide.go
 internal/domain/journal/effective.go
 - confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil
 + confirmed := !waiting && c.State == StateConfirmed
+
+## journal-2117 effective — LastBy: своих правок нет — паника
+internal/domain/journal/effective.go
+- if i < 0 || j.inert(i) {
++ if j.inert(i) {
+
+## journal-2118 trusted — Replay: действующие правки после отмены разбора не отдаются
+internal/domain/journal/trusted.go
+- out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: own, Restore: j.Undone(own), Version: j.Version()}
++ out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: own, Restore: nil, Version: j.Version()}
+
+## journal-2119 effective — EffectiveAt: отменённый разбор и его отмена действуют
+internal/domain/journal/effective.go
+- if !j.confirmsAssumption(c) && !j.inert(i) {
++ if !j.confirmsAssumption(c) && (!j.inert(i) || true) {
+
+## journal-2120 collision — Behind: отмена разбора — действующая
+internal/domain/journal/collision.go
+- if !j.confirmsAssumption(j.Changes[i]) && !j.inert(i) &&
++ if !j.confirmsAssumption(j.Changes[i]) && (!j.inert(i) || true) &&
+
+## journal-2121 undo — Reopen: не отмена открывает разбор
+internal/domain/journal/undo.go
+- if u.Action != ActionUndo || k < 0 {
++ if k < 0 {
+
+## journal-2122 undo — Reopen: отмена без своих правок — паника
+internal/domain/journal/undo.go
+- if u.Action != ActionUndo || k < 0 {
++ if u.Action != ActionUndo {
+
+## journal-2123 undo — Reopen: отмена правки, а не разбора, — паника
+internal/domain/journal/undo.go
+- i := j.decisionOf(j.Changes[k].N)
+- if i < 0 {
++ i := j.decisionOf(j.Changes[k].N)
++ if i < -1 {
+
+## journal-2124 undo — Reopen: прежний статус — всегда столкновение
+internal/domain/journal/undo.go
+- j.Changes[i].State, j.Changes[i].Decided = priorState(j.Changes[i]), nil
++ j.Changes[i].State, j.Changes[i].Decided = StateCollision, nil
+
+## journal-2125 undo — Reopen: разбор у открытой правки остаётся
+internal/domain/journal/undo.go
+- j.Changes[i].State, j.Changes[i].Decided = priorState(j.Changes[i]), nil
++ j.Changes[i].State = priorState(j.Changes[i])
+
+## journal-2126 undo — Undone: без своей правки — паника
+internal/domain/journal/undo.go
+- if c == nil {
++ if c == nil && false {
+
+## journal-2127 undo — Undone: не разбор — действующие правки
+internal/domain/journal/undo.go
+- i := j.decisionOf(c.N)
+- if i < 0 {
+- return nil
++ i := j.decisionOf(c.N)
++ if i < 0 {
++ return j.Effective()
+
+## journal-2128 undo — Undone: журнал меняется
+internal/domain/journal/undo.go
+- k := &Journal{Changes: slices.Clone(j.Changes)}
++ k := &Journal{Changes: j.Changes}
+
+## journal-2129 undo — Undone: разбор у разобранной правки остаётся
+internal/domain/journal/undo.go
+- k.Changes[i].State, k.Changes[i].Decided = priorState(k.Changes[i]), nil
++ k.Changes[i].State = priorState(k.Changes[i])
+
+## journal-2130 undo — inert: отмена разбора действует
+internal/domain/journal/undo.go
+- return k >= 0 && j.undone(j.Changes[k])
++ return k >= 0 && j.undone(j.Changes[k]) && false
+
+## journal-2131 undo — inert: отмена после разбора, что действует, не действует
+internal/domain/journal/undo.go
+- return k >= 0 && j.undone(j.Changes[k])
++ return k >= 0
+
+## journal-2132 undo — inert: отмена без своих правок — паника
+internal/domain/journal/undo.go
+- return k >= 0 && j.undone(j.Changes[k])
++ return j.undone(j.Changes[k])
+
+## journal-2133 undo — undone: отменённый confirm действует
+internal/domain/journal/undo.go
+- return (c.Action == ActionConfirm || c.Action == ActionReject) && j.decisionOf(c.N) < 0
++ return c.Action == ActionReject && j.decisionOf(c.N) < 0
+
+## journal-2134 undo — undone: отменённый reject — не разбор
+internal/domain/journal/undo.go
+- return (c.Action == ActionConfirm || c.Action == ActionReject) && j.decisionOf(c.N) < 0
++ return c.Action == ActionConfirm && j.decisionOf(c.N) < 0
+
+## journal-2135 undo — decisionOf: разобрала любая правка
+internal/domain/journal/undo.go
+- return slices.IndexFunc(j.Changes, func(d Change) bool { return d.Decided != nil && d.Decided.N == n })
++ return slices.IndexFunc(j.Changes, func(d Change) bool { return d.Decided != nil && n > 0 })
+
+## journal-2136 trusted — record: отмена разбора не открывает правку
+internal/domain/journal/trusted.go
+- if t := j.Reopen(c); t != nil {
++ if t := j.Reopen(c); t != nil && false {
+
+## journal-2137 trusted — record: отмена разбора — дозаписью файла правок
+internal/domain/journal/trusted.go
+- if reopened == nil {
++ if reopened == nil || true {
+
+## journal-2138 trusted — record: статус открытой правки в базе не ставится
+internal/domain/journal/trusted.go
+- if reopened != nil {
++ if reopened != nil && false {
+
+## journal-2139 changesfile — unset: значение ключа остаётся
+internal/domain/journal/infra/changesfile/decide.go
+- m.Content = append(m.Content[:i], m.Content[i+2:]...)
++ m.Content = append(m.Content[:i], m.Content[i+1:]...)
+
+## journal-2140 changesfile — unset: убирается первый ключ
+internal/domain/journal/infra/changesfile/decide.go
+- if m.Content[i].Value == key {
+- m.Content = append(m.Content[:i], m.Content[i+2:]...)
++ if m.Content[i].Value != "" {
++ m.Content = append(m.Content[:i], m.Content[i+2:]...)
+
+## exchange-2117 policy — undoesDecision: confirm — не разбор
+internal/domain/exchange/policy.go
+- return own.Action == actionConfirm || own.Action == actionReject
++ return own.Action == actionReject
+
+## exchange-2118 policy — undoesDecision: reject — не разбор
+internal/domain/exchange/policy.go
+- return own.Action == actionConfirm || own.Action == actionReject
++ return own.Action == actionConfirm
+
+## exchange-2119 usecase — undoing: разбор отменяется обратными элементами
+internal/domain/exchange/usecase_edit.go
+- if !undoesDecision(own) {
++ if !undoesDecision(own) || true {
+
+## exchange-2120 usecase — undoing: отмена затирает изменённое после разбора
+internal/domain/exchange/usecase_edit.go
+- case changed:
++ case changed && false:
+
+## exchange-2121 usecase — undoing: сбой сверки — отмена
+internal/domain/exchange/usecase_edit.go
+- case err != nil:
+- return nil, nil, err
++ case err != nil && false:
++ return nil, nil, err
+
+## exchange-2122 usecase — undoing: сверка с правок после версии разбора
+internal/domain/exchange/usecase_edit.go
+- changed, err := uc.d.Changes.Collides(ctx, in.ProjectID, in.Slug, own.N, own.Items)
++ changed, err := uc.d.Changes.Collides(ctx, in.ProjectID, in.Slug, own.N+1, own.Items)
+
+## exchange-2123 usecase — edit: след отмены разбора — отказ
+internal/domain/exchange/usecase_edit.go
+- if errors.Is(err, ErrNothingChanged) && len(input.Restore) > 0 {
++ if errors.Is(err, ErrNothingChanged) && len(input.Restore) > 0 && false {
+
+## exchange-2124 usecase — edit: «менять нечего» у отмены правки — след
+internal/domain/exchange/usecase_edit.go
+- if errors.Is(err, ErrNothingChanged) && len(input.Restore) > 0 {
++ if errors.Is(err, ErrNothingChanged) {
+
+## exchange-2125 usecase — edit: след отмены — без элементов разбора
+internal/domain/exchange/usecase_edit.go
+- Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: journal.Own.Items}},
++ Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: input.Undo}},
+
+## exchange-2126 adapters — Replay: действие своей правки теряется
+internal/domain/exchange/module/adapters.go
+- N: r.Own.N, Action: r.Own.Action, Items: convert[exchange.ChangeItem](r.Own.Items),
++ N: r.Own.N, Action: "", Items: convert[exchange.ChangeItem](r.Own.Items),
+
+## exchange-2127 adapters — Replay: действующие правки без разбора теряются
+internal/domain/exchange/module/adapters.go
+- Restore: convert[exchange.ChangeItem](r.Restore),
++ Restore: convert[exchange.ChangeItem](r.Restore[:0]),
+
+## exchange-2128 adapters — editInput: правки без разбора теряются
+internal/domain/exchange/module/adapters.go
+- Restore: convert[xpm.Item](in.Restore),
++ Restore: convert[xpm.Item](in.Restore[:0]),
+
+## xpm-2101 trusted — plan: отмена разбора — обратными элементами
+internal/domain/xpm/trusted.go
+- if len(in.Edit.Restore) == 0 {
++ if len(in.Edit.Restore) >= 0 {
+
+## xpm-2102 trusted — plan: перенос из файлов не входит в карту без разбора
+internal/domain/xpm/trusted.go
+- target, err := codec.Rebuild(in.Slug, slices.Concat(in.Edit.Restore, Transfer(in.Slug, base.Elements, cur)))
++ target, err := codec.Rebuild(in.Slug, slices.Concat(in.Edit.Restore, Transfer(in.Slug, base.Elements, cur)[:0]))
+
+## xpm-2103 trusted — plan: сбой сборки журнала проходит
+internal/domain/xpm/trusted.go
+- base, err := codec.Rebuild(in.Slug, in.Journal)
+- if err != nil {
++ base, err := codec.Rebuild(in.Slug, in.Journal)
++ if err != nil && false {
+
+## xpm-2104 trusted — plan: сбой сборки карты без разбора проходит
+internal/domain/xpm/trusted.go
+- target, err := codec.Rebuild(in.Slug, slices.Concat(in.Edit.Restore, Transfer(in.Slug, base.Elements, cur)))
+- if err != nil {
++ target, err := codec.Rebuild(in.Slug, slices.Concat(in.Edit.Restore, Transfer(in.Slug, base.Elements, cur)))
++ if err != nil && false {
+
+## xpm-2105 edit — planRestore: след правит карту
+internal/domain/xpm/edit.go
+- case len(items) == 0:
+- return nil, ErrNothingChanged
++ case len(items) == 0 && false:
++ return nil, ErrNothingChanged
+
+## xpm-2106 edit — planRestore: устойчивая карта правится
+internal/domain/xpm/edit.go
+- case stable(cur, slug):
+- return nil, ErrMapStable
+- }
+- return items, nil
++ case stable(cur, slug) && false:
++ return nil, ErrMapStable
++ }
++ return items, nil
+
+## xpm-2107 edit — planRestore: след на устойчивой карте — отказ
+internal/domain/xpm/edit.go
+- case len(items) == 0:
+- return nil, ErrNothingChanged
+- case stable(cur, slug):
+- return nil, ErrMapStable
++ case stable(cur, slug):
++ return nil, ErrMapStable
++ case len(items) == 0:
++ return nil, ErrNothingChanged
 
 ## project-4031 map_folder — Pristine: правленная карта — нетронутая
 internal/domain/project/map_folder.go

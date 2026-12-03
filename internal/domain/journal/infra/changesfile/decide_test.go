@@ -91,13 +91,39 @@ func TestDecide_FlowList(t *testing.T) {
 	require.Equal(t, []journal.Change{decided, confirm}, doc.Changes)
 }
 
-// Разобрать в файле нечего — ErrInvalidJournal: файл не YAML или не по схеме, чужая карта, у правки нет разбора, номера
-// нет в файле, список правок или правка — псевдоним, правку разбора писатель не пишет.
+// Отмена разбора возвращает правке прежний статус и убирает её разбор: ключа decided в файле нет, где бы он ни стоял,
+// отмена — в конце.
+func TestDecide_Reopen(t *testing.T) {
+	t.Parallel()
+	codec := changesfile.New()
+	old, err := codec.Parse([]byte(base))
+	require.NoError(t, err)
+	reopened := old.Changes[1]
+	reopened.State, reopened.Decided = journal.StateAssumed, nil
+	undo := journal.Change{
+		N: 4, At: "2026-11-29T16:05:00Z", By: "аналитик студии", Action: journal.ActionUndo, Refs: old.Changes[2].Refs,
+		Items: old.Changes[2].Items,
+	}
+
+	decided := "    decided: {by: аналитик студии, at: \"2026-11-29T15:00:00Z\", n: 3}\n"
+	early := strings.Replace(strings.Replace(base, decided, "", 1), "    by: агент\n", "    by: агент\n"+decided, 1)
+
+	for _, src := range []string{base, early} {
+		got, err := codec.Decide([]byte(src), "xpm:map:clinic", reopened, []journal.Change{undo})
+
+		require.NoError(t, err)
+		doc, err := codec.Parse(got)
+		require.NoError(t, err)
+		require.Equal(t, []journal.Change{old.Changes[0], reopened, old.Changes[2], undo}, doc.Changes, "no decided key is left")
+	}
+}
+
+// Разобрать в файле нечего — ErrInvalidJournal: файл не YAML или не по схеме, чужая карта, номера нет в файле, список
+// правок или правка — псевдоним, правку разбора писатель не пишет.
 func TestDecide_Invalid(t *testing.T) {
 	t.Parallel()
 	_, decided, reject := rejected(t)
-	undecided, zero, beyond, second := decided, decided, decided, decided
-	undecided.Decided = nil
+	zero, beyond, second := decided, decided, decided
 	zero.N, beyond.N, second.N = 0, 5, 2
 	aliased := "context: 1\nmap: xpm:map:clinic\nchanges:\n  - n: 1\n    at: \"2026-11-29T14:05:00+03:00\"\n    by: Врач\n" +
 		"    action: rename\n    items:\n      - ref: xpm:point:clinic/1\n        op: добавление\n" +
@@ -123,7 +149,6 @@ func TestDecide_Invalid(t *testing.T) {
 		{"not YAML", "a: [\n", "xpm:map:clinic", decided, nil},
 		{"not a changes file", "context: 1\nmap: xpm:map:clinic\n", "xpm:map:clinic", decided, nil},
 		{"another map", base + collided, "xpm:map:other", decided, nil},
-		{"not decided", base + collided, "xpm:map:clinic", undecided, nil},
 		{"no change zero", base + collided, "xpm:map:clinic", zero, nil},
 		{"no such change", base + collided, "xpm:map:clinic", beyond, nil},
 		{"a change by alias", aliased, "xpm:map:clinic", second, nil},

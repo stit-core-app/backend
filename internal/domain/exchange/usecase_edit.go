@@ -151,7 +151,11 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (
 	expected := in.Expected
 	switch {
 	case in.Action == actionUndo:
-		if input.Undo, err = undoable(journal.Own, in.Value); err != nil {
+		own, err := undoable(journal.Own, in.Value)
+		if err != nil {
+			return nil, err
+		}
+		if input.Undo, input.Restore, err = uc.undoing(ctx, in, own); err != nil {
 			return nil, err
 		}
 		// Отмена сверяет свои элементы с картой сейчас и столкновением не ложится.
@@ -171,6 +175,13 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (
 		}
 	}
 	edit, err := uc.d.Editor.EditMap(ctx, input)
+	if errors.Is(err, ErrNothingChanged) && len(input.Restore) > 0 {
+		// Разбор карту не менял — его отмена тоже след: элементы разбора как есть, карта в базе та же.
+		return uc.d.Changes.Record(ctx, RecordInput{
+			ProjectID: in.ProjectID, Slug: in.Slug, Expected: expected, RequestID: in.RequestID, Hash: hash,
+			Drafts: []Draft{{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: journal.Own.Items}},
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +203,22 @@ func (uc *Usecase) edit(ctx context.Context, in EditMapInput, by, hash string) (
 		return nil, err
 	}
 	return out, nil
+}
+
+// undoing — что отменяет отмена own: у правки — её элементы, у разбора — действующие правки без него (Restore), если
+// его элементы не меняли после него, иначе ErrElementChanged: отмена затёрла бы позднее изменение.
+func (uc *Usecase) undoing(ctx context.Context, in EditMapInput, own *OwnChange) ([]ChangeItem, []ChangeItem, error) {
+	if !undoesDecision(own) {
+		return own.Items, nil, nil
+	}
+	changed, err := uc.d.Changes.Collides(ctx, in.ProjectID, in.Slug, own.N, own.Items)
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case changed:
+		return nil, nil, ErrElementChanged
+	}
+	return nil, own.Restore, nil
 }
 
 // collide — правка, посчитанная на виде автора, ложится в журнал столкновением: на карту она не встаёт, карта в базе

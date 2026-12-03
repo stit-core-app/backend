@@ -394,7 +394,7 @@ type EditMapOutput struct {
 
 // MapEditInput — действие над картой из базы и журнал для сборки карты: элементы действующих правок по порядку и
 // адреса всех элементов журнала; View — элементы карты, какой её видел автор; Incoming — элементы подтверждаемого
-// столкновения.
+// столкновения; Restore — у отмены разбора элементы действующих правок без него: карта встаёт на собранную из них.
 type MapEditInput struct {
 	ProjectID string
 	Slug      string
@@ -407,6 +407,7 @@ type MapEditInput struct {
 	Taken     []string
 	View      []ChangeItem
 	Incoming  []ChangeItem
+	Restore   []ChangeItem
 }
 
 // MapEdit — правка карты: перенос из файлов перед ней (пусто — журнал объяснял карту), её элементы, файл карты после
@@ -429,10 +430,13 @@ type Replay struct {
 	View    []ChangeItem
 }
 
-// OwnChange — своя правка: номер и элементы — их отменяет отмена.
+// OwnChange — своя правка: номер, действие и элементы — их отменяет отмена. У разбора (confirm, reject) Restore —
+// элементы действующих правок после его отмены: разобранная им правка снова неразобранная.
 type OwnChange struct {
-	N     int
-	Items []ChangeItem
+	N       int
+	Action  string
+	Items   []ChangeItem
+	Restore []ChangeItem
 }
 
 // Draft — правка к записи в журнал: время по RFC 3339, подпись, действие и элементы.

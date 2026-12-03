@@ -47,7 +47,7 @@ func (j *Journal) Collides(items []Item, expected int) bool {
 // перенос из файлов тоже; nil — его не меняла ни одна.
 func (j *Journal) Behind(it Item) *Change {
 	for i := len(j.Changes) - 1; i >= 0; i-- {
-		if !j.confirmsAssumption(j.Changes[i]) &&
+		if !j.confirmsAssumption(j.Changes[i]) && !j.inert(i) &&
 			slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
 			c := j.Changes[i]
 			return &c

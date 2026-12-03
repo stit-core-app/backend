@@ -269,6 +269,27 @@ func TestMapsAdapter_EditMap_Undo(t *testing.T) {
 	}}, got.Items)
 }
 
+// Отмена разбора через xpm.Trusted: действующие правки без разбора — в типах xpm, ответ — элементы, которые ставят по
+// ним карту.
+func TestMapsAdapter_EditMap_Restore(t *testing.T) {
+	t.Parallel()
+	repo := xpmmocks.NewMockMapRepository(t)
+	a := newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()}))
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: []byte(tiny)}, nil).Once()
+
+	got, err := a.EditMap(context.Background(), exchange.MapEditInput{
+		ProjectID: "p1", Slug: "clinic", Action: "undo", Ref: "xpm:map:clinic", Value: json.RawMessage(`2`),
+		Restore: []exchange.ChangeItem{{
+			Ref: "xpm:point:clinic/1", Op: "добавление", After: json.RawMessage(`{"id":"1","type":"point","lane":"patient","name":"Звонок в клинику"}`),
+		}},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []exchange.ChangeItem{{
+		Ref: "xpm:point:clinic/1", Field: "name", Op: "изменение", Before: json.RawMessage(`"Звонок"`), After: json.RawMessage(`"Звонок в клинику"`),
+	}}, got.Items)
+}
+
 // Каждая ошибка EditMap и SaveMap — свой sentinel exchange; почему карта не по схеме и кто ссылается — в тексте для
 // лога; сбой — как есть.
 func TestMapsAdapter_EditErrors(t *testing.T) {
@@ -308,6 +329,32 @@ func TestMapsAdapter_EditErrors(t *testing.T) {
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 }
 
+// Своя последняя правка — разбор: действие и действующие правки после его отмены — в типах exchange.
+func TestJournalsAdapter_Replay_OwnDecision(t *testing.T) {
+	t.Parallel()
+	a, repo, _ := newJournalsPorts(t)
+	incoming := journal.Item{Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"a"`), After: json.RawMessage(`"b"`)}
+	added := journal.Item{Ref: "xpm:point:clinic/1", Op: journal.OpAdd, After: json.RawMessage(`{"id":"1","name":"a"}`)}
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&journal.Journal{ID: "j1", Slug: "clinic", Changes: []journal.Change{
+		{N: 1, At: "2026-01-01T12:00:00Z", By: "агент", Action: "pull", Refs: []string{added.Ref}, Items: []journal.Item{added}},
+		{
+			N: 2, At: "2026-01-01T12:01:00Z", By: "Врач", Action: "edit", Refs: []string{incoming.Ref}, Items: []journal.Item{incoming},
+			State: journal.StateConfirmed, Decided: &journal.Decision{N: 3, By: "Аналитик", At: "2026-01-01T12:02:00Z"},
+		},
+		{N: 3, At: "2026-01-01T12:02:00Z", By: "Аналитик", Action: "confirm", Refs: []string{incoming.Ref}, Items: []journal.Item{incoming}},
+	}}, nil).Once()
+
+	got, err := a.Replay(context.Background(), "p1", "clinic", "Аналитик", 3)
+
+	require.NoError(t, err)
+	pulled := exchange.ChangeItem{Ref: added.Ref, Op: "добавление", After: added.After}
+	confirmed := exchange.ChangeItem{Ref: incoming.Ref, Field: "name", Op: "изменение", Before: incoming.Before, After: incoming.After}
+	require.Equal(t, &exchange.OwnChange{
+		N: 3, Action: "confirm", Items: []exchange.ChangeItem{confirmed}, Restore: []exchange.ChangeItem{pulled},
+	}, got.Own)
+	require.Equal(t, []exchange.ChangeItem{pulled, confirmed}, got.Items)
+}
+
 // Журнал на запись через journal.Trusted: элементы действующих правок, адреса журнала и своя последняя правка, правка
 // по ключу запроса (нет — nil) и записанные правки — в типах exchange, ответ — последняя.
 func TestJournalsAdapter_Write(t *testing.T) {
@@ -337,7 +384,8 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	require.NoError(t, err)
 	item := exchange.ChangeItem{Ref: rename.Ref, Field: "name", Op: "изменение", Before: rename.Before, After: rename.After}
 	require.Equal(t, &exchange.Replay{
-		Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref}, Own: &exchange.OwnChange{N: 1, Items: []exchange.ChangeItem{item}},
+		Items: []exchange.ChangeItem{item}, Refs: []string{rename.Ref},
+		Own:     &exchange.OwnChange{N: 1, Action: "edit", Items: []exchange.ChangeItem{item}, Restore: []exchange.ChangeItem{}},
 		Version: 1,
 	}, replay)
 	done, err := a.Recorded(ctx, "p1", "clinic", "r1", "h1")

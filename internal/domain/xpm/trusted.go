@@ -126,7 +126,7 @@ func (t *Trusted) EditMap(ctx context.Context, in EditMapInput) (*Edited, error)
 	if err != nil {
 		return nil, err
 	}
-	items, err := Plan(in.Slug, cur, in.Taken, in.Edit)
+	items, err := plan(t.d.Codec, in, cur)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +143,23 @@ func (t *Trusted) EditMap(ctx context.Context, in EditMapInput) (*Edited, error)
 		return nil, err
 	}
 	return &Edited{Pull: pull, Items: items, Map: edited}, nil
+}
+
+// plan — элементы правки in на карте cur. Отмена разбора ставит карту на собранную из действующих правок без него с
+// тем же переносом из файлов: так карта сходится с журналом, где разбор и его отмена карту не ведут.
+func plan(codec MapCodec, in EditMapInput, cur Elements) ([]Item, error) {
+	if len(in.Edit.Restore) == 0 {
+		return Plan(in.Slug, cur, in.Taken, in.Edit)
+	}
+	base, err := codec.Rebuild(in.Slug, in.Journal)
+	if err != nil {
+		return nil, err
+	}
+	target, err := codec.Rebuild(in.Slug, slices.Concat(in.Edit.Restore, Transfer(in.Slug, base.Elements, cur)))
+	if err != nil {
+		return nil, err
+	}
+	return planRestore(in.Slug, cur, target.Elements)
 }
 
 // explained — перенос карты cur от собранной из журнала in; журнал с переносом и элементами правки объясняет карту

@@ -380,7 +380,7 @@ func editInput(in exchange.MapEditInput) xpm.EditMapInput {
 		ProjectID: in.ProjectID, Slug: in.Slug, Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
 		View: convert[xpm.Item](in.View), Edit: xpm.Edit{
 			Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value, Undo: convert[xpm.Item](in.Undo),
-			Incoming: convert[xpm.Item](in.Incoming),
+			Incoming: convert[xpm.Item](in.Incoming), Restore: convert[xpm.Item](in.Restore),
 		},
 	}
 }
@@ -617,7 +617,10 @@ func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug, by string
 		out.View = convert[exchange.ChangeItem](r.View)
 	}
 	if r.Own != nil {
-		out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
+		out.Own = &exchange.OwnChange{
+			N: r.Own.N, Action: r.Own.Action, Items: convert[exchange.ChangeItem](r.Own.Items),
+			Restore: convert[exchange.ChangeItem](r.Restore),
+		}
 	}
 	return out, nil
 }

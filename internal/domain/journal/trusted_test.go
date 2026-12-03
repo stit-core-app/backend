@@ -286,6 +286,24 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.Record(context.Background(), recordInput(5))
 			return err
 		}},
+		{"Record", []error{journal.ErrInvalidJournal, journal.ErrFormatVersionMismatch}, func(t *testing.T, outcome error) error {
+			tr, repo, codec := newTrusted(t)
+			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
+			codec.EXPECT().Decide(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, outcome).Once()
+			_, err := tr.Record(context.Background(), undoInput())
+			return err
+		}},
+		{"Record", []error{infra}, func(t *testing.T, outcome error) error {
+			tr, repo, codec := newTrusted(t)
+			repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(stored(t), nil).Once()
+			repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
+			codec.EXPECT().Decide(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return([]byte("x"), nil).Once()
+			repo.EXPECT().Append(mock.Anything, mock.Anything, mock.Anything, "r1", "h1").Return(nil).Once()
+			repo.EXPECT().SetDecided(mock.Anything, "j1", mock.Anything).Return(outcome).Once()
+			_, err := tr.Record(context.Background(), undoInput())
+			return err
+		}},
 		{"Replay", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
@@ -448,6 +466,38 @@ func TestTrusted_Record(t *testing.T) {
 	require.Equal(t, &journal.Recorded{Changes: []journal.Change{pull, edit}, Version: 7}, got)
 }
 
+// undoInput — отмена аналитиком студии своей последней правки журнала stored — confirm допущения агента 2.
+func undoInput() journal.RecordInput {
+	return journal.RecordInput{ProjectID: "p1", Slug: "clinic", Expected: 5, RequestID: "r1", Hash: "h1", Drafts: []journal.Draft{
+		{At: "2026-12-02T12:00:00Z", By: "аналитик студии", Action: "undo", Items: []journal.Item{{
+			Ref: "xpm:point:clinic/2", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"после"`), After: json.RawMessage(`"до"`),
+		}}},
+	}}
+}
+
+// Отмена своего разбора возвращает разобранную правку к прежнему статусу: в файле правок — с отменой в конце, в базе —
+// статусом без разбора, в той же транзакции.
+func TestTrusted_Record_Reopen(t *testing.T) {
+	t.Parallel()
+	tr, repo, codec := newTrusted(t)
+	in := undoInput()
+	undo := journal.Change{N: 6, At: in.Drafts[0].At, By: "аналитик студии", Action: "undo", Refs: []string{"xpm:point:clinic/2"}, Items: in.Drafts[0].Items}
+	reopened := stored(t).Changes[1]
+	reopened.State, reopened.Decided = journal.StateAssumed, nil
+	repo.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(stored(t), nil).Once()
+	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r1").Return(0, "", journal.ErrNotFound).Once()
+	codec.EXPECT().Decide([]byte("context: 1\n"), "xpm:map:clinic", reopened, []journal.Change{undo}).Return([]byte("reopened"), nil).Once()
+	repo.EXPECT().Append(mock.MatchedBy(pgkit.InTx), mock.MatchedBy(func(j *journal.Journal) bool {
+		return string(j.Source) == "reopened" && j.Version() == 6 && j.Changes[1].State == journal.StateAssumed
+	}), []journal.Change{undo}, "r1", "h1").Return(nil).Once()
+	repo.EXPECT().SetDecided(mock.MatchedBy(pgkit.InTx), "j1", reopened).Return(nil).Once()
+
+	got, err := tr.Record(context.Background(), in)
+
+	require.NoError(t, err)
+	require.Equal(t, &journal.Recorded{Changes: []journal.Change{undo}, Version: 6}, got)
+}
+
 // Повтор ключа запроса отдаёт записанную по нему правку и версию сразу после неё, без новой записи.
 func TestTrusted_Record_Replayed(t *testing.T) {
 	t.Parallel()
@@ -565,6 +615,23 @@ func TestTrusted_Replay(t *testing.T) {
 		Own:     &legacy().Changes[1],
 		Version: 2,
 	}, got)
+}
+
+// Своя последняя правка — разбор: журнал отдаёт и действующие правки после его отмены — допущение агента снова
+// неразобранное, confirm карту не ведёт.
+func TestTrusted_Replay_OwnDecision(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	j := stored(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(j, nil).Once()
+
+	got, err := tr.Replay(context.Background(), "p1", "clinic", "аналитик студии", 5)
+
+	require.NoError(t, err)
+	require.Equal(t, &j.Changes[2], got.Own)
+	require.Equal(t, []journal.Item{j.Changes[0].Items[0], j.Changes[1].Items[0], j.Changes[1].Items[1], j.Changes[3].Items[0]},
+		got.Restore)
+	require.Equal(t, got.Items, got.Restore, "the confirm of an assumption without removals and claims changed nothing")
 }
 
 // Своя правка из базы без элементов берёт их из файла правок: отмена обращает то, что правка сделала.

@@ -114,7 +114,8 @@ func (t *Trusted) Replay(ctx context.Context, projectID, slug, by string, at int
 	if err != nil {
 		return nil, err
 	}
-	out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}
+	own := j.LastBy(by)
+	out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: own, Restore: j.Undone(own), Version: j.Version()}
 	if at >= 0 && at < j.Version() {
 		out.View = j.EffectiveAt(at)
 		for _, c := range j.Changes[at:] {
@@ -218,6 +219,7 @@ func replayOf(c Change, stored, hash string) (*Recorded, error) {
 }
 
 // record — правки in в журнал под замком строки: повтор ключа, сверка версии, правки по порядку, дозапись файла.
+// Отмена разбора возвращает разобранную правку к прежнему статусу в файле правок и в базе.
 func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, error) {
 	if len(in.Drafts) == 0 {
 		return nil, ErrInvalidChange
@@ -236,18 +238,32 @@ func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, erro
 		return nil, ErrVersionAhead
 	}
 	changes := make([]Change, 0, len(in.Drafts))
+	var reopened *Change
 	for _, draft := range in.Drafts {
 		c, err := j.Record(draft, in.Expected)
 		if err != nil {
 			return nil, err
 		}
+		if t := j.Reopen(c); t != nil {
+			reopened = t
+		}
 		changes = append(changes, c)
 	}
-	if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+	if reopened == nil {
+		j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes)
+	} else {
+		j.Source, err = d.Codec.Decide(j.Source, j.Ref(), *reopened, changes)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
 		return nil, err
+	}
+	if reopened != nil {
+		if err := d.Journals.SetDecided(ctx, j.ID, *reopened); err != nil {
+			return nil, err
+		}
 	}
 	return &Recorded{Changes: changes, Version: j.Version()}, nil
 }

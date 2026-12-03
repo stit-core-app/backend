@@ -20,8 +20,9 @@ func item(ref, field, op string) journal.Item {
 	return it
 }
 
-// Действуют правки человека и переноса, правки агента — подтверждённые и неразобранные — и confirm; не действуют
-// столкновение, отклонённая правка и reject, а у неразобранной правки агента — удаление элемента, не поля.
+// Действуют правки человека и переноса, правки агента — подтверждённые и неразобранные — и confirm столкновения; не
+// действуют столкновение, отклонённая правка, reject и confirm допущения — след, а у неразобранной правки агента —
+// удаление элемента, не поля.
 func TestJournal_Effective(t *testing.T) {
 	t.Parallel()
 	pull := []journal.Item{item("xpm:point:s/1", "", journal.OpAdd), item("xpm:point:s/2", "", journal.OpAdd)}
@@ -32,55 +33,21 @@ func TestJournal_Effective(t *testing.T) {
 		item("xpm:point:s/1", "role", journal.OpRemove),
 	}
 	j := &journal.Journal{Changes: []journal.Change{
-		{N: 1, Action: "pull", Items: pull},
-		{N: 2, Action: "rename", State: journal.StateConfirmed, Items: agent},
-		{N: 3, Action: "confirm", Items: confirm},
-		{N: 4, Action: "add-node", State: journal.StateRejected, Items: []journal.Item{item("xpm:point:s/4", "", journal.OpAdd)}},
-		{N: 5, Action: "reject", Items: []journal.Item{item("xpm:point:s/4", "", journal.OpRemove)}},
-		{N: 6, Action: "remove-node", State: journal.StateAssumed, Items: pending},
-		{N: 7, Action: "rename", State: journal.StateCollision, Items: []journal.Item{item("xpm:point:s/1", "name", journal.OpChange)}},
+		change(1, "агент", "pull", "", pull...),
+		resolvedAs(change(2, "агент", "rename", "", agent...), journal.StateConfirmed, 3, ""),
+		change(3, "Аналитик", "confirm", "", agent...),
+		resolvedAs(change(4, "Врач", "edit", "", confirm...), journal.StateConfirmed, 5, ""),
+		change(5, "Аналитик", "confirm", "", confirm...),
+		resolvedAs(change(6, "агент", "add-node", "", item("xpm:point:s/4", "", journal.OpAdd)), journal.StateRejected, 7, ""),
+		change(7, "Аналитик", "reject", "", item("xpm:point:s/4", "", journal.OpRemove)),
+		change(8, "агент", "remove-node", journal.StateAssumed, pending...),
+		change(9, "Аналитик", "rename", journal.StateCollision, item("xpm:point:s/1", "name", journal.OpChange)),
 	}}
 
 	got := j.Effective()
 
 	require.Equal(t, []journal.Item{pull[0], pull[1], agent[0], agent[1], confirm[0], pending[1], pending[2]}, got)
 	require.Empty(t, (&journal.Journal{}).Effective())
-}
-
-// Последняя правка автора — его правка без статуса: отмена тоже; перенос из файлов, разбор, правки агента и других
-// людей — не его. Своих правок нет — nil.
-func TestJournal_LastBy(t *testing.T) {
-	t.Parallel()
-	own := journal.Change{N: 2, By: "Аналитик", Action: "edit", Items: []journal.Item{item("xpm:point:s/1", "name", journal.OpChange)}}
-	undo := journal.Change{N: 3, By: "Аналитик", Action: "undo", Items: []journal.Item{item("xpm:point:s/1", "name", journal.OpChange)}}
-	later := []journal.Change{
-		{N: 4, By: "Аналитик", Action: "pull"},
-		{N: 5, By: "Аналитик", Action: "confirm"},
-		{N: 6, By: "Аналитик", Action: "reject"},
-		{N: 7, By: "Аналитик", Action: "edit", State: journal.StateAssumed},
-		{N: 8, By: "Врач", Action: "edit"},
-	}
-	tests := []struct {
-		name    string
-		changes []journal.Change
-		by      string
-		want    *journal.Change
-	}{
-		{"the last own edit", append([]journal.Change{{N: 1, By: "Аналитик", Action: "add"}, own}, later...), "Аналитик", &own},
-		{"an undo is an edit too", append([]journal.Change{own, undo}, later...), "Аналитик", &undo},
-		{"another author", append([]journal.Change{own}, later...), "Врач", &later[4]},
-		{"no own edits", later[:4], "Аналитик", nil},
-		{"an empty journal", nil, "Аналитик", nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := (&journal.Journal{Changes: tc.changes}).LastBy(tc.by)
-
-			require.Equal(t, tc.want, got)
-		})
-	}
 }
 
 // Допущение, подтверждённое до версии, действует с формулировками допущения, подтверждёнными разбором: состояние, подпись

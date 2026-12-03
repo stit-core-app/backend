@@ -28,6 +28,9 @@ const (
 // ActionPull — перенос из файлов: правка без статуса, подпись и время — из отметки загрузки.
 const ActionPull = "pull"
 
+// ActionUndo — отмена своей последней правки человеком, в том числе разбора.
+const ActionUndo = "undo"
+
 // agentAuthor — подпись правок агента: из допущения разбирают только их.
 const agentAuthor = "агент"
 

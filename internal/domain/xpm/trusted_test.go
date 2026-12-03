@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -464,6 +465,82 @@ func TestTrusted_EditMap_NotExplained(t *testing.T) {
 			tc.arrange(codec)
 
 			got, err := tr.EditMap(context.Background(), editInput(rename()))
+
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, got)
+		})
+	}
+}
+
+// Отмена разбора на настоящем разборе: карта встаёт на собранную из действующих правок без разбора — элементы правки
+// ставят её значения; переноса нет, журнал объяснял карту. Ставить нечего — ErrNothingChanged: отмена — след.
+func TestTrusted_EditMap_Restore(t *testing.T) {
+	t.Parallel()
+	src, cur := clinic(t)
+	repo := mocks.NewMockMapRepository(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: src}, nil).Twice()
+	tr := xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()})
+	journal := xpm.Transfer("clinic", xpm.Elements{Values: map[string]json.RawMessage{}}, cur)
+	ref := cur.Refs[slices.IndexFunc(cur.Refs, func(r string) bool { return strings.HasPrefix(r, "xpm:point:clinic/") })]
+	renamed := slices.Concat(journal, []xpm.Item{{Ref: ref, Field: "name", Op: xpm.OpChange, Before: raw(`"до"`), After: raw(`"До разбора"`)}})
+	undo := func(restore []xpm.Item) xpm.EditMapInput {
+		return xpm.EditMapInput{ProjectID: "p1", Slug: "clinic", Journal: journal, Edit: xpm.Edit{
+			Action: xpm.ActionUndo, Ref: "xpm:map:clinic", Value: raw(`5`), Restore: restore,
+		}}
+	}
+
+	got, err := tr.EditMap(context.Background(), undo(renamed))
+
+	require.NoError(t, err)
+	require.Empty(t, got.Pull, "the journal explained the map")
+	var was struct{ Name json.RawMessage }
+	require.NoError(t, json.Unmarshal(cur.Values[ref], &was))
+	require.Equal(t, []xpm.Item{{Ref: ref, Field: "name", Op: xpm.OpChange, Before: was.Name, After: raw(`"До разбора"`)}}, got.Items)
+	require.Contains(t, string(got.Map.Source), "name: До разбора\n")
+	_, err = tr.EditMap(context.Background(), undo(journal))
+	require.ErrorIs(t, err, xpm.ErrNothingChanged)
+}
+
+// Отмена разбора не собирается: сбой сборки журнала или правок без разбора — как есть; устойчивую карту не правят и
+// отменой, а след на ней — тот же след: карту он не меняет.
+func TestTrusted_EditMap_RestoreFails(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("map tree: broken")
+	journal := []xpm.Item{{Ref: "xpm:map:clinic", Op: xpm.OpAdd}}
+	restore := []xpm.Item{{Ref: "xpm:point:clinic/1", Op: xpm.OpRemove}}
+	stable := planElements(xpm.ErrMapStable)
+	tests := []struct {
+		name    string
+		cur     xpm.Elements
+		arrange func(codec *mocks.MockMapCodec)
+		want    error
+	}{
+		{"the journal does not rebuild", onePoint(), func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", journal).Return(xpm.Rebuilt{}, failure).Once()
+		}, failure},
+		{"the restore does not rebuild", onePoint(), func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", journal).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+			codec.EXPECT().Rebuild("clinic", restore).Return(xpm.Rebuilt{}, failure).Once()
+		}, failure},
+		{"the map is stable", stable, func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", journal).Return(xpm.Rebuilt{Elements: stable}, nil).Once()
+			codec.EXPECT().Rebuild("clinic", restore).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+		}, xpm.ErrMapStable},
+		{"a trace on a stable map", stable, func(codec *mocks.MockMapCodec) {
+			codec.EXPECT().Rebuild("clinic", journal).Return(xpm.Rebuilt{Elements: stable}, nil).Once()
+			codec.EXPECT().Rebuild("clinic", restore).Return(xpm.Rebuilt{Elements: stable}, nil).Once()
+		}, xpm.ErrNothingChanged},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(tc.cur, nil).Once()
+			tc.arrange(codec)
+
+			got, err := tr.EditMap(context.Background(), xpm.EditMapInput{
+				ProjectID: "p1", Slug: "clinic", Journal: journal, Edit: xpm.Edit{Action: xpm.ActionUndo, Ref: "xpm:map:clinic", Restore: restore},
+			})
 
 			require.ErrorIs(t, err, tc.want)
 			require.Nil(t, got)

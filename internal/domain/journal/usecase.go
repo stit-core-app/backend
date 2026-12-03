@@ -36,7 +36,8 @@ type JournalCodec interface {
 	// правок — последний ключ файла, иначе файл переписывается в виде писателя файлов слоя; source nil — файла нет.
 	// Файл не по схеме — ошибки Parse.
 	Append(source []byte, mapRef string, changes []Change) ([]byte, error)
-	// Decide — файл правок карты mapRef после разбора: у правки decided — её статус и разбор, правки changes — в конце.
+	// Decide — файл правок карты mapRef после разбора или его отмены: у правки decided — её статус и разбор, как в
+	// журнале (разбора нет — ключа decided нет), правки changes — в конце.
 	// Файл не по схеме — ошибки Parse.
 	Decide(source []byte, mapRef string, decided Change, changes []Change) ([]byte, error)
 }

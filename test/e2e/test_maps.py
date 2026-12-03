@@ -11,6 +11,7 @@ import subprocess
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlencode
 
 import pytest
@@ -661,3 +662,53 @@ def test_decide_assumption(admin: Api) -> None:
     final = admin.expect("GET", path, expected=200).json()["data"]
     assert final["pending"] == [] and "Записаться онлайн" in final["source"]
     assert "Записаться по телефону" not in final["source"]
+
+
+@pytest.mark.e2e
+def test_undo_decision(admin: Api) -> None:
+    """Отмена своего ответа на допущение агента: допущение снова неразобранное, карта — с его
+    значением, и его разбирают заново; confirm, который карту не менял, отменяется следом;
+    отмену ответа не отменяют."""
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic"
+
+    def decide(n: int, decision: str) -> int:
+        seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
+        body = {"decision": decision, "seen_load": seen, "request_id": str(uuid.uuid4())}
+        done = admin.expect("POST", f"{path}/changes/{n}/decision", json=body, expected=200)
+        return int(done.json()["data"]["n"])
+
+    def undo(n: int, expected: int) -> Any:
+        view = admin.expect("GET", path, expected=200).json()["data"]
+        body = {
+            "action": "undo",
+            "target": {"ref": "xpm:map:clinic"},
+            "value": n,
+            "expected_version": view["version"],
+            "seen_load": view["folder"]["loaded"]["at"],
+            "request_id": str(uuid.uuid4()),
+        }
+        return admin.expect("POST", f"{path}/changes", json=body, expected=expected).json()
+
+    n = agent_rename(admin, path, "Записаться через приложение")
+    undone = undo(decide(n, "confirm"), 200)["data"]
+    assert [it["after"] for it in undone["items"]] == ["Записаться через приложение"], "a trace"
+    view = admin.expect("GET", path, expected=200).json()["data"]
+    assert [(c["n"], c["state"]) for c in view["pending"]] == [(n, "допущение")]
+    assert "Записаться через приложение" in view["source"]
+    refused = undo(int(undone["n"]), 409)
+    assert refused["code"] == "EXCHANGE_UNDO_UNAVAILABLE"
+
+    rejected = decide(n, "reject")
+    source = admin.expect("GET", path, expected=200).json()["data"]["source"]
+    assert "Записаться через приложение" not in source
+    [back] = undo(rejected, 200)["data"]["items"]
+    assert back["after"] == "Записаться через приложение", "the value of the agent is back"
+    final = admin.expect("GET", path, expected=200).json()["data"]
+    assert [(c["n"], c["state"]) for c in final["pending"]] == [(n, "допущение")]
+    assert "Записаться через приложение" in final["source"]
+    assert final["folder"]["sync"] == "ok", "the files caught up with the base"
+    decide(n, "confirm")
+    decided = admin.expect("GET", path, expected=200).json()["data"]
+    assert decided["pending"] == [], "the reopened assumption is decided again"
