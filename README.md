@@ -4,94 +4,112 @@
 
 ### Бэкенд stit-core-app — приложения для карт методов stit
 
-Один кабинет, в котором смотрят и правят карты методов stit: Карту процесса-опыта, Карту реализации историй,
-Карту гипотез и LinkedSWOT. Пилот — Карта процесса-опыта.
+Проекты и карты Карты процесса-опыта живут в базе бэкенда: кабинет показывает и правит их, агент работает
+через тот же API.
 
-**Это план.** Данные карт будут жить в базе сервиса: кабинет покажет их, агент пользователя прочитает и поправит
-через API, а в стратегию заказчика сервис запишет выгрузку в формате слоёв. В коде есть только платформа и вход
-(`auth`, `user`).
+[![License](https://img.shields.io/badge/license-Apache--2.0-2563eb)](LICENSE)
 
 </div>
 
 ---
 
-## Место в проекте
+[stit-core-app](https://github.com/stit-core-app) — одно приложение для карт методов stit: Карты
+процесса-опыта, Карты реализации историй, Карты гипотез и LinkedSWOT. Этот репо — его бэкенд, Go-сервис с
+базой Postgres. Проект в приложении — подключённый форк стратегии заказчика: бэкенд загружает карты из файлов
+форка в базу, а после правок пишет в форк выгрузку в формате слоя. Источник истины — файлы стратегии в git,
+база собирается из них.
 
-```
-stit-core-app/strategy   ← проектирование: продукт, экраны, домены, сервисы
-        │  домены в Go по stable-артефактам
-        ▼
-stit-core-app/backend    ← вы здесь        ──► stit-core/golibinfra
-        │  make release → образы
-        ▼
-stit-core-app/infra      ← установка и выкатка
-```
+## Что умеет
 
-Репо проекта лежат папками в его корне, и работа ведётся оттуда: карта проекта — `../CLAUDE.md`, продукт и
-домены — `../strategy/docs/projects/app/`. Платформа сервиса — артефакты стека
-[`docs/stack/`](docs/stack/README.md); откуда сюда приходят задачи и что репо отдаёт инфраструктуре —
-[`docs/reference/ecosystem.md`](docs/reference/ecosystem.md).
+Версия `v0.1.0`, метод — Карта процесса-опыта:
 
-## Что внутри
+- **Вход.** Одна учётная запись на установку, без регистрации и писем: её заводит команда установки. Вход по
+  почте и паролю, сессия — в cookie; вход агента отмечен в сессии и в журнале действий.
+- **Проекты** — подключённые форки стратегий: описание, сводка карт, архив. Встроены два проекта: «stit-core»
+  с картой «Как работать со stit-core» и учебная «Сеть клиник» с картой «Визит к врачу».
+- **Карты.** Загрузка из файлов стратегии с проверкой утилитой слоя Карты процесса-опыта, новая карта,
+  перечень карт и карта целиком, файлы карты деревом и текстом.
+- **Правка.** Узлы, поля, линии, перенос и отмена своей правки. Каждая правка ложится в журнал с подписью,
+  итог проверяет утилита слоя, повтор запроса правку не задваивает.
+- **Правки агента** приходят допущением: человек подтверждает или отклоняет их и может отменить свой ответ.
+  Столкнувшиеся правки ждут его выбора — молча ничего не затирается.
+- **Файлы в стратегии.** После каждой правки и по таймеру бэкенд пишет в форк выгрузку слоя: файл карты,
+  журнал правок, комментарии и находки. Файлы, изменённые мимо приложения, видны разницей: перенести их в базу
+  или перезаписать файлы — после показа и подтверждения.
+- **Комментарии** — ветки у элемента и у карты: ответы, «решён», удаление и возврат.
+- **Находки** аудита карты и её проверки утилитой слоя — в одном списке, с ответом человека.
+- **API** описан в [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
-В сервисе — платформа, домены идентичности (`auth`, `user`) и домены карт КПО (`project`, `xpm`, `journal`,
-`exchange`): проект подключает форк стратегии из папки проектов, карты загружаются из его файлов в базу и читаются
-по API.
-Писем сервис не шлёт, регистрации нет: учётную запись установки заводит `seed-admin`.
+Git и хуки проектов бэкенд не запускает: коммит в стратегии делает человек или его агент.
 
-- **HTTP** — huma/v2 поверх chi, OpenAPI 3.1 (`openapi.json`), structured errors.
-- **БД** — Postgres: pgx/v5 + sqlc, golang-migrate; `cmd/migrate` — init-контейнер.
-- **DI** — uber/fx, один runtime-бинарь `cmd/api`: HTTP, дренаж outbox, подписчики NATS, джобы.
-- **Вход** — cookie-сессия по адресу почты и паролю; учётную запись администратора заводит `cmd/seed-admin`. Решено
-  выпускать команду в образе `backend`, в сборке этого нет.
-- **Платформа** — [`golibinfra`](https://github.com/stit-core/golibinfra): HTTP и контракт ошибок, Postgres и
-  миграции, структурные логи, сессии, outbox и NATS JetStream, аудит, защита от перебора, health-пробы, джобы.
-- **Тесты** — unit (`-race`), integration (testcontainers), fuzz, mockery v3, e2e (pytest).
-- **Гейт** — `make check` (его же гоняет pre-push хук), состав — [`CLAUDE.md`](CLAUDE.md) § Команды.
+## Поставить
 
-## Начать
+Бэкенд работает в стеке вместе с кабинетом, Postgres и NATS. Всё приложение ставится на компьютер из репо
+[infra](https://github.com/stit-core-app/infra): инструкция и то, откуда берутся образы, — в его README.
 
-```bash
-git config --global url.git@git.stit.tech:.insteadOf https://git.stit.tech/   # приватные модули, раз на машину
-make setup && make check     # dev-tools, git-хуки и зелёный гейт
-claude                       # → /smartdev
-```
+## Разработка
 
-`git.stit.tech` снаружи закрыт: строка с `insteadOf` — для тех, у кого есть к нему доступ. Без доступа подключите
-зеркало `golibinfra` с GitHub — раздел «Сборка вне нашей инфраструктуры» в
-[профиле stit-core](https://github.com/stit-core). Образы и e2e (`make release`, `make e2e`) без доступа не
-проверены: `Dockerfile` берёт модули по SSH.
-
-## Команды
-
-`make help` — полный список; concise-by-default. Канонический гейт — **`make check`**.
-Правила и маршруты работы в репо — [`CLAUDE.md`](CLAUDE.md), начать — `/smartdev`.
+Нужны Go (версия — в `go.mod`), Docker и python3.
 
 ```bash
-make check        # гейт перед push (состав — CLAUDE.md § Команды)
-make gen          # регенерация sqlc, mockery и openapi.json
-make e2e          # поднять docker-стек → pytest → снести
-make release VERSION=vX.Y.Z   # api + migrate образы в registry (skill /release)
+make setup    # закреплённые dev-инструменты и git-хуки
+make check    # гейт: формат, vet, линтер, миграции, юнит- и интеграционные тесты, сборка, генерация, покрытие
+make e2e      # стек в Docker, e2e на pytest, затем стек сносится
 ```
 
-## Документация
+Сервис отдельно: `make local-deps-up` поднимает Postgres и NATS в Docker и печатает переменные окружения,
+минимум для старта — в `.env.example`, миграции — `make migrate-up`, сервис — `go run ./cmd/api`. Полный
+список команд — `make help`, состав гейта — `CLAUDE.md` § Команды.
 
-Карта — [`docs/README.md`](docs/README.md):
-- Reference — [architecture](docs/reference/architecture.md) ·
-  [release](docs/reference/release.md) · [ecosystem](docs/reference/ecosystem.md).
-- Платформа — [`docs/stack/`](docs/stack/README.md); домены — соседний strategy-репо.
-- Вклад — [`CONTRIBUTING.md`](CONTRIBUTING.md), безопасность — [`SECURITY.md`](SECURITY.md).
+Платформа сервиса — библиотека [golibinfra](https://github.com/stit-core/golibinfra) по пути
+`git.stit.tech/stit-core/golibinfra`, а этот хост снаружи закрыт. С доступом к нему модули берутся по SSH:
+`git config --global url.git@git.stit.tech:.insteadOf https://git.stit.tech/` — раз на машину. Без доступа
+подключите зеркало с GitHub: как — в [профиле stit-core](https://github.com/stit-core), в разделе о сборке
+вне инфраструктуры stit. Образы и e2e (`make release`, `make e2e`) без доступа не проверены: `Dockerfile`
+берёт модули по SSH.
 
-## E2E
+## Как устроен
 
-Типизированный pytest-харнес `test/` поверх docker-compose стека (postgres/nats/migrate/api и зависимости китов
-графа — `scripts/tools/kits.sh`). Нужен Docker; `./.env.local` (`E2E_ADMIN_*`, образец — `.env.local.example`)
-опционален — без него креды seed-admin по умолчанию. Детали — `test/README.md`.
+- **HTTP** — huma/v2 поверх chi, контракт — `openapi.json` (`make gen` собирает его из регистраций, без
+  запуска сервиса).
+- **База** — Postgres: pgx/v5 и sqlc, миграции golang-migrate; `cmd/migrate` — init-контейнер перед сервисом.
+- **Один бинарь** `cmd/api` на uber/fx: HTTP, дренаж outbox, подписчики NATS и фоновые задачи.
+- **Домены** — `internal/domain/`: проекты и карты Карты процесса-опыта, журнал и обмен правками, комментарии,
+  находки, вход и учётная запись.
+- **Утилита слоя** — копия `layer-tools/` из шаблона стратегии: ею бэкенд проверяет карту при загрузке и
+  после правки. Встроенные проекты — `builtin/`.
+- **Образы** — `backend` (сервис, команда заводки учётной записи `cmd/seed-admin` и утилита слоя) и
+  `backend-migrate` (миграции).
+- **Тесты** — юнит с `-race`, интеграционные на testcontainers, fuzz, e2e на pytest, мутационный прогон
+  `make mutate`.
 
-## Release
+| Документ | О чём |
+|---|---|
+| [`docs/README.md`](docs/README.md) | карта документации |
+| [`docs/reference/architecture.md`](docs/reference/architecture.md) | слои, домены, события |
+| [`docs/stack/`](docs/stack/README.md) | платформа сервиса: вход, база, настройки, образы |
+| [`docs/reference/release.md`](docs/reference/release.md) | выпуск образов |
+| [`test/README.md`](test/README.md) | e2e-харнес |
+| [`CLAUDE.md`](CLAUDE.md) | правила работы агента в репо, начало — `/smartdev` |
 
-Зона репо: **код → образ в registry, STOP.** Выкатка — в `stit-core-app/infra`. Одна команда
-`make release VERSION=vX.Y.Z` (skill `/release`). Полностью — [`docs/reference/release.md`](docs/reference/release.md).
+## Репозитории stit-core-app
+
+| Репо | Что в нём |
+|---|---|
+| [strategy](https://github.com/stit-core-app/strategy) | проектирование: продукт, экраны, домены, сервисы |
+| [frontend](https://github.com/stit-core-app/frontend) | кабинет: общая оболочка, проекты, холст карты |
+| **backend** | бэкенд — этот репо |
+| [infra](https://github.com/stit-core-app/infra) | установка на компьютер и сервер, выкатка |
+
+## Статус
+
+Первая версия — `v0.1.0`. В версиях 0.x API и формат данных ещё меняются. Пользователь один, с одной ролью. В
+бэкенде — домен Карты процесса-опыта; домены остальных методов встанут рядом, поверх общего контекста:
+проектов, комментариев, правок и находок.
+
+Вклад — [`CONTRIBUTING.md`](CONTRIBUTING.md), уязвимости — [`SECURITY.md`](SECURITY.md). Основа репо — шаблон
+[go-backend-template](https://github.com/stit-core/go-backend-template) из
+[открытых шаблонов stit](https://github.com/stit-core).
 
 ## Лицензия
 
