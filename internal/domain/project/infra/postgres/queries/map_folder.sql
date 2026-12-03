@@ -30,3 +30,6 @@ SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashe
 FROM map_folders
 WHERE sync = 'behind'
 ORDER BY project_id, map_ref;
+
+-- name: DeleteMapFolder :exec
+DELETE FROM map_folders WHERE map_ref = $2 AND project_id = $1;

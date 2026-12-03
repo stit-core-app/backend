@@ -19,3 +19,6 @@ SELECT map_ref, name, status, source
 FROM maps
 WHERE project_id = $1 AND map_ref = ANY(sqlc.arg(map_refs)::text[])
 ORDER BY map_ref;
+
+-- name: DeleteMap :exec
+DELETE FROM maps WHERE map_ref = $2 AND project_id = $1;

@@ -82,6 +82,65 @@ func (_c *MockBuiltinMaps_Catalog_Call) RunAndReturn(run func() project.BuiltinC
 	return _c
 }
 
+// Image provides a mock function for the type MockBuiltinMaps
+func (_mock *MockBuiltinMaps) Image(org string, slug string) []project.MapFile {
+	ret := _mock.Called(org, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Image")
+	}
+
+	var r0 []project.MapFile
+	if returnFunc, ok := ret.Get(0).(func(string, string) []project.MapFile); ok {
+		r0 = returnFunc(org, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]project.MapFile)
+		}
+	}
+	return r0
+}
+
+// MockBuiltinMaps_Image_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Image'
+type MockBuiltinMaps_Image_Call struct {
+	*mock.Call
+}
+
+// Image is a helper method to define mock.On call
+//   - org string
+//   - slug string
+func (_e *MockBuiltinMaps_Expecter) Image(org interface{}, slug interface{}) *MockBuiltinMaps_Image_Call {
+	return &MockBuiltinMaps_Image_Call{Call: _e.mock.On("Image", org, slug)}
+}
+
+func (_c *MockBuiltinMaps_Image_Call) Run(run func(org string, slug string)) *MockBuiltinMaps_Image_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBuiltinMaps_Image_Call) Return(mapFiles []project.MapFile) *MockBuiltinMaps_Image_Call {
+	_c.Call.Return(mapFiles)
+	return _c
+}
+
+func (_c *MockBuiltinMaps_Image_Call) RunAndReturn(run func(org string, slug string) []project.MapFile) *MockBuiltinMaps_Image_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Place provides a mock function for the type MockBuiltinMaps
 func (_mock *MockBuiltinMaps) Place(ctx context.Context, org string, slugs []string) error {
 	ret := _mock.Called(ctx, org, slugs)

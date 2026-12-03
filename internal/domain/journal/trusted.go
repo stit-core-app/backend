@@ -28,6 +28,7 @@ type Trusted struct {
 var TrustedErrors = map[string][]error{
 	"PrepareJournal": {ErrInvalidJournal, ErrFormatVersionMismatch},
 	"SaveJournal":    {ErrNotFound},
+	"DeleteJournal":  {ErrNotFound},
 	"Journal":        {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 	"Heads":          {ErrNotFound},
 	"Record": {
@@ -64,6 +65,12 @@ func (t *Trusted) PrepareJournal(_ context.Context, projectID, slug string, sour
 // SaveJournal — журнал заменяет прежний журнал карты в транзакции вызывающего. Нет проекта — ErrNotFound.
 func (t *Trusted) SaveJournal(ctx context.Context, j *Journal) error {
 	return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Journals.Save(txCtx, j) })
+}
+
+// DeleteJournal убирает журнал карты slug проекта с правками в транзакции вызывающего: карту встроенного проекта
+// приложение берёт из образа заново. Его нет — ничего.
+func (t *Trusted) DeleteJournal(ctx context.Context, projectID, slug string) error {
+	return t.d.Journals.Delete(ctx, projectID, slug)
 }
 
 // Journal — журнал карты slug проекта: версия, неразобранные правки и занятые элементы; правки из базы без элементов

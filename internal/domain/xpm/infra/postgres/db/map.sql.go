@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteMap = `-- name: DeleteMap :exec
+DELETE FROM maps WHERE map_ref = $2 AND project_id = $1
+`
+
+type DeleteMapParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+func (q *Queries) DeleteMap(ctx context.Context, arg DeleteMapParams) error {
+	_, err := q.db.Exec(ctx, deleteMap, arg.ProjectID, arg.MapRef)
+	return err
+}
+
 const getMap = `-- name: GetMap :one
 SELECT id, project_id, map_ref, name, status, source, stages_order, channels_order, nodes_order, zones_order,
        corridors_order, created_at, updated_at

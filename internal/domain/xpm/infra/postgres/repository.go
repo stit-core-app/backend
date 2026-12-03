@@ -65,6 +65,17 @@ func (r *Repository) Get(ctx context.Context, projectID, slug string) (*xpm.Map,
 	}, nil
 }
 
+func (r *Repository) Delete(ctx context.Context, projectID, slug string) error {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return xpm.ErrNotFound
+	}
+	if err := r.q.DeleteMap(ctx, db.DeleteMapParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
+		return fmt.Errorf("xpm repo: delete: %w", err)
+	}
+	return nil
+}
+
 func (r *Repository) Heads(ctx context.Context, projectID string, slugs []string) ([]*xpm.Map, error) {
 	id, err := pgkit.ParseUUID(projectID)
 	if err != nil {

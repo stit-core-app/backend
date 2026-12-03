@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteJournal = `-- name: DeleteJournal :exec
+DELETE FROM journals WHERE map_ref = $2 AND project_id = $1
+`
+
+type DeleteJournalParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+func (q *Queries) DeleteJournal(ctx context.Context, arg DeleteJournalParams) error {
+	_, err := q.db.Exec(ctx, deleteJournal, arg.ProjectID, arg.MapRef)
+	return err
+}
+
 const deleteJournalChanges = `-- name: DeleteJournalChanges :exec
 DELETE FROM journal_changes WHERE journal_id = $1
 `

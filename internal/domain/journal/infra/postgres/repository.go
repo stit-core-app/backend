@@ -242,6 +242,17 @@ func itemsOf(column []byte) ([]journal.Item, error) {
 	return items, nil
 }
 
+func (r *Repository) Delete(ctx context.Context, projectID, slug string) error {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return journal.ErrNotFound
+	}
+	if err := r.q.DeleteJournal(ctx, db.DeleteJournalParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
+		return fmt.Errorf("journal repo: delete: %w", err)
+	}
+	return nil
+}
+
 func (r *Repository) Heads(ctx context.Context, projectID string, slugs, pending []string) (map[string]journal.Head, error) {
 	id, err := pgkit.ParseUUID(projectID)
 	if err != nil {

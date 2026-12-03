@@ -89,6 +89,17 @@ func TestForks_Builtin(t *testing.T) {
 			{Slug: "dozvon-v-kliniku", Access: project.AccessEditable},
 		}},
 	}}, f.Catalog())
+	guide := []project.MapFile{
+		{Name: "docs/xpm/kak-rabotat/map.yaml", Data: fixture(t, "docs/xpm/clinic/map.yaml")},
+		{Name: "docs/xpm/kak-rabotat/map.md", Data: fixture(t, "docs/xpm/clinic/map.md")},
+		{Name: ".claude/skills/entrypoint/state/xpm/kak-rabotat/prep.yaml", Data: fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml")},
+	}
+	require.Equal(t, guide, f.Image("stit-core", "kak-rabotat"))
+	f.Image("stit-core", "kak-rabotat")[0].Name = "changed"
+	require.Equal(t, guide, f.Image("stit-core", "kak-rabotat"), "the image is a copy")
+	require.Equal(t, []project.MapFile{{Name: "docs/xpm/zapis-k-vrachu/map.yaml", Data: fixture(t, "docs/xpm/clinic/map.yaml")}},
+		f.Image("clinic", "zapis-k-vrachu"), "only the files the manifest has")
+	require.Nil(t, f.Image("clinic", "old-map"), "a map out of the manifest has no image")
 	ctx := context.Background()
 
 	require.NoError(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}))

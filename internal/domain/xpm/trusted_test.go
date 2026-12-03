@@ -107,6 +107,11 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
 			return tr.SaveMap(context.Background(), &xpm.Map{})
 		}},
+		{"DeleteMap", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Delete(mock.Anything, "p1", "clinic").Return(outcome).Once()
+			return tr.DeleteMap(context.Background(), "p1", "clinic")
+		}},
 		{"Heads", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}).Return(nil, outcome).Once()
@@ -247,7 +252,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			produced[p.method] = append(produced[p.method], line[i])
 		}
 	}
-	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap", "LoadDiff", "PlanView", "Values", "NewMap"} {
+	for _, method := range []string{"PrepareMap", "SaveMap", "DeleteMap", "Heads", "EditMap", "LoadDiff", "PlanView", "Values", "NewMap"} {
 		for _, listed := range xpm.TrustedErrors[method] {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
@@ -642,4 +647,13 @@ func TestTrusted_NewMap(t *testing.T) {
 		{Ref: "xpm:map:zapis-k-vrachu-2", Op: xpm.OpAdd, After: json.RawMessage(`{"name":"Запись к врачу"}`)},
 		{Ref: "xpm:lane:zapis-k-vrachu-2/potrebitel", Op: xpm.OpAdd, After: json.RawMessage(`{"id":"potrebitel"}`)},
 	}}, got)
+}
+
+// Карта встроенного проекта уходит из базы ключом проекта и карты.
+func TestTrusted_DeleteMap(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	repo.EXPECT().Delete(mock.Anything, "p1", "clinic").Return(nil).Once()
+
+	require.NoError(t, tr.DeleteMap(context.Background(), "p1", "clinic"))
 }

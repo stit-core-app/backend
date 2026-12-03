@@ -214,9 +214,42 @@ func TestRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("delete — the journal of the map of the project goes with its changes and request keys", func(t *testing.T) {
+		var otherID string
+		require.NoError(t, pg.DB(t).QueryRow(ctx,
+			`INSERT INTO projects (org, name, strategy) VALUES ('other', 'Другой', '/projects/other') RETURNING id::text`).Scan(&otherID))
+		gone := []*journal.Journal{}
+		for _, id := range []string{projectID, otherID} {
+			j := &journal.Journal{ProjectID: id, Slug: "gone", Source: []byte("context: 1\n"), Changes: []journal.Change{}}
+			require.NoError(t, save(j))
+			gone = append(gone, j)
+		}
+		edit := journal.Change{N: 1, At: "2026-12-03T08:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{"xpm:point:gone/1"}, Items: []journal.Item{{
+			Ref: "xpm:point:gone/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"а"`), After: json.RawMessage(`"б"`),
+		}}}
+		require.NoError(t, tx.WithTx(ctx, func(txCtx context.Context) error {
+			gone[0].Changes = []journal.Change{edit}
+			return repo.Append(txCtx, gone[0], []journal.Change{edit}, request, "h1")
+		}))
+
+		require.NoError(t, repo.Delete(ctx, projectID, "gone"))
+
+		_, err := repo.Get(ctx, projectID, "gone")
+		require.ErrorIs(t, err, journal.ErrNotFound)
+		_, _, err = repo.Request(ctx, gone[0].ID, request)
+		require.ErrorIs(t, err, journal.ErrNotFound, "the request keys go with the journal")
+		_, err = repo.Get(ctx, otherID, "gone")
+		require.NoError(t, err, "the journal of the map of another project stays")
+		_, err = repo.Get(ctx, projectID, "clinic")
+		require.NoError(t, err, "another journal of the project stays")
+		require.NoError(t, repo.Delete(ctx, projectID, "gone"), "no journal — nothing")
+		require.ErrorIs(t, repo.Delete(ctx, "not-a-uuid", "gone"), journal.ErrNotFound)
+	})
+
 	t.Run("database failure is not a domain error", func(t *testing.T) {
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
+		require.ErrorIs(t, repo.Delete(canceled, projectID, "clinic"), context.Canceled)
 		require.ErrorIs(t, repo.Save(canceled, clinic), context.Canceled)
 		_, err := repo.Get(canceled, projectID, "clinic")
 		require.ErrorIs(t, err, context.Canceled)

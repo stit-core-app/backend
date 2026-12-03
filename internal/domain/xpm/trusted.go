@@ -27,6 +27,7 @@ type Trusted struct {
 var TrustedErrors = map[string][]error{
 	"PrepareMap": {ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch},
 	"SaveMap":    {ErrNotFound},
+	"DeleteMap":  {ErrNotFound},
 	"Map":        {ErrNotFound},
 	"Heads":      {ErrNotFound},
 	"Refs":       {ErrNotFound, ErrInvalidMap},
@@ -59,6 +60,12 @@ func (t *Trusted) PrepareMap(_ context.Context, projectID, slug string, source [
 // SaveMap — карта заменяет прежнюю карту папки в транзакции вызывающего. Нет проекта — ErrNotFound.
 func (t *Trusted) SaveMap(ctx context.Context, m *Map) error {
 	return t.d.Maps.Save(ctx, m)
+}
+
+// DeleteMap убирает карту slug проекта в транзакции вызывающего: карту встроенного проекта приложение берёт из образа
+// заново. Её нет — ничего.
+func (t *Trusted) DeleteMap(ctx context.Context, projectID, slug string) error {
+	return t.d.Maps.Delete(ctx, projectID, slug)
 }
 
 // Map — карта slug проекта из базы: снимок файла, имя, статус, порядок списков и файл деревом для JSON.

@@ -593,7 +593,9 @@ internal/domain/exchange/delivery/http/dto.go
 ## exchange-839 usecase — LoadBuiltinProject: грузится только первый встроенный проект
 internal/domain/exchange/usecase_builtin.go
 - for _, projectID := range ids {
+- 	if err := uc.loadBuiltinMaps(ctx, projectID); err != nil {
 + for _, projectID := range ids[:min(len(ids), 1)] {
++ 	if err := uc.loadBuiltinMaps(ctx, projectID); err != nil {
 
 ## exchange-841 usecase — ListMaps: страница — всегда с первой карты
 internal/domain/exchange/usecase.go
@@ -7121,8 +7123,12 @@ internal/platform/layertool/write.go
 
 ## LT79 layertool — write: сбой до переименований оставляет временные файлы
 internal/platform/layertool/write.go
+- 	ready = append(ready, *s)
+- }
 - if err != nil {
 - 	return errors.Join(err, unstage(r, ready))
++ 	ready = append(ready, *s)
++ }
 + if err != nil {
 + 	return err
 
@@ -7133,13 +7139,15 @@ internal/platform/layertool/write.go
 
 ## LT81 layertool — stage: путь не по форме пишется
 internal/platform/layertool/write.go
-- if f.Absent || path.Clean(f.Name) != f.Name {
-+ if f.Absent {
+- if path.Clean(f.Name) != f.Name {
++ if false && path.Clean(f.Name) != f.Name {
 
-## LT82 layertool — stage: «файла нет» пишется пустым файлом
+## LT82 layertool — write: «файла нет» пишется пустым файлом
 internal/platform/layertool/write.go
-- if f.Absent || path.Clean(f.Name) != f.Name {
-+ if path.Clean(f.Name) != f.Name {
+- if f.Absent {
+- 	name, err := removal(r, f.Name)
++ if false && f.Absent {
++ 	name, err := removal(r, f.Name)
 
 ## project-412 map_folder — Behind: записанные файлы отстают
 internal/domain/project/map_folder.go
@@ -7533,15 +7541,60 @@ internal/domain/project/trusted.go
 
 ## LT91 layertool — write: файл, изменённый после сверки, заменяется
 internal/platform/layertool/write.go
-- if err := unchanged(r, s.name, seen); err != nil {
-+ if err := unchanged(r, s.name, seen); err != nil && false {
+- if err := unchanged(r, name, seen); err != nil {
++ if err := unchanged(r, name, seen); err != nil && false {
 
 ## LT92 layertool — write: отказ сверки оставляет временные файлы
 internal/platform/layertool/write.go
-- if err := unchanged(r, s.name, seen); err != nil {
+- if err := unchanged(r, name, seen); err != nil {
 - 	return errors.Join(err, unstage(r, ready))
-+ if err := unchanged(r, s.name, seen); err != nil {
++ if err := unchanged(r, name, seen); err != nil {
 + 	return err
+
+## LT3001 layertool — write: удаление без сверки — файл, изменённый мимо приложения, удаляется
+internal/platform/layertool/write.go
+- written := append(targets(ready), gone...)
++ written := append(targets(ready), gone[:0]...)
+
+## LT3002 layertool — write: файл, которого быть не должно, остаётся
+internal/platform/layertool/write.go
+- if err := r.Remove(name); err != nil {
++ if err := r.Remove(name + ".gone"); err != nil && false {
+
+## LT3003 layertool — write: отказ удаления теряется
+internal/platform/layertool/write.go
+- return fmt.Errorf("layertool: remove %s: %w", name, err)
++ return nil
+
+## LT3004 layertool — removal: файла и так нет — отказ
+internal/platform/layertool/write.go
+- case errors.Is(err, fs.ErrNotExist):
+- 	return "", nil
++ case false:
++ 	return "", nil
+
+## LT3005 layertool — removal: путь не по форме удаляется
+internal/platform/layertool/write.go
+- if path.Clean(name) != name {
++ if false && path.Clean(name) != name {
+
+## LT3006 layertool — removal: отказ чтения — удаление после переименований
+internal/platform/layertool/write.go
+- case err != nil:
+- 	return "", writeErr(name, err)
+- }
+- return name, nil
++ case false:
++ 	return "", writeErr(name, err)
++ }
++ return name, nil
+
+## LT3007 layertool — write: папка удаления не сбрасывается на диск
+internal/platform/layertool/write.go
+- for _, name := range written {
+- 	if dir := path.Dir(name); !slices.Contains(dirs, dir) {
++ for _, name := range written[:len(ready)] {
++ 	if dir := path.Dir(name); !slices.Contains(dirs, dir) {
 
 ## LT93 layertool — unchanged: файл, которого не сверяли, сверяется как пустой
 internal/platform/layertool/write.go
@@ -11550,3 +11603,322 @@ internal/domain/exchange/usecase_decide.go
 internal/domain/journal/effective.go
 - confirmed := !waiting && c.State == StateConfirmed && c.Decided != nil
 + confirmed := !waiting && c.State == StateConfirmed
+
+## project-4031 map_folder — Pristine: правленная карта — нетронутая
+internal/domain/project/map_folder.go
+- return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
++ return f.Revision >= 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
+
+## project-4032 map_folder — Pristine: папка, в чьи файлы писало приложение, — нетронутая
+internal/domain/project/map_folder.go
+- return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
++ return f.Revision == 0 && (f.WrittenAt == nil || true) && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
+
+## project-4033 map_folder — Pristine: загрузка человеком — нетронутая
+internal/domain/project/map_folder.go
+- return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
++ return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By != "" && !c.Missing && len(c.Changed) == 0
+
+## project-4034 map_folder — Pristine: без файла слоя — нетронутая
+internal/domain/project/map_folder.go
+- return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
++ return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && (!c.Missing || true) && len(c.Changed) == 0
+
+## project-4035 map_folder — Pristine: файл, изменённый мимо приложения, — нетронутый
+internal/domain/project/map_folder.go
+- return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
++ return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) >= 0
+
+## project-4036 trusted — StaleBuiltinMaps: папки подключённого проекта проверяются
+internal/domain/project/trusted_builtin.go
+- if p.Origin == OriginBuiltin {
++ if true || p.Origin == OriginBuiltin {
+
+## project-4037 trusted — StaleBuiltinMaps: в перечне — карты, которые не пора брать заново
+internal/domain/project/trusted_builtin.go
+- if stale(ctx, t.d, p, f, loader) {
++ if !stale(ctx, t.d, p, f, loader) {
+
+## project-4038 trusted — BeginRetireBuiltinMap: карта, которую тронули после проверки, уходит
+internal/domain/project/trusted_builtin.go
+- return stale(ctx, t.d, p, f, loader), nil
++ return stale(ctx, t.d, p, f, loader) || true, nil
+
+## project-4039 trusted — RetireBuiltinMap: файлы, которых нет, тоже пишутся
+internal/domain/project/trusted_builtin.go
+- if !f.Absent {
++ if true || !f.Absent {
+
+## project-4040 trusted — RetireBuiltinMap: запись без отпечатков прочитанного
+internal/domain/project/trusted_builtin.go
+- seen = append(seen, Fingerprints([]MapFile{f.MapFile})[0])
++ seen = append(seen, Fingerprint{Name: f.Name})
+
+## project-4041 trusted — RetireBuiltinMap: файлы уходят раньше папки в базе
+internal/domain/project/trusted_builtin.go
+- if err := t.d.Folders.Delete(ctx, projectID, slug); err != nil {
+- 	return err
+- }
+- return t.d.Fork.Write(ctx, p.Strategy, gone, seen)
++ if err := t.d.Fork.Write(ctx, p.Strategy, gone, seen); err != nil {
++ 	return err
++ }
++ return t.d.Folders.Delete(ctx, projectID, slug)
+
+## project-4042 trusted — builtinProject: подключённый проект — как встроенный
+internal/domain/project/trusted_builtin.go
+- case p.Origin != OriginBuiltin:
+- 	return nil, ErrNotFound
++ case p.Origin != OriginBuiltin && false:
++ 	return nil, ErrNotFound
+
+## project-4043 trusted — stale: правленную карту пора брать заново
+internal/domain/project/trusted_builtin.go
+- if err != nil || !f.Pristine(loader, Fingerprints(disk)) {
++ if err != nil || false && !f.Pristine(loader, Fingerprints(disk)) {
+
+## project-4044 trusted — stale: карту, чьих файлов не прочесть, пора брать заново
+internal/domain/project/trusted_builtin.go
+- if err != nil || !f.Pristine(loader, Fingerprints(disk)) {
++ if err != nil && false || !f.Pristine(loader, Fingerprints(disk)) {
+
+## project-4045 trusted — stale: карта вне описи остаётся
+internal/domain/project/trusted_builtin.go
+- if image == nil {
+- 	return true
++ if image == nil {
++ 	return false
+
+## project-4046 trusted — stale: файл слоя образа не сверяется
+internal/domain/project/trusted_builtin.go
+- if i := slices.IndexFunc(image, func(m MapFile) bool { return m.Name == name }); i >= 0 {
++ if i := slices.IndexFunc(image, func(m MapFile) bool { return m.Name == name }); i > 0 {
+
+## project-4047 trusted — stale: карту с файлами образа пора брать заново
+internal/domain/project/trusted_builtin.go
+- return len(f.Compare(Fingerprints(files)).Changed) > 0
++ return len(f.Compare(Fingerprints(files)).Changed) >= 0
+
+## project-4048 strategyfork — Image: образ отдаётся на правку
+internal/domain/project/infra/strategyfork/forks.go
+- return slices.Clone(f.images[org+"/"+slug])
++ return f.images[org+"/"+slug]
+
+## project-4049 strategyfork — Image: организация не в счёт
+internal/domain/project/infra/strategyfork/forks.go
+- return slices.Clone(f.images[org+"/"+slug])
++ return slices.Clone(f.images["clinic/"+slug])
+
+## project-4050 sql — DeleteMapFolder: папки карты в чужих проектах
+internal/domain/project/infra/postgres/queries/map_folder.sql
+- DELETE FROM map_folders WHERE map_ref = $2 AND project_id = $1;
++ DELETE FROM map_folders WHERE map_ref = $2 AND project_id <> $1;
+
+## project-4051 sql — DeleteMapFolder: другие папки проекта
+internal/domain/project/infra/postgres/queries/map_folder.sql
+- DELETE FROM map_folders WHERE map_ref = $2 AND project_id = $1;
++ DELETE FROM map_folders WHERE map_ref <> $2 AND project_id = $1;
+
+## project-4052 repo — MapFolder Delete: адрес карты без префикса
+internal/domain/project/infra/postgres/map_folder_repository.go
+- if err := r.q.DeleteMapFolder(ctx, db.DeleteMapFolderParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
++ if err := r.q.DeleteMapFolder(ctx, db.DeleteMapFolderParams{ProjectID: id, MapRef: slug}); err != nil {
+
+## project-4053 repo — MapFolder Delete: битый id — без ошибки
+internal/domain/project/infra/postgres/map_folder_repository.go
+- 	return project.ErrNotFound
+- }
+- if err := r.q.DeleteMapFolder(ctx, db.DeleteMapFolderParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
++ 	return nil
++ }
++ if err := r.q.DeleteMapFolder(ctx, db.DeleteMapFolderParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
+
+## project-4054 repo — MapFolder Delete: сбой базы теряется
+internal/domain/project/infra/postgres/map_folder_repository.go
+- return fmt.Errorf("map folder repo: delete: %w", err)
++ return nil
+
+## xpm-4031 sql — DeleteMap: карты чужих проектов
+internal/domain/xpm/infra/postgres/queries/map.sql
+- DELETE FROM maps WHERE map_ref = $2 AND project_id = $1;
++ DELETE FROM maps WHERE map_ref = $2 AND project_id <> $1;
+
+## xpm-4032 sql — DeleteMap: другие карты проекта
+internal/domain/xpm/infra/postgres/queries/map.sql
+- DELETE FROM maps WHERE map_ref = $2 AND project_id = $1;
++ DELETE FROM maps WHERE map_ref <> $2 AND project_id = $1;
+
+## xpm-4033 repo — Delete: адрес карты без префикса
+internal/domain/xpm/infra/postgres/repository.go
+- if err := r.q.DeleteMap(ctx, db.DeleteMapParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
++ if err := r.q.DeleteMap(ctx, db.DeleteMapParams{ProjectID: id, MapRef: slug}); err != nil {
+
+## xpm-4034 repo — Delete: битый id — без ошибки
+internal/domain/xpm/infra/postgres/repository.go
+- 	return xpm.ErrNotFound
+- }
+- if err := r.q.DeleteMap(ctx, db.DeleteMapParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
++ 	return nil
++ }
++ if err := r.q.DeleteMap(ctx, db.DeleteMapParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
+
+## xpm-4035 repo — Delete: сбой базы теряется
+internal/domain/xpm/infra/postgres/repository.go
+- return fmt.Errorf("xpm repo: delete: %w", err)
++ return nil
+
+## xpm-4036 trusted — DeleteMap: уходит не та карта
+internal/domain/xpm/trusted.go
+- return t.d.Maps.Delete(ctx, projectID, slug)
++ return t.d.Maps.Delete(ctx, projectID, slug+"x")
+
+## journal-4031 sql — DeleteJournal: журналы чужих проектов
+internal/domain/journal/infra/postgres/queries/journal.sql
+- DELETE FROM journals WHERE map_ref = $2 AND project_id = $1;
++ DELETE FROM journals WHERE map_ref = $2 AND project_id <> $1;
+
+## journal-4032 sql — DeleteJournal: другие журналы проекта
+internal/domain/journal/infra/postgres/queries/journal.sql
+- DELETE FROM journals WHERE map_ref = $2 AND project_id = $1;
++ DELETE FROM journals WHERE map_ref <> $2 AND project_id = $1;
+
+## journal-4033 repo — Delete: адрес карты без префикса
+internal/domain/journal/infra/postgres/repository.go
+- if err := r.q.DeleteJournal(ctx, db.DeleteJournalParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
++ if err := r.q.DeleteJournal(ctx, db.DeleteJournalParams{ProjectID: id, MapRef: slug}); err != nil {
+
+## journal-4034 repo — Delete: битый id — без ошибки
+internal/domain/journal/infra/postgres/repository.go
+- 	return journal.ErrNotFound
+- }
+- if err := r.q.DeleteJournal(ctx, db.DeleteJournalParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
++ 	return nil
++ }
++ if err := r.q.DeleteJournal(ctx, db.DeleteJournalParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
+
+## journal-4035 repo — Delete: сбой базы теряется
+internal/domain/journal/infra/postgres/repository.go
+- return fmt.Errorf("journal repo: delete: %w", err)
++ return nil
+
+## journal-4036 trusted — DeleteJournal: уходит не тот журнал
+internal/domain/journal/trusted.go
+- return t.d.Journals.Delete(ctx, projectID, slug)
++ return t.d.Journals.Delete(ctx, projectID, slug+"x")
+
+## exchange-4031 usecase — LoadBuiltinProject: убираются карты только первого встроенного проекта
+internal/domain/exchange/usecase_builtin.go
+- for _, projectID := range ids {
+- 	r, err := uc.retireBuiltinMaps(ctx, projectID)
++ for _, projectID := range ids[:min(len(ids), 1)] {
++ 	r, err := uc.retireBuiltinMaps(ctx, projectID)
+
+## exchange-4032 usecase — LoadBuiltinProject: отказ перечня карт к уходу — не отказ джоба
+internal/domain/exchange/usecase_builtin.go
+- r, err := uc.retireBuiltinMaps(ctx, projectID)
+- if err != nil {
+- 	return err
++ r, err := uc.retireBuiltinMaps(ctx, projectID)
++ if err != nil && false {
++ 	return err
+
+## exchange-4033 usecase — LoadBuiltinProject: уход у прежнего проекта забывается
+internal/domain/exchange/usecase_builtin.go
+- retired = retired || r
++ retired = r
+
+## exchange-4034 usecase — LoadBuiltinProject: карты описи после ухода не ложатся заново
+internal/domain/exchange/usecase_builtin.go
+- if retired {
++ if false && retired {
+
+## exchange-4035 usecase — LoadBuiltinProject: карты описи ложатся заново и без ухода
+internal/domain/exchange/usecase_builtin.go
+- if retired {
++ if true || retired {
+
+## exchange-4036 usecase — LoadBuiltinProject: отказ повторной описи — не отказ джоба
+internal/domain/exchange/usecase_builtin.go
+- if _, err := uc.d.Builtin.Ensure(ctx); err != nil {
++ if _, err := uc.d.Builtin.Ensure(ctx); err != nil && false {
+
+## exchange-4037 usecase — retireBuiltinMaps: отказ карты останавливает джоб
+internal/domain/exchange/usecase_builtin.go
+- uc.d.Log.Warn(ctx, "built-in map not retired", "project_id", projectID, "map", slug, "error", err.Error())
++ return false, err
+
+## exchange-4038 usecase — retireBuiltinMaps: ушедшая карта не отмечается
+internal/domain/exchange/usecase_builtin.go
+- case done:
+- 	retired = true
++ case done:
++ 	retired = false
+
+## exchange-4039 usecase — retireBuiltin: тронутая после проверки карта уходит
+internal/domain/exchange/usecase_builtin.go
+- if err != nil || !due {
++ if err != nil || false && !due {
+
+## exchange-4040 usecase — retireBuiltin: журнал остаётся
+internal/domain/exchange/usecase_builtin.go
+- if err := uc.d.Journals.DeleteJournal(txCtx, projectID, slug); err != nil {
++ if err := error(nil); err != nil {
+
+## exchange-4041 usecase — retireBuiltin: карта остаётся
+internal/domain/exchange/usecase_builtin.go
+- if err := uc.d.Maps.DeleteMap(txCtx, projectID, slug); err != nil {
++ if err := error(nil); err != nil {
+
+## exchange-4042 usecase — retireBuiltin: уход вне транзакции
+internal/domain/exchange/usecase_builtin.go
+- err = uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+- 	due, err := uc.d.Builtin.BeginRetire(txCtx, projectID, slug, builtinLoader)
++ err = func(f func(context.Context) error) error { return f(ctx) }(func(txCtx context.Context) error {
++ 	due, err := uc.d.Builtin.BeginRetire(txCtx, projectID, slug, builtinLoader)
+
+## exchange-4043 adapters — Builtin.Stale: ошибка project наружу
+internal/domain/exchange/module/adapters_builtin.go
+- return slugs, mapWriteErr(err)
++ return slugs, err
+
+## exchange-4044 adapters — Builtin.BeginRetire: ошибка project наружу
+internal/domain/exchange/module/adapters_builtin.go
+- return due, mapWriteErr(err)
++ return due, err
+
+## exchange-4045 adapters — Builtin.BeginRetire: тронутая карта уходит
+internal/domain/exchange/module/adapters_builtin.go
+- return due, mapWriteErr(err)
++ return true || due, mapWriteErr(err)
+
+## exchange-4046 adapters — Builtin.Retire: ошибка project наружу
+internal/domain/exchange/module/adapters_builtin.go
+- return mapWriteErr(a.projects.RetireBuiltinMap(ctx, projectID, slug))
++ return a.projects.RetireBuiltinMap(ctx, projectID, slug)
+
+## exchange-4047 adapters — DeleteMap: ошибка xpm наружу
+internal/domain/exchange/module/adapters.go
+- return mapXPMErr(a.maps.DeleteMap(ctx, projectID, slug))
++ return a.maps.DeleteMap(ctx, projectID, slug)
+
+## exchange-4048 adapters — DeleteJournal: ошибка journal наружу
+internal/domain/exchange/module/adapters.go
+- return mapJournalErr(a.journals.DeleteJournal(ctx, projectID, slug))
++ return a.journals.DeleteJournal(ctx, projectID, slug)
+
+## exchange-4049 usecase — retireBuiltin: ветки комментариев ушедшей карты остаются
+internal/domain/exchange/usecase_builtin.go
+- if err := saveComments(txCtx); err != nil {
++ if err := error(nil); err != nil || saveComments == nil {
+
+## exchange-4050 usecase — retireBuiltin: отказ записи веток — карта всё равно уходит
+internal/domain/exchange/usecase_builtin.go
+- if err := saveComments(txCtx); err != nil {
++ if err := saveComments(txCtx); err != nil && false {
+
+## exchange-4051 usecase — retireBuiltin: отказ разбора веток — уход идёт дальше
+internal/domain/exchange/usecase_builtin.go
+- saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, nil)
+- if err != nil {
++ saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, nil)
++ if err != nil && false {

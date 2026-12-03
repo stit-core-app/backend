@@ -114,3 +114,101 @@ func (t *Trusted) DefaultMap(ctx context.Context) (*DefaultMap, error) {
 	}
 	return &DefaultMap{Project: p, Folder: folders[i]}, nil
 }
+
+// StaleBuiltinMaps — карты встроенного проекта, которые приложение берёт из образа заново: папку не трогали после
+// загрузки приложением loader (MapFolder.Pristine), а карты нет в описи или её файлы в образе другие. Проект не
+// встроенный — пусто.
+func (t *Trusted) StaleBuiltinMaps(ctx context.Context, projectID, loader string) ([]string, error) {
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	folders := []*MapFolder{}
+	if p.Origin == OriginBuiltin {
+		folders, err = t.d.Folders.List(ctx, projectID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, f := range folders {
+		if stale(ctx, t.d, p, f, loader) {
+			out = append(out, f.Slug)
+		}
+	}
+	return out, nil
+}
+
+// BeginRetireBuiltinMap — папка карты slug встроенного проекта под замком строки до конца транзакции вызывающего: true —
+// карту всё ещё пора взять из образа заново (StaleBuiltinMaps), её можно убрать. Проект не встроенный или папки нет —
+// ErrNotFound.
+func (t *Trusted) BeginRetireBuiltinMap(ctx context.Context, projectID, slug, loader string) (bool, error) {
+	p, err := builtinProject(ctx, t.d, projectID)
+	if err != nil {
+		return false, err
+	}
+	f, err := t.d.Folders.GetForUpdate(ctx, projectID, slug)
+	if err != nil {
+		return false, err
+	}
+	return stale(ctx, t.d, p, f, loader), nil
+}
+
+// RetireBuiltinMap — папка карты slug встроенного проекта уходит из базы, файлы её папки — с диска, в транзакции
+// вызывающего после BeginRetireBuiltinMap: файл, сохранённый мимо приложения с тех пор, — ErrFilesChanged, ничего не
+// убрано.
+func (t *Trusted) RetireBuiltinMap(ctx context.Context, projectID, slug string) error {
+	p, err := builtinProject(ctx, t.d, projectID)
+	if err != nil {
+		return err
+	}
+	files, err := t.d.Fork.ReadFolder(ctx, p.Strategy, slug)
+	if err != nil {
+		return err
+	}
+	gone, seen := []MapFile{}, []Fingerprint{}
+	for _, f := range files {
+		if !f.Absent {
+			gone = append(gone, MapFile{Name: f.Name, Absent: true})
+			seen = append(seen, Fingerprints([]MapFile{f.MapFile})[0])
+		}
+	}
+	if err := t.d.Folders.Delete(ctx, projectID, slug); err != nil {
+		return err
+	}
+	return t.d.Fork.Write(ctx, p.Strategy, gone, seen)
+}
+
+// builtinProject — встроенный проект projectID; проект не встроенный — ErrNotFound.
+func builtinProject(ctx context.Context, d TrustedDeps, projectID string) (*Project, error) {
+	p, err := d.Projects.GetByID(ctx, projectID)
+	switch {
+	case err != nil:
+		return nil, err
+	case p.Origin != OriginBuiltin:
+		return nil, ErrNotFound
+	}
+	return p, nil
+}
+
+// stale — карту f встроенного проекта p пора взять из образа заново: её не трогали после загрузки приложением loader,
+// а в описи её нет или её файлы в образе другие. Файлы папки не прочесть — нет: при сомнении карту не трогают.
+func stale(ctx context.Context, d TrustedDeps, p *Project, f *MapFolder, loader string) bool {
+	disk, err := d.Fork.ReadMap(ctx, p.Strategy, f.Slug)
+	if err != nil || !f.Pristine(loader, Fingerprints(disk)) {
+		return false
+	}
+	image := d.Builtin.Image(p.Org, f.Slug)
+	if image == nil {
+		return true
+	}
+	files := make([]MapFile, 0, len(MapFiles(f.Slug)))
+	for _, name := range MapFiles(f.Slug) {
+		file := MapFile{Name: name, Absent: true}
+		if i := slices.IndexFunc(image, func(m MapFile) bool { return m.Name == name }); i >= 0 {
+			file = image[i]
+		}
+		files = append(files, file)
+	}
+	return len(f.Compare(Fingerprints(files)).Changed) > 0
+}

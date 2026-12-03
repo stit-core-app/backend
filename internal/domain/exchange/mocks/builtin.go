@@ -38,6 +38,84 @@ func (_m *MockBuiltin) EXPECT() *MockBuiltin_Expecter {
 	return &MockBuiltin_Expecter{mock: &_m.Mock}
 }
 
+// BeginRetire provides a mock function for the type MockBuiltin
+func (_mock *MockBuiltin) BeginRetire(ctx context.Context, projectID string, slug string, loader string) (bool, error) {
+	ret := _mock.Called(ctx, projectID, slug, loader)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BeginRetire")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, error)); ok {
+		return returnFunc(ctx, projectID, slug, loader)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
+		r0 = returnFunc(ctx, projectID, slug, loader)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, loader)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBuiltin_BeginRetire_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BeginRetire'
+type MockBuiltin_BeginRetire_Call struct {
+	*mock.Call
+}
+
+// BeginRetire is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - loader string
+func (_e *MockBuiltin_Expecter) BeginRetire(ctx interface{}, projectID interface{}, slug interface{}, loader interface{}) *MockBuiltin_BeginRetire_Call {
+	return &MockBuiltin_BeginRetire_Call{Call: _e.mock.On("BeginRetire", ctx, projectID, slug, loader)}
+}
+
+func (_c *MockBuiltin_BeginRetire_Call) Run(run func(ctx context.Context, projectID string, slug string, loader string)) *MockBuiltin_BeginRetire_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBuiltin_BeginRetire_Call) Return(b bool, err error) *MockBuiltin_BeginRetire_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockBuiltin_BeginRetire_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, loader string) (bool, error)) *MockBuiltin_BeginRetire_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Default provides a mock function for the type MockBuiltin
 func (_mock *MockBuiltin) Default(ctx context.Context) (*exchange.DefaultMap, error) {
 	ret := _mock.Called(ctx)
@@ -233,6 +311,143 @@ func (_c *MockBuiltin_Record_Call) Return(err error) *MockBuiltin_Record_Call {
 }
 
 func (_c *MockBuiltin_Record_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, files []exchange.File, stamp exchange.Stamp) error) *MockBuiltin_Record_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Retire provides a mock function for the type MockBuiltin
+func (_mock *MockBuiltin) Retire(ctx context.Context, projectID string, slug string) error {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Retire")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockBuiltin_Retire_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Retire'
+type MockBuiltin_Retire_Call struct {
+	*mock.Call
+}
+
+// Retire is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockBuiltin_Expecter) Retire(ctx interface{}, projectID interface{}, slug interface{}) *MockBuiltin_Retire_Call {
+	return &MockBuiltin_Retire_Call{Call: _e.mock.On("Retire", ctx, projectID, slug)}
+}
+
+func (_c *MockBuiltin_Retire_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockBuiltin_Retire_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBuiltin_Retire_Call) Return(err error) *MockBuiltin_Retire_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockBuiltin_Retire_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) error) *MockBuiltin_Retire_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Stale provides a mock function for the type MockBuiltin
+func (_mock *MockBuiltin) Stale(ctx context.Context, projectID string, loader string) ([]string, error) {
+	ret := _mock.Called(ctx, projectID, loader)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Stale")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]string, error)); ok {
+		return returnFunc(ctx, projectID, loader)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []string); ok {
+		r0 = returnFunc(ctx, projectID, loader)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, loader)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBuiltin_Stale_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Stale'
+type MockBuiltin_Stale_Call struct {
+	*mock.Call
+}
+
+// Stale is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - loader string
+func (_e *MockBuiltin_Expecter) Stale(ctx interface{}, projectID interface{}, loader interface{}) *MockBuiltin_Stale_Call {
+	return &MockBuiltin_Stale_Call{Call: _e.mock.On("Stale", ctx, projectID, loader)}
+}
+
+func (_c *MockBuiltin_Stale_Call) Run(run func(ctx context.Context, projectID string, loader string)) *MockBuiltin_Stale_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBuiltin_Stale_Call) Return(strings []string, err error) *MockBuiltin_Stale_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockBuiltin_Stale_Call) RunAndReturn(run func(ctx context.Context, projectID string, loader string) ([]string, error)) *MockBuiltin_Stale_Call {
 	_c.Call.Return(run)
 	return _c
 }

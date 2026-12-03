@@ -146,3 +146,84 @@ func TestBuiltinAdapter_Default(t *testing.T) {
 	_, err = broken.Default(context.Background())
 	require.ErrorIs(t, err, failure)
 }
+
+// Уход карты встроенного проекта — через project.Trusted: перечень карт, которые пора взять заново, замок папки и уход
+// её из базы и с диска.
+func TestBuiltinAdapter_Retire(t *testing.T) {
+	t.Parallel()
+	a, m, b := newBuiltinPorts(t, guideCatalog, 0)
+	files := []project.MapFile{}
+	for _, name := range project.MapFiles("old-map") {
+		files = append(files, project.MapFile{Name: name, Absent: true})
+	}
+	files[0] = project.MapFile{Name: files[0].Name, Data: []byte("xpm: 4\n")}
+	folder := &project.MapFolder{
+		ProjectID: "c1", Slug: "old-map", Files: project.Fingerprints(files),
+		Loaded: &project.LoadStamp{By: "приложение", At: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)},
+	}
+	edited := *folder
+	edited.Slug, edited.Revision = "edited", 1
+	m.projects.EXPECT().GetByID(mock.Anything, "c1").Return(clinicProject, nil).Times(4)
+	m.folders.EXPECT().List(mock.Anything, "c1").Return([]*project.MapFolder{}, nil).Once()
+	m.folders.EXPECT().GetForUpdate(mock.Anything, "c1", "old-map").Return(folder, nil).Once()
+	m.folders.EXPECT().GetForUpdate(mock.Anything, "c1", "edited").Return(&edited, nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, "/data/projects/clinic", "edited").Return(files, nil).Once()
+	m.fork.EXPECT().ReadMap(mock.Anything, "/data/projects/clinic", "old-map").Return(files, nil).Once()
+	b.EXPECT().Image("clinic", "old-map").Return(nil).Once()
+	m.fork.EXPECT().ReadFolder(mock.Anything, "/data/projects/clinic", "old-map").Return([]project.FolderFile{{MapFile: files[0]}}, nil).Once()
+	m.folders.EXPECT().Delete(mock.Anything, "c1", "old-map").Return(nil).Once()
+	m.fork.EXPECT().Write(mock.Anything, "/data/projects/clinic", []project.MapFile{{Name: files[0].Name, Absent: true}},
+		project.Fingerprints(files[:1])).Return(nil).Once()
+
+	slugs, err := a.Stale(context.Background(), "c1", "приложение")
+	require.NoError(t, err)
+	require.Equal(t, []string{}, slugs)
+	due, err := a.BeginRetire(context.Background(), "c1", "old-map", "приложение")
+	require.NoError(t, err)
+	require.True(t, due)
+	due, err = a.BeginRetire(context.Background(), "c1", "edited", "приложение")
+	require.NoError(t, err)
+	require.False(t, due, "the map was edited")
+	require.NoError(t, a.Retire(context.Background(), "c1", "old-map"))
+}
+
+// Ошибки ухода карты из TrustedErrors — sentinel'ами exchange, sentinel'ы project до exchange не доходят; сбой
+// инфраструктуры — как есть.
+func TestBuiltinAdapter_RetireErrors(t *testing.T) {
+	t.Parallel()
+	translated := map[error]error{
+		project.ErrNotFound:            exchange.ErrMapNotFound,
+		project.ErrStrategyUnavailable: exchange.ErrStrategyUnavailable,
+		project.ErrOutsideProjects:     exchange.ErrStrategyUnavailable,
+		project.ErrStrategyNotFound:    exchange.ErrStrategyUnavailable,
+		project.ErrUnreadableMapFile:   exchange.ErrInvalidMapFiles,
+		project.ErrFilesChanged:        exchange.ErrFilesDiverged,
+	}
+	calls := map[string]func(a *builtinAdapter) error{
+		"StaleBuiltinMaps": func(a *builtinAdapter) error {
+			_, err := a.Stale(context.Background(), "c1", "приложение")
+			return err
+		},
+		"BeginRetireBuiltinMap": func(a *builtinAdapter) error {
+			_, err := a.BeginRetire(context.Background(), "c1", "old-map", "приложение")
+			return err
+		},
+		"RetireBuiltinMap": func(a *builtinAdapter) error { return a.Retire(context.Background(), "c1", "old-map") },
+	}
+	failure := errors.New("db down")
+	for method, call := range calls {
+		for _, outcome := range append(slices.Clone(project.TrustedErrors[method]), failure) {
+			a, m, _ := newBuiltinPorts(t, guideCatalog, 0)
+			m.projects.EXPECT().GetByID(mock.Anything, "c1").Return(nil, outcome).Once()
+
+			err := call(a)
+
+			if errors.Is(outcome, failure) {
+				require.ErrorIs(t, err, failure, method)
+				continue
+			}
+			require.ErrorIs(t, err, translated[outcome], "%s: %v", method, outcome)
+			require.NotErrorIs(t, err, outcome, "%s: %v reaches exchange", method, outcome)
+		}
+	}
+}

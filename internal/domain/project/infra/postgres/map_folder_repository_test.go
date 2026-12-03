@@ -116,9 +116,29 @@ func TestMapFolderRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("delete — the folder of the map of the project goes; no folder — nothing", func(t *testing.T) {
+		third := newProject(t, "third", "/projects/third")
+		require.NoError(t, projects.Insert(ctx, third))
+		for _, id := range []string{acme.ID, third.ID} {
+			gone, err := project.NewMapFolder(id, "gone", project.AccessEditable, "")
+			require.NoError(t, err)
+			require.NoError(t, repo.Insert(ctx, gone))
+		}
+		require.NoError(t, repo.Delete(ctx, acme.ID, "gone"))
+		_, err := repo.GetForUpdate(ctx, acme.ID, "gone")
+		require.ErrorIs(t, err, project.ErrNotFound)
+		_, err = repo.GetForUpdate(ctx, third.ID, "gone")
+		require.NoError(t, err, "the folder of the map of another project stays")
+		_, err = repo.GetForUpdate(ctx, acme.ID, "clinic")
+		require.NoError(t, err, "another folder of the project stays")
+		require.NoError(t, repo.Delete(ctx, acme.ID, "gone"), "no folder — nothing")
+		require.ErrorIs(t, repo.Delete(ctx, "not-a-uuid", "gone"), project.ErrNotFound)
+	})
+
 	t.Run("database failure is not a domain error", func(t *testing.T) {
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
+		require.ErrorIs(t, repo.Delete(canceled, acme.ID, "clinic"), context.Canceled)
 		other, err := project.NewMapFolder(acme.ID, "other", project.AccessEditable, "")
 		require.NoError(t, err)
 		require.ErrorIs(t, repo.Insert(canceled, other), context.Canceled)

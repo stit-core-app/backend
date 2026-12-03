@@ -259,6 +259,14 @@ func sameLoad(at, seen time.Time) bool {
 	return d < time.Millisecond && d > -time.Millisecond
 }
 
+// Pristine — папку карты не трогали после загрузки приложением loader: записей в карту не было, приложение в файлы
+// папки не писало, последняя загрузка — его, файлы карты на диске disk — те, что загружены (нет файла слоя или файл
+// другой — трогали).
+func (f *MapFolder) Pristine(loader string, disk []Fingerprint) bool {
+	c := f.Compare(disk)
+	return f.Revision == 0 && f.WrittenAt == nil && f.Loaded != nil && f.Loaded.By == loader && !c.Missing && len(c.Changed) == 0
+}
+
 // Behind — в базе есть записи, которых нет в файлах.
 func (f *MapFolder) Behind() bool { return f.WrittenRevision < f.Revision }
 

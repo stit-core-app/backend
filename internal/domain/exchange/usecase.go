@@ -74,12 +74,16 @@ type Save func(ctx context.Context) error
 // MapRestorer — карта slug проекта из файла map.yaml: разбор и проверки — сразу, запись в базу — возвращённой Save.
 type MapRestorer interface {
 	PrepareMap(ctx context.Context, projectID, slug string, source []byte) (Save, error)
+	// DeleteMap убирает карту slug проекта в транзакции вызывающего; её нет — ничего.
+	DeleteMap(ctx context.Context, projectID, slug string) error
 }
 
 // JournalRestorer — журнал правок карты slug проекта из файла map.changes.yaml (nil — файла нет): разбор и проверки —
 // сразу, запись в базу — возвращённой Save.
 type JournalRestorer interface {
 	PrepareJournal(ctx context.Context, projectID, slug string, source []byte) (Save, error)
+	// DeleteJournal убирает журнал карты slug проекта с правками в транзакции вызывающего; его нет — ничего.
+	DeleteJournal(ctx context.Context, projectID, slug string) error
 }
 
 // MapReader — карта slug проекта из базы; Heads — имя и статус карт slugs по slug, без снимков файлов.
@@ -202,6 +206,13 @@ type Builtin interface {
 	Record(ctx context.Context, projectID, slug string, files []File, stamp Stamp) error
 	// Default — карта по умолчанию: встроенный проект и папка карты; nil — её нет в базе.
 	Default(ctx context.Context) (*DefaultMap, error)
+	// Stale — карты встроенного проекта, которые пора взять из образа заново: их не трогали после загрузки приложением
+	// loader, а в описи их нет или их файлы в образе другие.
+	Stale(ctx context.Context, projectID, loader string) ([]string, error)
+	// BeginRetire — папка карты slug под замком в транзакции вызывающего: true — карту всё ещё пора взять заново.
+	BeginRetire(ctx context.Context, projectID, slug, loader string) (bool, error)
+	// Retire убирает папку карты slug из базы и её файлы с диска в транзакции вызывающего после BeginRetire.
+	Retire(ctx context.Context, projectID, slug string) error
 }
 
 type Authorizer interface {

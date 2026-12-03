@@ -64,6 +64,11 @@ var TrustedErrors = map[string][]error{
 	"RecordBuiltinMapFolder": {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate},
 	"CreateMapFolder":        {ErrNotFound, ErrInvalidMapFolder, ErrConcurrentUpdate, ErrProjectArchived},
 	"DefaultMap":             {},
+	"StaleBuiltinMaps":       {ErrNotFound},
+	"BeginRetireBuiltinMap":  {ErrNotFound},
+	"RetireBuiltinMap": {
+		ErrNotFound, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile, ErrFilesChanged,
+	},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }

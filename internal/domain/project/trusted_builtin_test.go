@@ -3,6 +3,7 @@ package project_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -393,7 +394,7 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 		_, err := tr.RecordBuiltinMapFolder(context.Background(), "b1", slug, disk(nil), stamp)
 		return err
 	}
-	return map[string][]errorPath{
+	paths := map[string][]errorPath{
 		"EnsureBuiltinProjects": {
 			{[]error{infra}, func(t *testing.T, outcome error) error {
 				return ensure(t, guide, func(m trustedMocks, _ *mocks.MockBuiltinMaps) {
@@ -485,4 +486,6 @@ func builtinPaths(infra error, forkErrs []error) map[string][]errorPath {
 			}},
 		},
 	}
+	maps.Copy(paths, retirePaths(infra, forkErrs))
+	return paths
 }

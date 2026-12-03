@@ -81,9 +81,30 @@ func TestRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("delete — the map of the project goes; no map — nothing", func(t *testing.T) {
+		var otherID string
+		require.NoError(t, pg.DB(t).QueryRow(ctx,
+			`INSERT INTO projects (org, name, strategy) VALUES ('other', 'Другой', '/projects/other') RETURNING id::text`).Scan(&otherID))
+		for _, id := range []string{projectID, otherID} {
+			gone := *clinic
+			gone.ID, gone.ProjectID, gone.Slug = "", id, "gone"
+			require.NoError(t, repo.Save(ctx, &gone))
+		}
+		require.NoError(t, repo.Delete(ctx, projectID, "gone"))
+		_, err := repo.Get(ctx, projectID, "gone")
+		require.ErrorIs(t, err, xpm.ErrNotFound)
+		_, err = repo.Get(ctx, otherID, "gone")
+		require.NoError(t, err, "the map of another project stays")
+		_, err = repo.Get(ctx, projectID, "clinic")
+		require.NoError(t, err, "another map of the project stays")
+		require.NoError(t, repo.Delete(ctx, projectID, "gone"), "no map — nothing")
+		require.ErrorIs(t, repo.Delete(ctx, "not-a-uuid", "gone"), xpm.ErrNotFound)
+	})
+
 	t.Run("database failure is not a domain error", func(t *testing.T) {
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
+		require.ErrorIs(t, repo.Delete(canceled, projectID, "clinic"), context.Canceled)
 		require.ErrorIs(t, repo.Save(canceled, clinic), context.Canceled)
 		_, err := repo.Get(canceled, projectID, "clinic")
 		require.ErrorIs(t, err, context.Canceled)

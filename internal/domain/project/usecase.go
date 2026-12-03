@@ -40,6 +40,8 @@ type MapFolderRepository interface {
 	List(ctx context.Context, projectID string) ([]*MapFolder, error)
 	// ListBehind — папки карт всех проектов, у которых файлы отстают от базы, по проекту и адресу карты.
 	ListBehind(ctx context.Context) ([]*MapFolder, error)
+	// Delete убирает папку карты slug проекта в транзакции вызывающего; её нет — ничего.
+	Delete(ctx context.Context, projectID, slug string) error
 }
 
 // StrategyFork — форки стратегии в папке проектов.
@@ -79,6 +81,8 @@ type BuiltinMaps interface {
 	// Place кладёт в папку встроенного проекта организации org схемы слоя образа и файлы карт slugs из образа, чьей папки
 	// там нет: лежащие файлы карт остаются как есть.
 	Place(ctx context.Context, org string, slugs []string) error
+	// Image — файлы карты slug описи организации org из образа по путям в папке проекта; nil — карты нет в описи.
+	Image(org, slug string) []MapFile
 }
 
 // MapJournals — журналы карт проекта: сводка карт в перечне проектов.

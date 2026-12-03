@@ -411,3 +411,35 @@ func TestReaders_Heads(t *testing.T) {
 	_, err = journals.Heads(ctx, "p2", []string{"clinic"})
 	require.ErrorIs(t, err, exchange.ErrNotFound)
 }
+
+// Карта и журнал уходят из базы через свои Trusted; их проекта нет — exchange.ErrNotFound, сбой — как есть.
+func TestAdapters_Delete(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("db down")
+	for _, tc := range []struct {
+		name string
+		got  error
+		want error
+	}{{"none", nil, nil}, {"no project", xpm.ErrNotFound, exchange.ErrNotFound}, {"infrastructure", failure, failure}} {
+		maps, repo, _ := newMapsPorts(t)
+		repo.EXPECT().Delete(mock.Anything, "p1", "clinic").Return(tc.got).Once()
+		err := maps.DeleteMap(context.Background(), "p1", "clinic")
+		require.ErrorIs(t, err, tc.want, tc.name)
+		if tc.want == nil {
+			require.NoError(t, err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		got  error
+		want error
+	}{{"none", nil, nil}, {"no project", journal.ErrNotFound, exchange.ErrNotFound}, {"infrastructure", failure, failure}} {
+		journals, repo, _ := newJournalsPorts(t)
+		repo.EXPECT().Delete(mock.Anything, "p1", "clinic").Return(tc.got).Once()
+		err := journals.DeleteJournal(context.Background(), "p1", "clinic")
+		require.ErrorIs(t, err, tc.want, tc.name)
+		if tc.want == nil {
+			require.NoError(t, err)
+		}
+	}
+}

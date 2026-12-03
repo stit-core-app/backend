@@ -89,6 +89,17 @@ func (r *MapFolderRepository) ListBehind(ctx context.Context) ([]*project.MapFol
 	return out, nil
 }
 
+func (r *MapFolderRepository) Delete(ctx context.Context, projectID, slug string) error {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return project.ErrNotFound
+	}
+	if err := r.q.DeleteMapFolder(ctx, db.DeleteMapFolderParams{ProjectID: id, MapRef: mapRefPrefix + slug}); err != nil {
+		return fmt.Errorf("map folder repo: delete: %w", err)
+	}
+	return nil
+}
+
 func rowToFolder(row db.MapFolder) *project.MapFolder {
 	f := &project.MapFolder{
 		ID: pgkit.UUIDString(row.ID), ProjectID: pgkit.UUIDString(row.ProjectID), Slug: strings.TrimPrefix(row.MapRef, mapRefPrefix),

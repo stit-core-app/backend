@@ -23,6 +23,8 @@ type JournalRepository interface {
 	// Heads — журналы карт slugs проекта без правок по slug; неразобранные — правки в состояниях pending. Журналов,
 	// которых нет в базе, в ответе нет.
 	Heads(ctx context.Context, projectID string, slugs, pending []string) (map[string]Head, error)
+	// Delete убирает журнал карты slug проекта с правками и ключами запросов в транзакции вызывающего; его нет — ничего.
+	Delete(ctx context.Context, projectID, slug string) error
 }
 
 // JournalCodec — файл правок карты: map.changes.yaml.

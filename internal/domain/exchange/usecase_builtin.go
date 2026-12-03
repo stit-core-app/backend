@@ -8,13 +8,29 @@ import (
 // builtinLoader — кто загрузил карту встроенного проекта: приложение, на старте и по таймеру.
 const builtinLoader = "приложение"
 
-// LoadBuiltinProject — встроенные проекты на старте и по таймеру: они заведены, файлы карт описи, которых нет в базе,
-// лежат в их папках, а карты папок, которых нет в базе, загружены из файлов после проверки утилитой слоя — каждая своей
-// транзакцией. Встроенных проектов на этом устройстве нет — ничего. Отказ карты — в лог, следующие грузятся.
+// LoadBuiltinProject — встроенные проекты на старте и по таймеру: они заведены; карты, которые не трогали после
+// загрузки приложением, а в описи образа их нет или их файлы в образе другие, убраны (retireBuiltinMaps); файлы карт
+// описи, которых нет в базе, лежат в их папках, а карты папок, которых нет в базе, загружены из файлов после проверки
+// утилитой слоя — каждая своей транзакцией. Встроенных проектов на этом устройстве нет — ничего. Отказ карты — в лог,
+// следующие идут.
 func (uc *Usecase) LoadBuiltinProject(ctx context.Context) error {
 	ids, err := uc.d.Builtin.Ensure(ctx)
 	if err != nil {
 		return err
+	}
+	retired := false
+	for _, projectID := range ids {
+		r, err := uc.retireBuiltinMaps(ctx, projectID)
+		if err != nil {
+			return err
+		}
+		retired = retired || r
+	}
+	if retired {
+		// Карты описи, убранные ради образа, ложатся в папки заново: их файлов там больше нет.
+		if _, err := uc.d.Builtin.Ensure(ctx); err != nil {
+			return err
+		}
 	}
 	for _, projectID := range ids {
 		if err := uc.loadBuiltinMaps(ctx, projectID); err != nil {
@@ -22,6 +38,56 @@ func (uc *Usecase) LoadBuiltinProject(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// retireBuiltinMaps — карты встроенного проекта, которые пора взять из образа заново, уходят каждая своей транзакцией;
+// карту, которую тронули, пока шла проверка, оставляют. Отказ карты — в лог, следующие идут. true — что-то убрано.
+func (uc *Usecase) retireBuiltinMaps(ctx context.Context, projectID string) (bool, error) {
+	slugs, err := uc.d.Builtin.Stale(ctx, projectID, builtinLoader)
+	if err != nil {
+		return false, err
+	}
+	retired := false
+	for _, slug := range slugs {
+		done, err := uc.retireBuiltin(ctx, projectID, slug)
+		switch {
+		case err != nil:
+			uc.d.Log.Warn(ctx, "built-in map not retired", "project_id", projectID, "map", slug, "error", err.Error())
+		case done:
+			retired = true
+			uc.d.Log.Info(ctx, "built-in map retired", "project_id", projectID, "map", slug)
+		}
+	}
+	return retired, nil
+}
+
+// retireBuiltin — карта slug встроенного проекта уходит одной транзакцией под замком папки: журнал, карта и ветки
+// комментариев из базы, папка из базы и её файлы с диска; карту, которую тронули после проверки, оставляют (false).
+func (uc *Usecase) retireBuiltin(ctx context.Context, projectID, slug string) (bool, error) {
+	// Веток у ушедшей карты нет — как у карты без файла комментариев.
+	saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, nil)
+	if err != nil {
+		return false, err
+	}
+	retired := false
+	err = uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		due, err := uc.d.Builtin.BeginRetire(txCtx, projectID, slug, builtinLoader)
+		if err != nil || !due {
+			return err
+		}
+		if err := uc.d.Journals.DeleteJournal(txCtx, projectID, slug); err != nil {
+			return err
+		}
+		if err := uc.d.Maps.DeleteMap(txCtx, projectID, slug); err != nil {
+			return err
+		}
+		if err := saveComments(txCtx); err != nil {
+			return err
+		}
+		retired = true
+		return uc.d.Builtin.Retire(txCtx, projectID, slug)
+	})
+	return retired, err
 }
 
 // loadBuiltinMaps — карты папки встроенного проекта, которых нет в базе, — каждая своей транзакцией; отказ карты — в

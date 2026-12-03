@@ -161,7 +161,8 @@ func TestWrite_Fails(t *testing.T) {
 		{Name: "docs/xpm/clinic/map.yaml/x", Data: []byte("x")},
 		{Name: "../outside/map.yaml", Data: []byte("x")},
 		{Name: "docs/xpm/clinic/./map.md", Data: []byte("x")},
-		{Name: "docs/xpm/clinic/map.md", Absent: true},
+		{Name: "docs/xpm/clinic/./map.md", Absent: true},
+		{Name: "docs/xpm/clinic/map.yaml/x", Absent: true},
 	} {
 		err := tool.Write(t.Context(), s.fork, []layertool.File{edited, bad}, nil)
 		require.Error(t, err, bad.Name)
@@ -284,6 +285,55 @@ func TestWrite_Seen(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(edited.Data), string(disk), "the file that is the compared one is written")
 	require.Equal(t, []string{"map.changes.yaml", "map.yaml"}, names(t, dir))
+}
+
+// Файл с Absent удаляется после переименований, когда он тот, что сверили; его и так нет — ничего. Изменённый с
+// тех пор — ErrFileChanged до записи; удалить не вышло — отказ с его именем, переименованное уже на месте.
+func TestWrite_Absent(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t, fake{})
+	dir := filepath.Join(s.fork, "docs", "xpm", "clinic")
+	tool := s.tool(t)
+	sum := func(data string) string {
+		h := sha256.Sum256([]byte(data))
+		return hex.EncodeToString(h[:])
+	}
+	edited := layertool.File{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\nmap: {name: Правка}\n")}
+	gone := layertool.File{Name: "docs/xpm/clinic/map.findings.yaml", Absent: true}
+
+	writeFile(t, filepath.Join(dir, "map.findings.yaml"), "context: 2\n")
+	err := tool.Write(t.Context(), s.fork, []layertool.File{edited, gone}, map[string]string{gone.Name: sum("context: 1\n")})
+	require.ErrorIs(t, err, layertool.ErrFileChanged, "a file changed since the check is not removed")
+	require.Equal(t, []string{"map.findings.yaml", "map.yaml"}, names(t, dir), "nothing is renamed or removed")
+	disk, err := os.ReadFile(filepath.Join(dir, "map.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, "xpm: 4\n", string(disk))
+
+	require.NoError(t, tool.Write(t.Context(), s.fork, []layertool.File{edited, gone}, map[string]string{gone.Name: sum("context: 2\n")}))
+	require.Equal(t, []string{"map.yaml"}, names(t, dir), "the file that is the compared one is removed")
+	disk, err = os.ReadFile(filepath.Join(dir, "map.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, string(edited.Data), string(disk), "the other files are written")
+
+	require.NoError(t, tool.Write(t.Context(), s.fork, []layertool.File{gone}, map[string]string{gone.Name: ""}), "no file — nothing to remove")
+	require.Equal(t, []string{"map.yaml"}, names(t, dir))
+
+	writeFile(t, filepath.Join(dir, "map.findings.yaml", "x"), "x")
+	other := layertool.File{Name: "docs/xpm/clinic/map.md", Data: []byte("# Правка\n")}
+	err = tool.Write(t.Context(), s.fork, []layertool.File{other, gone}, nil)
+	require.ErrorContains(t, err, "remove docs/xpm/clinic/map.findings.yaml")
+	require.Equal(t, []string{"map.findings.yaml", "map.md", "map.yaml"}, names(t, dir), "the renamed file is in place, no temp files are left")
+
+	require.NoError(t, os.RemoveAll(filepath.Join(dir, "map.findings.yaml")))
+	writeFile(t, filepath.Join(dir, "map.findings.yaml"), "context: 1\n")
+	rec := logtest.Capture()
+	s.cfg.Log = rec
+	logged := s.tool(t)
+	layertool.FailDirSync(logged, errors.New("sync failed"))
+	require.NoError(t, logged.Write(t.Context(), s.fork, []layertool.File{gone}, nil))
+	require.Equal(t, []string{"map.md", "map.yaml"}, names(t, dir))
+	_, ok := rec.Find(slog.LevelWarn, "layertool: written files are in place, their folder is not synced to disk")
+	require.True(t, ok, "a removal alone syncs its folder")
 }
 
 // Сброс папки на диск после переименований отказал: файлы уже на месте — запись не отказ, отказ — в логе; утилита без

@@ -62,6 +62,8 @@ func (noBuiltin) Catalog() project.BuiltinCatalog { return project.BuiltinCatalo
 
 func (noBuiltin) Place(context.Context, string, []string) error { return nil }
 
+func (noBuiltin) Image(string, string) []project.MapFile { return nil }
+
 func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	t.Helper()
 	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))

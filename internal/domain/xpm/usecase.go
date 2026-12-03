@@ -8,6 +8,8 @@ type MapRepository interface {
 	Get(ctx context.Context, projectID, slug string) (*Map, error)
 	// Heads — slug, имя, статус и снимок файла карт slugs проекта, по адресу; карт, которых нет в базе, в ответе нет.
 	Heads(ctx context.Context, projectID string, slugs []string) ([]*Map, error)
+	// Delete убирает карту slug проекта; её нет — ничего.
+	Delete(ctx context.Context, projectID, slug string) error
 }
 
 // MapCodec — файл карты слоя: map.yaml.

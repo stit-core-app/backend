@@ -284,6 +284,11 @@ func (a *mapsAdapter) PrepareMap(ctx context.Context, projectID, slug string, so
 	return func(ctx context.Context) error { return mapXPMErr(a.maps.SaveMap(ctx, m)) }, nil
 }
 
+// DeleteMap — карта уходит из базы в транзакции вызывающего.
+func (a *mapsAdapter) DeleteMap(ctx context.Context, projectID, slug string) error {
+	return mapXPMErr(a.maps.DeleteMap(ctx, projectID, slug))
+}
+
 // mapXPMErr переводит ошибки xpm.Trusted в ошибки exchange; nil и сбой инфраструктуры — как есть.
 func mapXPMErr(err error) error {
 	switch {
@@ -460,6 +465,11 @@ func (a *journalsAdapter) PrepareJournal(ctx context.Context, projectID, slug st
 		return nil, mapJournalErr(err)
 	}
 	return func(ctx context.Context) error { return mapJournalErr(a.journals.SaveJournal(ctx, j)) }, nil
+}
+
+// DeleteJournal — журнал уходит из базы в транзакции вызывающего.
+func (a *journalsAdapter) DeleteJournal(ctx context.Context, projectID, slug string) error {
+	return mapJournalErr(a.journals.DeleteJournal(ctx, projectID, slug))
 }
 
 // mapJournalErr переводит ошибки journal.Trusted в ошибки exchange; nil и сбой инфраструктуры — как есть.

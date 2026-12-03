@@ -38,6 +38,69 @@ func (_m *MockMapRestorer) EXPECT() *MockMapRestorer_Expecter {
 	return &MockMapRestorer_Expecter{mock: &_m.Mock}
 }
 
+// DeleteMap provides a mock function for the type MockMapRestorer
+func (_mock *MockMapRestorer) DeleteMap(ctx context.Context, projectID string, slug string) error {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteMap")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockMapRestorer_DeleteMap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteMap'
+type MockMapRestorer_DeleteMap_Call struct {
+	*mock.Call
+}
+
+// DeleteMap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockMapRestorer_Expecter) DeleteMap(ctx interface{}, projectID interface{}, slug interface{}) *MockMapRestorer_DeleteMap_Call {
+	return &MockMapRestorer_DeleteMap_Call{Call: _e.mock.On("DeleteMap", ctx, projectID, slug)}
+}
+
+func (_c *MockMapRestorer_DeleteMap_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockMapRestorer_DeleteMap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapRestorer_DeleteMap_Call) Return(err error) *MockMapRestorer_DeleteMap_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockMapRestorer_DeleteMap_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) error) *MockMapRestorer_DeleteMap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PrepareMap provides a mock function for the type MockMapRestorer
 func (_mock *MockMapRestorer) PrepareMap(ctx context.Context, projectID string, slug string, source []byte) (exchange.Save, error) {
 	ret := _mock.Called(ctx, projectID, slug, source)

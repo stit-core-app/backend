@@ -175,6 +175,11 @@ func readImage(dir, org, slug string) ([]project.MapFile, error) {
 // Catalog — опись встроенных проектов; пусто — их нет на этом устройстве.
 func (f *Forks) Catalog() project.BuiltinCatalog { return f.catalog }
 
+// Image — файлы карты slug описи организации org из образа по путям в папке проекта; nil — карты нет в описи.
+func (f *Forks) Image(org, slug string) []project.MapFile {
+	return slices.Clone(f.images[org+"/"+slug])
+}
+
 // Place кладёт в папку встроенного проекта организации org схемы слоя образа и файлы карт slugs из описи, у которых на
 // диске нет файла слоя: временным файлом и переименованием, папки — по пути. Файл, сохранённый мимо приложения, пока шла
 // запись, — ErrFilesChanged, ничего не переименовано.

@@ -21,17 +21,7 @@
         {
           "slug": "zapis-k-vrachu",
           "access": "editable",
-          "source": "stit-core-app/strategy 9af11efca3614bfd3794f0b9485c8c9dd8343152, docs/xpm/zapis-k-vrachu: map.yaml, map.md и prep.yaml"
-        },
-        {
-          "slug": "dozvon-v-kliniku",
-          "access": "editable",
-          "source": "stit-core-app/strategy 9af11efca3614bfd3794f0b9485c8c9dd8343152, docs/xpm/dozvon-v-kliniku: map.yaml и map.md"
-        },
-        {
-          "slug": "zabor-biomateriala",
-          "access": "editable",
-          "source": "stit-core-app/strategy 9af11efca3614bfd3794f0b9485c8c9dd8343152, docs/xpm/zabor-biomateriala: map.yaml и map.md"
+          "source": "stit-core-app/strategy 19d550faaef2c5866d87ef7572f9680f3f0e3e13, docs/xpm/zapis-k-vrachu: map.yaml, map.md и prep.yaml"
         }
       ]
     }

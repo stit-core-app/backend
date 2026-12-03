@@ -85,9 +85,10 @@ func (t *Tool) runBuild(ctx context.Context, dir, mapFile string) error {
 // прежний или новый целиком. Сначала пишутся и сбрасываются на диск все временные файлы, потом идут переименования и
 // сброс папок на диск; на сбое до переименований временные файлы убираются, отказ сброса папок — в лог: файлы уже на
 // месте. Файл с тем же содержимым не переписывается, права прежнего файла остаются, новый файл — с правами первого
-// файла записи в той же папке, который уже есть, иначе 0644; папки файлов уже есть. seen —
-// sha256 файлов на диске, по которым сверили запись (пусто — файла не было): файл, который с тех пор изменился, пропал
-// или появился, — ErrFileChanged до переименований.
+// файла записи в той же папке, который уже есть, иначе 0644; папки файлов уже есть. Файл с Absent — файла быть не
+// должно: он удаляется после переименований, его и так нет — ничего. seen — sha256 файлов на диске, по которым сверили
+// запись (пусто — файла не было): файл, который с тех пор изменился, пропал или появился, — ErrFileChanged до
+// переименований.
 func (t *Tool) Write(ctx context.Context, fork string, files []File, seen map[string]string) error {
 	r, err := t.openFork(fork)
 	if err != nil {
@@ -101,8 +102,19 @@ type staged struct{ tmp, name string }
 
 func (t *Tool) write(ctx context.Context, r *os.Root, files []File, seen map[string]string) error {
 	var ready []staged
+	var gone []string
 	modes := map[string]fs.FileMode{}
 	for _, f := range files {
+		if f.Absent {
+			name, err := removal(r, f.Name)
+			if err != nil {
+				return errors.Join(err, unstage(r, ready))
+			}
+			if name != "" {
+				gone = append(gone, name)
+			}
+			continue
+		}
 		s, err := stage(r, f, modes)
 		if s != nil {
 			ready = append(ready, *s)
@@ -113,17 +125,25 @@ func (t *Tool) write(ctx context.Context, r *os.Root, files []File, seen map[str
 	}
 	// Сверка — сразу перед переименованиями: файл, сохранённый мимо приложения, пока собирался map.md и писались
 	// временные файлы, не затирается.
-	for _, s := range ready {
-		if err := unchanged(r, s.name, seen); err != nil {
+	written := append(targets(ready), gone...)
+	for _, name := range written {
+		if err := unchanged(r, name, seen); err != nil {
 			return errors.Join(err, unstage(r, ready))
 		}
 	}
-	dirs := []string{}
 	for i, s := range ready {
 		if err := r.Rename(s.tmp, s.name); err != nil {
 			return errors.Join(fmt.Errorf("layertool: write %s: %w", s.name, err), unstage(r, ready[i:]))
 		}
-		if dir := path.Dir(s.name); !slices.Contains(dirs, dir) {
+	}
+	for _, name := range gone {
+		if err := r.Remove(name); err != nil {
+			return fmt.Errorf("layertool: remove %s: %w", name, err)
+		}
+	}
+	dirs := []string{}
+	for _, name := range written {
+		if dir := path.Dir(name); !slices.Contains(dirs, dir) {
 			dirs = append(dirs, dir)
 		}
 	}
@@ -145,7 +165,7 @@ func (t *Tool) write(ctx context.Context, r *os.Root, files []File, seen map[str
 // который не дописался, возвращается вместе с ошибкой: его убирает unstage. modes — права первого файла записи, который
 // уже есть, по папкам: с ними пишется новый файл той же папки.
 func stage(r *os.Root, f File, modes map[string]fs.FileMode) (*staged, error) {
-	if f.Absent || path.Clean(f.Name) != f.Name {
+	if path.Clean(f.Name) != f.Name {
 		return nil, fmt.Errorf("layertool: write %s: not a file of the fork to write", f.Name)
 	}
 	dir := path.Dir(f.Name)
@@ -172,6 +192,29 @@ func stage(r *os.Root, f File, modes map[string]fs.FileMode) (*staged, error) {
 	}
 	_, err = h.Write(f.Data)
 	return &staged{tmp: tmp, name: f.Name}, writeErr(f.Name, errors.Join(err, h.Chmod(mode), h.Sync(), h.Close()))
+}
+
+// targets — места временных файлов ready по порядку.
+func targets(ready []staged) []string {
+	out := make([]string, len(ready))
+	for i, s := range ready {
+		out[i] = s.name
+	}
+	return out
+}
+
+// removal — файл name, которого быть не должно: его имя, если на диске что-то есть; "" — его и так нет.
+func removal(r *os.Root, name string) (string, error) {
+	if path.Clean(name) != name {
+		return "", fmt.Errorf("layertool: write %s: not a file of the fork to write", name)
+	}
+	switch _, err := r.Lstat(name); {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", nil
+	case err != nil:
+		return "", writeErr(name, err)
+	}
+	return name, nil
 }
 
 // writeErr — отказ записи файла name; nil — нет отказа.

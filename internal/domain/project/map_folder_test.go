@@ -419,3 +419,24 @@ func TestMapFolder_RecordWritten(t *testing.T) {
 	onDisk[0].SHA256 = "x"
 	require.Equal(t, "m2", f.Files[0].SHA256, "the folder keeps its own copy")
 }
+
+// Нетронутая папка — после загрузки этим загрузчиком записей в карту не было, а файлы карты на диске — загруженные.
+func TestMapFolder_Pristine(t *testing.T) {
+	t.Parallel()
+	same := disk(map[string]string{"map.yaml": "m1", "prep.yaml": "p1"})
+	require.True(t, loadedFolder(t).Pristine("агент", same))
+	require.False(t, loadedFolder(t).Pristine("приложение", same), "loaded by another")
+	edited := loadedFolder(t)
+	edited.Revision = 1
+	require.False(t, edited.Pristine("агент", same), "written in the app after the load")
+	written := loadedFolder(t)
+	written.RecordWritten(written.Files, nil, stamp.At)
+	require.False(t, written.Pristine("агент", same), "the app wrote the files of the folder")
+	fresh, err := project.NewMapFolder("p1", "clinic", project.AccessEditable, "")
+	require.NoError(t, err)
+	require.False(t, fresh.Pristine("агент", disk(nil)), "never loaded")
+	require.False(t, loadedFolder(t).Pristine("агент", disk(map[string]string{"map.yaml": "m2", "prep.yaml": "p1"})), "changed on disk")
+	require.False(t, loadedFolder(t).Pristine("агент", disk(map[string]string{"map.yaml": "m1"})), "a file gone from disk")
+	layerless := &project.MapFolder{Slug: "clinic", Files: disk(map[string]string{"prep.yaml": "p1"}), Loaded: &stamp}
+	require.False(t, layerless.Pristine("агент", disk(map[string]string{"prep.yaml": "p1"})), "no layer file")
+}

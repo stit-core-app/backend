@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteMapFolder = `-- name: DeleteMapFolder :exec
+DELETE FROM map_folders WHERE map_ref = $2 AND project_id = $1
+`
+
+type DeleteMapFolderParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+func (q *Queries) DeleteMapFolder(ctx context.Context, arg DeleteMapFolderParams) error {
+	_, err := q.db.Exec(ctx, deleteMapFolder, arg.ProjectID, arg.MapRef)
+	return err
+}
+
 const getMapFolderForUpdate = `-- name: GetMapFolderForUpdate :one
 SELECT id, project_id, map_ref, access, read_only_reason, file_names, file_hashes, revision, written_revision,
        loaded_by, loaded_at, sync, created_at, updated_at, written_at

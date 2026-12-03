@@ -103,6 +103,11 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
 			return tr.SaveJournal(context.Background(), &journal.Journal{})
 		}},
+		{"DeleteJournal", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Delete(mock.Anything, "p1", "clinic").Return(outcome).Once()
+			return tr.DeleteJournal(context.Background(), "p1", "clinic")
+		}},
 		{"Heads", []error{infra, journal.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Heads(mock.Anything, "p1", []string{"clinic"}, mock.Anything).Return(nil, outcome).Once()
@@ -633,4 +638,13 @@ func TestTrusted_Created(t *testing.T) {
 	require.Empty(t, none)
 	_, err = tr.Created(context.Background(), "p1", "r3", "h1")
 	require.ErrorIs(t, err, journal.ErrRequestReused, "the key of a later change wrote another thing")
+}
+
+// Журнал карты встроенного проекта уходит из базы целиком, ключом проекта и карты.
+func TestTrusted_DeleteJournal(t *testing.T) {
+	t.Parallel()
+	tr, repo, _ := newTrusted(t)
+	repo.EXPECT().Delete(mock.Anything, "p1", "clinic").Return(nil).Once()
+
+	require.NoError(t, tr.DeleteJournal(context.Background(), "p1", "clinic"))
 }

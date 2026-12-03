@@ -73,3 +73,6 @@ LEFT JOIN LATERAL (
 ) last ON TRUE
 WHERE j.project_id = $1 AND j.map_ref = ANY(sqlc.arg(map_refs)::text[])
 ORDER BY j.map_ref;
+
+-- name: DeleteJournal :exec
+DELETE FROM journals WHERE map_ref = $2 AND project_id = $1;

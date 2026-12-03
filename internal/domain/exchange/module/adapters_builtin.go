@@ -40,6 +40,23 @@ func (a *builtinAdapter) Record(ctx context.Context, projectID, slug string, fil
 	return mapProjectErr(err)
 }
 
+// Stale — карты встроенного проекта, которые пора взять из образа заново.
+func (a *builtinAdapter) Stale(ctx context.Context, projectID, loader string) ([]string, error) {
+	slugs, err := a.projects.StaleBuiltinMaps(ctx, projectID, loader)
+	return slugs, mapWriteErr(err)
+}
+
+// BeginRetire — папка карты под замком в транзакции вызывающего: true — карту всё ещё пора взять заново.
+func (a *builtinAdapter) BeginRetire(ctx context.Context, projectID, slug, loader string) (bool, error) {
+	due, err := a.projects.BeginRetireBuiltinMap(ctx, projectID, slug, loader)
+	return due, mapWriteErr(err)
+}
+
+// Retire — папка карты уходит из базы, её файлы — с диска, в транзакции вызывающего.
+func (a *builtinAdapter) Retire(ctx context.Context, projectID, slug string) error {
+	return mapWriteErr(a.projects.RetireBuiltinMap(ctx, projectID, slug))
+}
+
 // Default — карта по умолчанию в типах exchange; nil — её нет в базе.
 func (a *builtinAdapter) Default(ctx context.Context) (*exchange.DefaultMap, error) {
 	d, err := a.projects.DefaultMap(ctx)
