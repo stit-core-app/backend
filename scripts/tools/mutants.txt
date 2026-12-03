@@ -12737,7 +12737,7 @@ internal/platform/layertool/rules.go
 ## LT3105 layertool — parseRules: второй список годится
 internal/platform/layertool/rules.go
 - if _, err := dec.Token(); len(rules) == 0 || !errors.Is(err, io.EOF) {
-+ if _, err := dec.Token(); len(rules) == 0 || errors.Is(err, nil) {
++ if _, err := dec.Token(); len(rules) == 0 || !errors.Is(err, io.EOF) && false {
 
 ## LT3106 layertool — parseRules: правило без кода годится
 internal/platform/layertool/rules.go
@@ -13077,7 +13077,7 @@ internal/domain/exchange/usecase_findings.go
 ## exchange-3117 usecase — unanswered: время — не проверки
 internal/domain/exchange/usecase_findings.go
 - At: stamp(c.CheckedAt), State: FindingOpen, Machine: true,
-+ At: stamp(c.CheckedAt.Add(time.Hour)), State: FindingOpen, Machine: true,
++ At: stamp(c.CheckedAt.AddDate(0, 0, 1)), State: FindingOpen, Machine: true,
 
 ## exchange-3118 usecase — acts: все правила — с признаком act
 internal/domain/exchange/usecase_findings.go
