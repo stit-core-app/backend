@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -286,10 +287,7 @@ func mapXPMErr(err error) error {
 
 // EditMap — правка карты в базе через xpm.Trusted: расчёт и проверки — сразу, запись карты — возвращённой Save.
 func (a *mapsAdapter) EditMap(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error) {
-	edited, err := a.maps.EditMap(ctx, xpm.EditMapInput{
-		ProjectID: in.ProjectID, Slug: in.Slug, Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
-		Edit: xpm.Edit{Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value, Undo: convert[xpm.Item](in.Undo)},
-	})
+	edited, err := a.maps.EditMap(ctx, editInput(in))
 	if err != nil {
 		return nil, mapEditErr(err)
 	}
@@ -297,6 +295,35 @@ func (a *mapsAdapter) EditMap(ctx context.Context, in exchange.MapEditInput) (*e
 		Pull: convert[exchange.ChangeItem](edited.Pull), Items: convert[exchange.ChangeItem](edited.Items), Source: edited.Map.Source,
 		Save: func(ctx context.Context) error { return mapEditErr(a.maps.SaveMap(ctx, edited.Map)) },
 	}, nil
+}
+
+// editInput — правка exchange в типах xpm.
+func editInput(in exchange.MapEditInput) xpm.EditMapInput {
+	return xpm.EditMapInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, Journal: convert[xpm.Item](in.Journal), Taken: in.Taken,
+		View: convert[xpm.Item](in.View), Edit: xpm.Edit{
+			Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value, Undo: convert[xpm.Item](in.Undo),
+			Incoming: convert[xpm.Item](in.Incoming),
+		},
+	}
+}
+
+// PlanView — перенос и элементы правки на карте, какой её видел автор, через xpm.Trusted: карту в базе не меняет.
+func (a *mapsAdapter) PlanView(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error) {
+	planned, err := a.maps.PlanView(ctx, editInput(in))
+	if err != nil {
+		return nil, mapEditErr(err)
+	}
+	return &exchange.MapEdit{Pull: convert[exchange.ChangeItem](planned.Pull), Items: convert[exchange.ChangeItem](planned.Items)}, nil
+}
+
+// Values — значения мест элементов на карте сейчас через xpm.Trusted.
+func (a *mapsAdapter) Values(ctx context.Context, projectID, slug string, items []exchange.ChangeItem) ([]json.RawMessage, error) {
+	values, err := a.maps.Values(ctx, projectID, slug, convert[xpm.Item](items))
+	if err != nil {
+		return nil, mapEditErr(err)
+	}
+	return values, nil
 }
 
 // mapEditErr переводит ошибки правки xpm.Trusted в ошибки exchange; почему карта не по схеме или кто ссылается —
@@ -417,11 +444,8 @@ func mapJournalErr(err error) error {
 // Changes — правки журнала карты в базе по порядку.
 func (a *journalsAdapter) Changes(ctx context.Context, projectID, slug string) ([]exchange.Change, error) {
 	j, err := a.journals.Journal(ctx, projectID, slug)
-	if errors.Is(err, journal.ErrNotFound) {
-		return nil, exchange.ErrMapNotFound
-	}
 	if err != nil {
-		return nil, err
+		return nil, mapWriterErr(err)
 	}
 	return changesOf(j.Changes), nil
 }
@@ -477,13 +501,17 @@ func changesOf(cs []journal.Change) []exchange.Change {
 	return out
 }
 
-// Replay — журнал карты для правки: элементы действующих правок, адреса всех элементов журнала и последняя правка by.
-func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug, by string) (*exchange.Replay, error) {
-	r, err := a.journals.Replay(ctx, projectID, slug, by)
+// Replay — журнал карты для правки: элементы действующих правок, адреса всех элементов журнала, последняя правка by и
+// карта, какой её видел автор на версии at.
+func (a *journalsAdapter) Replay(ctx context.Context, projectID, slug, by string, at int) (*exchange.Replay, error) {
+	r, err := a.journals.Replay(ctx, projectID, slug, by, at)
 	if err != nil {
 		return nil, mapWriterErr(err)
 	}
 	out := &exchange.Replay{Items: convert[exchange.ChangeItem](r.Items), Refs: r.Refs, Version: r.Version}
+	if r.View != nil {
+		out.View = convert[exchange.ChangeItem](r.View)
+	}
 	if r.Own != nil {
 		out.Own = &exchange.OwnChange{N: r.Own.N, Items: convert[exchange.ChangeItem](r.Own.Items)}
 	}
@@ -513,12 +541,9 @@ func (a *journalsAdapter) Recorded(ctx context.Context, projectID, slug, request
 
 // Record — правки в журнал карты в транзакции вызывающего: ответ — последняя из них, правка запроса.
 func (a *journalsAdapter) Record(ctx context.Context, in exchange.RecordInput) (*exchange.EditMapOutput, error) {
-	drafts := make([]journal.Draft, len(in.Drafts))
-	for i, d := range in.Drafts {
-		drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
-	}
 	rec, err := a.journals.Record(ctx, journal.RecordInput{
-		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts,
+		ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash,
+		Drafts: drafts(in.Drafts),
 	})
 	if err != nil {
 		return nil, mapWriterErr(err)
@@ -526,12 +551,57 @@ func (a *journalsAdapter) Record(ctx context.Context, in exchange.RecordInput) (
 	return recorded(rec), nil
 }
 
+// Collides — правка, посчитанная на версии expected, столкнётся с правкой после неё (journal.Trusted).
+func (a *journalsAdapter) Collides(ctx context.Context, projectID, slug string, expected int, items []exchange.ChangeItem) (bool, error) {
+	collides, err := a.journals.Collides(ctx, projectID, slug, expected, convert[journal.Item](items))
+	if err != nil {
+		return false, mapWriterErr(err)
+	}
+	return collides, nil
+}
+
+// Decide — разбор столкновения в журнал карты в транзакции вызывающего: ответ — правка разбора.
+func (a *journalsAdapter) Decide(ctx context.Context, in exchange.DecideInput) (*exchange.EditMapOutput, error) {
+	rec, err := a.journals.Decide(ctx, journal.DecideInput{
+		ProjectID: in.ProjectID, Slug: in.Slug, N: in.N, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts(in.Drafts),
+	})
+	if err != nil {
+		return nil, mapWriterErr(err)
+	}
+	return recorded(rec), nil
+}
+
+// drafts — правки к записи в типах journal.
+func drafts(in []exchange.Draft) []journal.Draft {
+	out := make([]journal.Draft, len(in))
+	for i, d := range in {
+		out[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
+	}
+	return out
+}
+
 // recorded — правка запроса — последняя из записанных — и версия журнала.
 func recorded(rec *journal.Recorded) *exchange.EditMapOutput {
 	last := rec.Changes[len(rec.Changes)-1]
 	return &exchange.EditMapOutput{
-		N: last.N, State: last.State, Items: convert[exchange.ChangeItem](last.Items), Version: rec.Version, Replayed: rec.Replayed,
+		N: last.N, By: last.By, At: last.At, State: last.State, Items: placedItems(last.Items, nil), Version: rec.Version,
+		Replayed: rec.Replayed,
 	}
+}
+
+// placedItems — элементы правки journal в типах exchange с действующей правкой места: behind(элемент), nil — без неё.
+func placedItems(items []journal.Item, behind func(journal.Item) *journal.Change) []exchange.PlacedItem {
+	out := make([]exchange.PlacedItem, len(items))
+	for i, it := range items {
+		out[i] = exchange.PlacedItem{ChangeItem: exchange.ChangeItem(it)}
+		if behind == nil {
+			continue
+		}
+		if c := behind(it); c != nil {
+			out[i].Behind = &exchange.ChangeStamp{N: c.N, By: c.By, At: c.At}
+		}
+	}
+	return out
 }
 
 // mapWriterErr переводит ошибки записи journal.Trusted в ошибки exchange: нет журнала — нет карты в базе.
@@ -539,8 +609,14 @@ func mapWriterErr(err error) error {
 	switch {
 	case errors.Is(err, journal.ErrNotFound):
 		return exchange.ErrMapNotFound
-	case errors.Is(err, journal.ErrStale):
-		return exchange.ErrStaleVersion
+	case errors.Is(err, journal.ErrVersionAhead):
+		return exchange.ErrVersionAhead
+	case errors.Is(err, journal.ErrChangeNotFound):
+		return exchange.ErrChangeNotFound
+	case errors.Is(err, journal.ErrAlreadyDecided):
+		return exchange.ErrChangeDecided
+	case errors.Is(err, journal.ErrNotPending):
+		return exchange.ErrChangeNotPending
 	case errors.Is(err, journal.ErrLocked):
 		return exchange.ErrElementLocked
 	case errors.Is(err, journal.ErrInvalidChange):
@@ -553,17 +629,26 @@ func mapWriterErr(err error) error {
 
 func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (*exchange.Journal, error) {
 	j, err := a.journals.Journal(ctx, projectID, slug)
-	if errors.Is(err, journal.ErrNotFound) {
-		return nil, exchange.ErrMapNotFound
-	}
 	if err != nil {
-		return nil, err
+		return nil, mapWriterErr(err)
 	}
 	out := &exchange.Journal{Version: j.Version(), Pending: []exchange.Change{}, Locked: j.Locked()}
 	for _, c := range j.Pending() {
-		out.Pending = append(out.Pending, exchange.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs})
+		out.Pending = append(out.Pending, exchange.Change{
+			N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs,
+			Items: placedItems(c.Items, j.Behind),
+		})
 	}
 	return out, nil
+}
+
+// Placed — элементы с действующей правкой места по журналу карты в базе (journal.Journal.Behind).
+func (a *journalsAdapter) Placed(ctx context.Context, projectID, slug string, items []exchange.ChangeItem) ([]exchange.PlacedItem, error) {
+	j, err := a.journals.Journal(ctx, projectID, slug)
+	if err != nil {
+		return nil, mapWriterErr(err)
+	}
+	return placedItems(convert[journal.Item](items), j.Behind), nil
 }
 
 func (a *journalsAdapter) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.JournalHead, error) {

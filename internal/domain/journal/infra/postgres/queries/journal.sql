@@ -11,6 +11,11 @@ DELETE FROM journal_changes WHERE journal_id = $1;
 INSERT INTO journal_changes (journal_id, n, changed_at, author, action, refs, items, state, decided_n, decided_by, decided_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
+-- name: SetJournalChangeDecided :exec
+UPDATE journal_changes
+SET state = $3, decided_n = $4, decided_by = $5, decided_at = $6
+WHERE journal_id = $1 AND n = $2;
+
 -- name: GetJournal :one
 SELECT id, project_id, map_ref, source, created_at, updated_at
 FROM journals

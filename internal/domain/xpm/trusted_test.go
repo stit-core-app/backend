@@ -2,6 +2,7 @@ package xpm_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"reflect"
@@ -56,6 +57,21 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 	infra := errors.New("db down")
 	broken := sample()
 	broken.Links[0].To = "9"
+	planned := []error{
+		xpm.ErrInvalidEdit, xpm.ErrElementNotFound, xpm.ErrIDTaken, xpm.ErrNothingChanged, xpm.ErrMapStable,
+		xpm.ErrLinkExists, xpm.ErrElementChanged,
+	}
+	edits := map[error]xpm.Edit{
+		xpm.ErrInvalidEdit:     {Action: "rename"},
+		xpm.ErrElementNotFound: {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/9", Field: "name", Value: raw(`"a"`)},
+		xpm.ErrIDTaken:         {Action: xpm.ActionAdd, Ref: "xpm:point:clinic/1", Value: raw(`{}`)},
+		xpm.ErrNothingChanged:  {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`"a"`)},
+		xpm.ErrMapStable:       {Action: xpm.ActionEdit, Ref: "xpm:map:clinic", Field: "name", Value: raw(`"b"`)},
+		xpm.ErrLinkExists:      {Action: xpm.ActionConnect, Ref: "xpm:map:clinic", Value: raw(`{"from":"1","to":"2","type":"ток"}`)},
+		xpm.ErrElementChanged: {Action: xpm.ActionUndo, Ref: "xpm:map:clinic", Value: raw(`3`), Undo: []xpm.Item{
+			{Ref: "xpm:point:clinic/1", Field: "name", Op: xpm.OpChange, Before: raw(`"b"`), After: raw(`"c"`)},
+		}},
+	}
 	paths := []struct {
 		method   string
 		outcomes []error
@@ -116,30 +132,42 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.EditMap(context.Background(), editInput(xpm.Edit{}))
 			return err
 		}},
-		{"EditMap", []error{
-			xpm.ErrInvalidEdit, xpm.ErrElementNotFound, xpm.ErrIDTaken, xpm.ErrNothingChanged, xpm.ErrMapStable,
-			xpm.ErrLinkExists, xpm.ErrElementChanged,
-		}, func(t *testing.T, outcome error) error {
-			edits := map[error]xpm.Edit{
-				xpm.ErrInvalidEdit:     {Action: "rename"},
-				xpm.ErrElementNotFound: {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/9", Field: "name", Value: raw(`"a"`)},
-				xpm.ErrIDTaken:         {Action: xpm.ActionAdd, Ref: "xpm:point:clinic/1", Value: raw(`{}`)},
-				xpm.ErrNothingChanged:  {Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`"a"`)},
-				xpm.ErrMapStable:       {Action: xpm.ActionEdit, Ref: "xpm:map:clinic", Field: "name", Value: raw(`"b"`)},
-				xpm.ErrLinkExists:      {Action: xpm.ActionConnect, Ref: "xpm:map:clinic", Value: raw(`{"from":"1","to":"2","type":"ток"}`)},
-				xpm.ErrElementChanged: {Action: xpm.ActionUndo, Ref: "xpm:map:clinic", Value: raw(`3`), Undo: []xpm.Item{
-					{Ref: "xpm:point:clinic/1", Field: "name", Op: xpm.OpChange, Before: raw(`"b"`), After: raw(`"c"`)},
-				}},
-			}
-			status := "draft"
-			if errors.Is(outcome, xpm.ErrMapStable) {
-				status = "stable"
-			}
+		{"EditMap", planned, func(t *testing.T, outcome error) error {
 			tr, codec := editTrusted(t)
-			codec.EXPECT().Elements(mock.Anything, "clinic").Return(els(nil,
-				"xpm:map:clinic", `{"name":"x","status":"`+status+`","links":[{"from":"1","to":"2","type":"ток"}]}`,
-				"xpm:point:clinic/1", `{"id":"1","type":"point","name":"a"}`), nil).Once()
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(planElements(outcome), nil).Once()
 			_, err := tr.EditMap(context.Background(), editInput(edits[outcome]))
+			return err
+		}},
+		{"PlanView", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.PlanView(context.Background(), editInput(xpm.Edit{}))
+			return err
+		}},
+		{"PlanView", []error{xpm.ErrInvalidMap}, func(t *testing.T, outcome error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(xpm.Elements{}, outcome).Once()
+			_, err := tr.PlanView(context.Background(), editInput(xpm.Edit{}))
+			return err
+		}},
+		{"PlanView", planned, func(t *testing.T, outcome error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(onePoint(), nil).Once()
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: planElements(outcome)}, nil).Once()
+			_, err := tr.PlanView(context.Background(), editInput(edits[outcome]))
+			return err
+		}},
+		{"Values", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.Values(context.Background(), "p1", "clinic", nil)
+			return err
+		}},
+		{"Values", []error{xpm.ErrInvalidMap}, func(t *testing.T, outcome error) error {
+			tr, codec := editTrusted(t)
+			codec.EXPECT().Elements(mock.Anything, "clinic").Return(xpm.Elements{}, outcome).Once()
+			_, err := tr.Values(context.Background(), "p1", "clinic", nil)
 			return err
 		}},
 		{"EditMap", []error{xpm.ErrInvalidMap}, func(t *testing.T, outcome error) error {
@@ -193,7 +221,7 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			produced[p.method] = append(produced[p.method], line[i])
 		}
 	}
-	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap", "LoadDiff"} {
+	for _, method := range []string{"PrepareMap", "SaveMap", "Heads", "EditMap", "LoadDiff", "PlanView", "Values"} {
 		for _, listed := range xpm.TrustedErrors[method] {
 			require.Contains(t, produced[method], listed, "TrustedErrors[%s] lists %v, which the method never returns", method, listed)
 		}
@@ -285,6 +313,17 @@ func editTrusted(t *testing.T) (*xpm.Trusted, *mocks.MockMapCodec) {
 	tr, repo, codec := newTrusted(t)
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: []byte("xpm: 4\n")}, nil).Once()
 	return tr, codec
+}
+
+// planElements — карта из точки 1 и линии 1→2, на которой правка из edits даёт отказ outcome: устойчивая — у
+// ErrMapStable.
+func planElements(outcome error) xpm.Elements {
+	status := "draft"
+	if errors.Is(outcome, xpm.ErrMapStable) {
+		status = "stable"
+	}
+	return els(nil, "xpm:map:clinic", `{"name":"x","status":"`+status+`","links":[{"from":"1","to":"2","type":"ток"}]}`,
+		"xpm:point:clinic/1", `{"id":"1","type":"point","name":"a"}`)
 }
 
 func onePoint() xpm.Elements {
@@ -449,4 +488,80 @@ func TestTrusted_LoadDiff_Fails(t *testing.T) {
 		require.ErrorIs(t, err, failure)
 		require.Nil(t, got)
 	}
+}
+
+// Правка на виде автора — на настоящем разборе: до у её элементов — с карты, какой её видел автор, а не с карты сейчас;
+// перенос — разница журнала и карты в базе, его автор видел; карту в базе PlanView не меняет.
+func TestTrusted_PlanView(t *testing.T) {
+	t.Parallel()
+	src, cur := clinic(t)
+	codec := mapfile.New()
+	full := make([]xpm.Item, 0, len(cur.Refs))
+	for _, ref := range cur.Refs {
+		full = append(full, xpm.Item{Ref: ref, Op: xpm.OpAdd, After: cur.Values[ref]})
+	}
+	renamed := xpm.Item{Ref: "xpm:point:clinic/1", Field: "name", Op: xpm.OpChange, Before: raw(`"Хочу к врачу!"`), After: raw(`"Записаться"`)}
+	later, err := codec.Apply(src, "clinic", []xpm.Item{renamed})
+	require.NoError(t, err)
+	repo := mocks.NewMockMapRepository(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: later}, nil).Twice()
+	tr := xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: codec})
+	edit := xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:point:clinic/1", Field: "name", Value: raw(`"Записаться к врачу"`)}
+
+	got, err := tr.PlanView(context.Background(), xpm.EditMapInput{
+		ProjectID: "p1", Slug: "clinic", Edit: edit, Journal: append(slices.Clone(full), renamed), View: full,
+	})
+
+	require.NoError(t, err)
+	require.Empty(t, got.Pull, "the journal explains the map")
+	require.Equal(t, []xpm.Item{{
+		Ref: "xpm:point:clinic/1", Field: "name", Op: xpm.OpChange, Before: raw(`"Хочу к врачу!"`), After: raw(`"Записаться к врачу"`),
+	}}, got.Items, "the author saw the name before the rename")
+	require.Nil(t, got.Map, "the map in the base stays")
+	pulled, err := tr.PlanView(context.Background(), xpm.EditMapInput{ProjectID: "p1", Slug: "clinic", Edit: edit, Journal: full, View: full})
+	require.NoError(t, err)
+	require.Equal(t, []xpm.Item{renamed}, pulled.Pull, "the files renamed the point after the journal")
+	require.Equal(t, raw(`"Записаться"`), pulled.Items[0].Before, "the author saw the load of the files")
+}
+
+// Журнал или вид автора не собираются — отказ как есть.
+func TestTrusted_PlanView_Fails(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("map tree: broken")
+	for _, view := range []bool{false, true} {
+		tr, codec := editTrusted(t)
+		codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(onePoint(), nil).Once()
+		if view {
+			codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{Elements: onePoint()}, nil).Once()
+		}
+		codec.EXPECT().Rebuild("clinic", mock.Anything).Return(xpm.Rebuilt{}, failure).Once()
+
+		got, err := tr.PlanView(context.Background(), editInput(rename()))
+
+		require.ErrorIs(t, err, failure)
+		require.Nil(t, got)
+	}
+}
+
+// Значения мест на настоящем разборе: поле, элемент целиком, сосед дорожки слева; места нет — nil.
+func TestTrusted_Values(t *testing.T) {
+	t.Parallel()
+	src, cur := clinic(t)
+	repo := mocks.NewMockMapRepository(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{ProjectID: "p1", Slug: "clinic", Source: src}, nil).Once()
+	tr := xpm.NewTrusted(xpm.TrustedDeps{Maps: repo, Codec: mapfile.New()})
+
+	got, err := tr.Values(context.Background(), "p1", "clinic", []xpm.Item{
+		{Ref: "xpm:point:clinic/17", Field: "name", Op: xpm.OpChange, Before: raw(`"а"`), After: raw(`"б"`)},
+		{Ref: "xpm:point:clinic/17", Op: xpm.OpRemove, Before: raw(`{}`)},
+		{Ref: "xpm:lane:clinic/lab", Op: xpm.OpMove, Before: raw(`"admin"`), After: raw(`"patient"`)},
+		{Ref: "xpm:point:clinic/17", Field: "note", Op: xpm.OpAdd, After: raw(`"а"`)},
+		{Ref: "xpm:point:clinic/99", Op: xpm.OpAdd, After: raw(`{}`)},
+		{Ref: "xpm:lane:clinic/nurse", Op: xpm.OpMove, Before: raw(`"admin"`), After: raw(`"patient"`)},
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []json.RawMessage{
+		raw(`"Рекомендации на руках"`), cur.Values["xpm:point:clinic/17"], raw(`"doctor"`), nil, nil, nil,
+	}, got)
 }

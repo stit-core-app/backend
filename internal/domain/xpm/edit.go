@@ -10,13 +10,15 @@ import (
 )
 
 // Edit — действие над картой: адрес элемента, поле первого уровня и значение по схеме слоя. Новому элементу — адрес
-// вида без id или с id; значение — элемент без id: его ставит адрес. У отмены — элементы отменяемой правки.
+// вида без id или с id; значение — элемент без id: его ставит адрес. У отмены — элементы отменяемой правки, у
+// подтверждения столкновения — его элементы: их значения после встают на место.
 type Edit struct {
-	Action string
-	Ref    string
-	Field  string
-	Value  json.RawMessage
-	Undo   []Item
+	Action   string
+	Ref      string
+	Field    string
+	Value    json.RawMessage
+	Undo     []Item
+	Incoming []Item
 }
 
 // Plan — элементы правки действия e над картой slug: значения до — из карты cur, новому элементу — id, какого не было
@@ -45,6 +47,8 @@ func Plan(slug string, cur Elements, taken []string, e Edit) ([]Item, error) {
 		return planConnect(slug, cur, e.Value)
 	case e.Action == ActionUndo && e.Field == "":
 		return planUndo(slug, cur, e.Undo)
+	case e.Action == ActionConfirm && e.Field == "":
+		return planConfirm(slug, cur, e.Incoming)
 	}
 	return nil, ErrInvalidEdit
 }
@@ -413,4 +417,54 @@ func splitAddress(ref, slug string) (string, string, bool) {
 	}
 	id, inMap := strings.CutPrefix(path, slug+"/")
 	return kind, id, inMap && slices.Contains(listKinds, kind)
+}
+
+// planConfirm — подтверждение пришедшего в столкновении: каждое место элементов incoming встаёт в их значение после, до
+// — значение места сейчас; место, где оно уже стоит, пропускается, ни одно не меняется — ErrNothingChanged. Поля у
+// элемента, которого на карте нет, и дорожки для перестановки нет — ErrElementNotFound.
+func planConfirm(slug string, cur Elements, incoming []Item) ([]Item, error) {
+	if len(incoming) == 0 {
+		return nil, ErrInvalidEdit
+	}
+	out := []Item{}
+	for _, it := range incoming {
+		now, present, err := placeValue(slug, cur, it)
+		_, has := cur.Values[it.Ref]
+		switch {
+		case err != nil || it.After != nil && !present && it.Field != "" && !has:
+			return nil, ErrElementNotFound
+		case it.After == nil && present:
+			out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpRemove, Before: now})
+		case it.After == nil || present && sameJSON(now, it.After):
+		case it.Op == OpMove:
+			out = append(out, Item{Ref: it.Ref, Op: OpMove, Before: now, After: it.After})
+		case present:
+			out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpChange, Before: now, After: it.After})
+		default:
+			out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpAdd, After: it.After})
+		}
+	}
+	if len(out) == 0 {
+		return nil, ErrNothingChanged
+	}
+	return out, nil
+}
+
+// placeValue — значение места элемента правки it на карте cur: элемент целиком или его поле, у перестановки дорожки — id
+// её соседа слева; false — места нет. Дорожки для перестановки нет — ErrElementNotFound.
+func placeValue(slug string, cur Elements, it Item) (json.RawMessage, bool, error) {
+	if it.Op == OpMove {
+		_, id, _ := splitAddress(it.Ref, slug)
+		at := slices.Index(cur.Lanes, id)
+		if at < 0 {
+			return nil, false, ErrElementNotFound
+		}
+		return neighbour(cur.Lanes, at), true, nil
+	}
+	now, present := cur.Values[it.Ref]
+	if it.Field != "" {
+		obj, _ := fields(now)
+		now, present = obj.values[it.Field]
+	}
+	return now, present, nil
 }

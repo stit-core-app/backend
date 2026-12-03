@@ -4,6 +4,7 @@ package module
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -335,21 +336,33 @@ func TestMapsAdapter_Refs(t *testing.T) {
 	}
 }
 
-// Журнал из базы — версия, неразобранные правки и занятые элементы; нет журнала — ErrMapNotFound, сбой — как есть.
+// Журнал из базы — версия, неразобранные правки с элементами и действующей правкой их мест (неразобранная правка агента
+// стоит на карте) и занятые элементы; нет журнала — ErrMapNotFound, сбой — как есть.
 func TestJournalsAdapter_Journal(t *testing.T) {
 	t.Parallel()
 	a, repo, _ := newJournalsPorts(t)
+	name := journal.Item{Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: json.RawMessage(`"А"`), After: json.RawMessage(`"Б"`)}
+	note := journal.Item{Ref: "xpm:point:clinic/2", Field: "note", Op: journal.OpChange, Before: json.RawMessage(`"а"`), After: json.RawMessage(`"б"`)}
+	gone := journal.Item{Ref: "xpm:point:clinic/3", Op: journal.OpRemove, Before: json.RawMessage(`{"id":"3"}`)}
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&journal.Journal{Slug: "clinic", Changes: []journal.Change{
-		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик", Action: "rename", Refs: []string{"xpm:point:clinic/2"}},
-		{N: 2, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}, State: journal.StateAssumed},
+		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "аналитик", Action: "rename", Refs: []string{name.Ref}, Items: []journal.Item{name}},
+		{
+			N: 2, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", Refs: []string{name.Ref, note.Ref, gone.Ref},
+			State: journal.StateAssumed, Items: []journal.Item{name, note, gone},
+		},
 	}}, nil).Once()
 
 	j, err := a.Journal(context.Background(), "p1", "clinic")
 
 	require.NoError(t, err)
-	require.Equal(t, &exchange.Journal{Version: 2, Pending: []exchange.Change{
-		{N: 2, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}},
-	}, Locked: []string{"xpm:point:clinic/1"}}, j)
+	require.Equal(t, &exchange.Journal{Version: 2, Pending: []exchange.Change{{
+		N: 2, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{name.Ref, note.Ref, gone.Ref},
+		Items: []exchange.PlacedItem{
+			{ChangeItem: exchange.ChangeItem(name), Behind: &exchange.ChangeStamp{N: 2, By: "агент", At: "2026-11-29T15:10:00+03:00"}},
+			{ChangeItem: exchange.ChangeItem(note), Behind: &exchange.ChangeStamp{N: 2, By: "агент", At: "2026-11-29T15:10:00+03:00"}},
+			{ChangeItem: exchange.ChangeItem(gone)},
+		},
+	}}, Locked: []string{name.Ref, note.Ref, gone.Ref}}, j, "a pending removal does not stand on the map: no change put the place")
 	failure := errors.New("db down")
 	for outcome, want := range map[error]error{journal.ErrNotFound: exchange.ErrMapNotFound, failure: failure} {
 		a, repo, _ := newJournalsPorts(t)

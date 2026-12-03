@@ -370,3 +370,105 @@ func TestPlan_UndoRefused(t *testing.T) {
 		})
 	}
 }
+
+// Подтверждение столкновения ставит в каждое место пришедшее значение, до — значение места на карте сейчас, а не то,
+// что видел автор; место, где пришедшее уже стоит, и убранное, которого на карте нет, пропускаются.
+func TestPlan_Confirm(t *testing.T) {
+	t.Parallel()
+	_, cur := clinic(t)
+	added := raw(`{"id":"99","type":"point","lane":"patient","name":"Звонок"}`)
+	tests := []struct {
+		name     string
+		incoming []xpm.Item
+		want     []xpm.Item
+	}{
+		{"a changed field", []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Field: "name", Op: xpm.OpChange, Before: raw(`"Рекомендации"`), After: raw(`"План лечения"`)},
+		}, []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Field: "name", Op: xpm.OpChange, Before: raw(`"Рекомендации на руках"`), After: raw(`"План лечения"`)},
+		}},
+		{"a field the element has not", []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Field: "note", Op: xpm.OpChange, Before: raw(`"а"`), After: raw(`"со слов врача"`)},
+		}, []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Field: "note", Op: xpm.OpAdd, After: raw(`"со слов врача"`)},
+		}},
+		{"a removed field", []xpm.Item{
+			{Ref: "xpm:event:clinic/С6", Field: "at", Op: xpm.OpRemove, Before: raw(`17`)},
+		}, []xpm.Item{
+			{Ref: "xpm:event:clinic/С6", Field: "at", Op: xpm.OpRemove, Before: raw(`18`)},
+		}},
+		{"an added element", []xpm.Item{
+			{Ref: "xpm:point:clinic/99", Op: xpm.OpAdd, After: added},
+		}, []xpm.Item{
+			{Ref: "xpm:point:clinic/99", Op: xpm.OpAdd, After: added},
+		}},
+		{"a removed element", []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Op: xpm.OpRemove, Before: raw(`{"id":"17"}`)},
+		}, []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Op: xpm.OpRemove, Before: cur.Values["xpm:point:clinic/17"]},
+		}},
+		{"a moved lane", []xpm.Item{
+			{Ref: "xpm:lane:clinic/lab", Op: xpm.OpMove, Before: raw(`"admin"`), After: raw(`"patient"`)},
+		}, []xpm.Item{
+			{Ref: "xpm:lane:clinic/lab", Op: xpm.OpMove, Before: raw(`"doctor"`), After: raw(`"patient"`)},
+		}},
+		{"only the places that differ", []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Field: "name", Op: xpm.OpChange, Before: raw(`"а"`), After: raw(`"Рекомендации на руках"`)},
+			{Ref: "xpm:point:clinic/99", Op: xpm.OpRemove, Before: added},
+			{Ref: "xpm:point:clinic/17", Field: "note", Op: xpm.OpRemove, Before: raw(`"а"`)},
+			{Ref: "xpm:lane:clinic/admin", Op: xpm.OpMove, Before: raw(`"doctor"`), After: raw(`"patient"`)},
+			{Ref: "xpm:event:clinic/С6", Field: "at", Op: xpm.OpChange, Before: raw(`17`), After: raw(`20`)},
+		}, []xpm.Item{
+			{Ref: "xpm:event:clinic/С6", Field: "at", Op: xpm.OpChange, Before: raw(`18`), After: raw(`20`)},
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := xpm.Plan("clinic", cur, nil, xpm.Edit{Action: xpm.ActionConfirm, Ref: "xpm:map:clinic", Incoming: tc.incoming})
+
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// Отказы подтверждения: пришедшее уже на карте — ErrNothingChanged; поле элемента, которого нет, и дорожка, которой
+// нет, — ErrElementNotFound; подтверждать нечего, поле или адрес не карты — ErrInvalidEdit.
+func TestPlan_ConfirmRefused(t *testing.T) {
+	t.Parallel()
+	_, cur := clinic(t)
+	name := []xpm.Item{{Ref: "xpm:point:clinic/17", Field: "name", Op: xpm.OpChange, Before: raw(`"а"`), After: raw(`"б"`)}}
+	tests := []struct {
+		name     string
+		ref      string
+		field    string
+		incoming []xpm.Item
+		want     error
+	}{
+		{"all on the map already", "xpm:map:clinic", "", []xpm.Item{
+			{Ref: "xpm:point:clinic/17", Field: "name", Op: xpm.OpChange, Before: raw(`"а"`), After: raw(`"Рекомендации на руках"`)},
+			{Ref: "xpm:lane:clinic/admin", Op: xpm.OpMove, Before: raw(`"doctor"`), After: raw(`"patient"`)},
+		}, xpm.ErrNothingChanged},
+		{"a field of no element", "xpm:map:clinic", "", []xpm.Item{
+			{Ref: "xpm:point:clinic/99", Field: "name", Op: xpm.OpChange, Before: raw(`"а"`), After: raw(`"б"`)},
+		}, xpm.ErrElementNotFound},
+		{"no lane to move", "xpm:map:clinic", "", []xpm.Item{
+			{Ref: "xpm:lane:clinic/nurse", Op: xpm.OpMove, Before: raw(`"admin"`), After: raw(`"patient"`)},
+		}, xpm.ErrElementNotFound},
+		{"nothing to confirm", "xpm:map:clinic", "", nil, xpm.ErrInvalidEdit},
+		{"a field", "xpm:map:clinic", "name", name, xpm.ErrInvalidEdit},
+		{"a node address", "xpm:point:clinic/17", "", name, xpm.ErrInvalidEdit},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := xpm.Plan("clinic", cur, nil, xpm.Edit{Action: xpm.ActionConfirm, Ref: tc.ref, Field: tc.field, Incoming: tc.incoming})
+
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, got)
+		})
+	}
+}

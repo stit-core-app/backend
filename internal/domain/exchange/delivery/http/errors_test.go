@@ -21,11 +21,18 @@ func TestErrorMaps(t *testing.T) {
 	require.Empty(t, getMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, &policy.ForbiddenError{Reason: "test"}))
 	require.Empty(t, editMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
 		exchange.ErrFormatVersionMismatch, exchange.ErrLayerUtilityFailed, exchange.ErrInvalidMapFiles, exchange.ErrAgentEditsDisabled,
-		exchange.ErrInvalidRequestID, exchange.ErrRequestReused, exchange.ErrNoSignature, exchange.ErrStaleVersion,
+		exchange.ErrInvalidRequestID, exchange.ErrRequestReused, exchange.ErrNoSignature, exchange.ErrVersionAhead,
 		exchange.ErrElementLocked, exchange.ErrReadOnly,
 		exchange.ErrFilesDiverged, exchange.ErrStaleView, exchange.ErrInvalidEdit, exchange.ErrElementNotFound, exchange.ErrIDTaken,
 		exchange.ErrNothingChanged, exchange.ErrMapStable, exchange.ErrEditCheckFailed, exchange.ErrInvalidResult,
 		exchange.ErrBrokenReference, exchange.ErrLinkExists, exchange.ErrElementChanged, exchange.ErrUndoUnavailable,
+		&policy.ForbiddenError{Reason: "test"}))
+	require.Empty(t, decideMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
+		exchange.ErrFormatVersionMismatch, exchange.ErrLayerUtilityFailed, exchange.ErrInvalidMapFiles, exchange.ErrAgentCannotDecide,
+		exchange.ErrInvalidRequestID, exchange.ErrRequestReused, exchange.ErrNoSignature, exchange.ErrChangeNotFound,
+		exchange.ErrChangeDecided, exchange.ErrChangeNotPending, exchange.ErrElementLocked, exchange.ErrReadOnly,
+		exchange.ErrFilesDiverged, exchange.ErrStaleView, exchange.ErrInvalidEdit, exchange.ErrElementNotFound,
+		exchange.ErrMapStable, exchange.ErrEditCheckFailed, exchange.ErrInvalidResult, exchange.ErrBrokenReference,
 		&policy.ForbiddenError{Reason: "test"}))
 	require.Empty(t, overwriteMapErrors.Unmapped(exchange.ErrNotFound, exchange.ErrMapNotFound, exchange.ErrStrategyUnavailable,
 		exchange.ErrFormatVersionMismatch, exchange.ErrLayerUtilityFailed, exchange.ErrInvalidMapFiles, exchange.ErrReadOnly,

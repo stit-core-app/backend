@@ -38,6 +38,158 @@ func (_m *MockJournalWriter) EXPECT() *MockJournalWriter_Expecter {
 	return &MockJournalWriter_Expecter{mock: &_m.Mock}
 }
 
+// Collides provides a mock function for the type MockJournalWriter
+func (_mock *MockJournalWriter) Collides(ctx context.Context, projectID string, slug string, expected int, items []exchange.ChangeItem) (bool, error) {
+	ret := _mock.Called(ctx, projectID, slug, expected, items)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Collides")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int, []exchange.ChangeItem) (bool, error)); ok {
+		return returnFunc(ctx, projectID, slug, expected, items)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int, []exchange.ChangeItem) bool); ok {
+		r0 = returnFunc(ctx, projectID, slug, expected, items)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, int, []exchange.ChangeItem) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, expected, items)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalWriter_Collides_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Collides'
+type MockJournalWriter_Collides_Call struct {
+	*mock.Call
+}
+
+// Collides is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - expected int
+//   - items []exchange.ChangeItem
+func (_e *MockJournalWriter_Expecter) Collides(ctx interface{}, projectID interface{}, slug interface{}, expected interface{}, items interface{}) *MockJournalWriter_Collides_Call {
+	return &MockJournalWriter_Collides_Call{Call: _e.mock.On("Collides", ctx, projectID, slug, expected, items)}
+}
+
+func (_c *MockJournalWriter_Collides_Call) Run(run func(ctx context.Context, projectID string, slug string, expected int, items []exchange.ChangeItem)) *MockJournalWriter_Collides_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		var arg4 []exchange.ChangeItem
+		if args[4] != nil {
+			arg4 = args[4].([]exchange.ChangeItem)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalWriter_Collides_Call) Return(b bool, err error) *MockJournalWriter_Collides_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockJournalWriter_Collides_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, expected int, items []exchange.ChangeItem) (bool, error)) *MockJournalWriter_Collides_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Decide provides a mock function for the type MockJournalWriter
+func (_mock *MockJournalWriter) Decide(ctx context.Context, in exchange.DecideInput) (*exchange.EditMapOutput, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Decide")
+	}
+
+	var r0 *exchange.EditMapOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.DecideInput) (*exchange.EditMapOutput, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.DecideInput) *exchange.EditMapOutput); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.EditMapOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.DecideInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalWriter_Decide_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Decide'
+type MockJournalWriter_Decide_Call struct {
+	*mock.Call
+}
+
+// Decide is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.DecideInput
+func (_e *MockJournalWriter_Expecter) Decide(ctx interface{}, in interface{}) *MockJournalWriter_Decide_Call {
+	return &MockJournalWriter_Decide_Call{Call: _e.mock.On("Decide", ctx, in)}
+}
+
+func (_c *MockJournalWriter_Decide_Call) Run(run func(ctx context.Context, in exchange.DecideInput)) *MockJournalWriter_Decide_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.DecideInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.DecideInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalWriter_Decide_Call) Return(editMapOutput *exchange.EditMapOutput, err error) *MockJournalWriter_Decide_Call {
+	_c.Call.Return(editMapOutput, err)
+	return _c
+}
+
+func (_c *MockJournalWriter_Decide_Call) RunAndReturn(run func(ctx context.Context, in exchange.DecideInput) (*exchange.EditMapOutput, error)) *MockJournalWriter_Decide_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // File provides a mock function for the type MockJournalWriter
 func (_mock *MockJournalWriter) File(ctx context.Context, projectID string, slug string) ([]byte, error) {
 	ret := _mock.Called(ctx, projectID, slug)
@@ -267,8 +419,8 @@ func (_c *MockJournalWriter_Recorded_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // Replay provides a mock function for the type MockJournalWriter
-func (_mock *MockJournalWriter) Replay(ctx context.Context, projectID string, slug string, by string) (*exchange.Replay, error) {
-	ret := _mock.Called(ctx, projectID, slug, by)
+func (_mock *MockJournalWriter) Replay(ctx context.Context, projectID string, slug string, by string, at int) (*exchange.Replay, error) {
+	ret := _mock.Called(ctx, projectID, slug, by, at)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Replay")
@@ -276,18 +428,18 @@ func (_mock *MockJournalWriter) Replay(ctx context.Context, projectID string, sl
 
 	var r0 *exchange.Replay
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*exchange.Replay, error)); ok {
-		return returnFunc(ctx, projectID, slug, by)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, int) (*exchange.Replay, error)); ok {
+		return returnFunc(ctx, projectID, slug, by, at)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *exchange.Replay); ok {
-		r0 = returnFunc(ctx, projectID, slug, by)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, int) *exchange.Replay); ok {
+		r0 = returnFunc(ctx, projectID, slug, by, at)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*exchange.Replay)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, projectID, slug, by)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, int) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, by, at)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -304,11 +456,12 @@ type MockJournalWriter_Replay_Call struct {
 //   - projectID string
 //   - slug string
 //   - by string
-func (_e *MockJournalWriter_Expecter) Replay(ctx interface{}, projectID interface{}, slug interface{}, by interface{}) *MockJournalWriter_Replay_Call {
-	return &MockJournalWriter_Replay_Call{Call: _e.mock.On("Replay", ctx, projectID, slug, by)}
+//   - at int
+func (_e *MockJournalWriter_Expecter) Replay(ctx interface{}, projectID interface{}, slug interface{}, by interface{}, at interface{}) *MockJournalWriter_Replay_Call {
+	return &MockJournalWriter_Replay_Call{Call: _e.mock.On("Replay", ctx, projectID, slug, by, at)}
 }
 
-func (_c *MockJournalWriter_Replay_Call) Run(run func(ctx context.Context, projectID string, slug string, by string)) *MockJournalWriter_Replay_Call {
+func (_c *MockJournalWriter_Replay_Call) Run(run func(ctx context.Context, projectID string, slug string, by string, at int)) *MockJournalWriter_Replay_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -326,11 +479,16 @@ func (_c *MockJournalWriter_Replay_Call) Run(run func(ctx context.Context, proje
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -341,7 +499,7 @@ func (_c *MockJournalWriter_Replay_Call) Return(replay *exchange.Replay, err err
 	return _c
 }
 
-func (_c *MockJournalWriter_Replay_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, by string) (*exchange.Replay, error)) *MockJournalWriter_Replay_Call {
+func (_c *MockJournalWriter_Replay_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, by string, at int) (*exchange.Replay, error)) *MockJournalWriter_Replay_Call {
 	_c.Call.Return(run)
 	return _c
 }

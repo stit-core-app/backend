@@ -25,7 +25,7 @@ func TestJournal_Record(t *testing.T) {
 		Ref: "xpm:lane:clinic/doctor", Op: journal.OpMove, Before: json.RawMessage(`null`), After: json.RawMessage(`"admin"`),
 	}}
 
-	got, err := j.Record(journal.Draft{At: "2026-12-02T12:00:00Z", By: "Аналитик", Action: "edit", Items: items})
+	got, err := j.Record(journal.Draft{At: "2026-12-02T12:00:00Z", By: "Аналитик", Action: "edit", Items: items}, 5)
 
 	require.NoError(t, err)
 	want := journal.Change{
@@ -83,7 +83,7 @@ func TestJournal_Record_Refused(t *testing.T) {
 			d := journal.Draft{At: "2026-12-02T12:00:00Z", By: "Аналитик", Action: "edit", Items: []journal.Item{ok}}
 			tc.draft(&d)
 
-			_, err = j.Record(d)
+			_, err = j.Record(d, 5)
 
 			require.ErrorIs(t, err, tc.err)
 			require.Equal(t, 5, j.Version(), "a refused change is not in the journal")
@@ -97,7 +97,7 @@ func TestJournal_Record_Refused(t *testing.T) {
 		{Ref: "xpm:lane:clinic/a", Op: journal.OpRemove, Before: value},
 		{Ref: "xpm:lane:clinic/a", Op: journal.OpMove, Before: json.RawMessage(`"b"`), After: json.RawMessage(`null`)},
 	} {
-		_, err := j.Record(journal.Draft{At: "2026-12-02T12:00:00Z", By: "Аналитик", Action: "edit", Items: []journal.Item{it}})
+		_, err := j.Record(journal.Draft{At: "2026-12-02T12:00:00Z", By: "Аналитик", Action: "edit", Items: []journal.Item{it}}, j.Version())
 		require.NoError(t, err, "op %s", it.Op)
 	}
 }

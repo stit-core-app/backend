@@ -7,12 +7,13 @@ import (
 
 // Replay — журнал для правки карты: элементы действующих правок по порядку, адреса всех элементов, какие были в
 // журнале, — новый id не берёт ни один из них, — последняя правка автора: её он может отменить (nil — его правок нет),
-// и версия журнала.
+// версия журнала и элементы, с которых собирается карта, какой её видел автор (nil — он видел последнюю версию).
 type Replay struct {
 	Items   []Item
 	Refs    []string
 	Own     *Change
 	Version int
+	View    []Item
 }
 
 // LastBy — последняя правка человека by: без статуса, не перенос из файлов и не разбор; nil — такой нет.
@@ -26,19 +27,31 @@ func (j *Journal) LastBy(by string) *Change {
 	return nil
 }
 
-// Effective — элементы действующих правок по порядку журнала: с них, начиная с пустой карты, собирается карта. Не
-// действуют столкновение, отклонённая правка и reject — карта такая, будто отклонённой правки не было, — и удаление
-// элемента в неразобранной правке агента: элемент остаётся, пока человек не подтвердит удаление.
-func (j *Journal) Effective() []Item {
+// Effective — элементы действующих правок по порядку журнала: с них, начиная с пустой карты, собирается карта.
+func (j *Journal) Effective() []Item { return j.EffectiveAt(j.Version()) }
+
+// EffectiveAt — элементы правок, действующих на версии at, по порядку журнала: карта, какой её видели на этой версии.
+func (j *Journal) EffectiveAt(at int) []Item {
 	out := []Item{}
-	for _, c := range j.Changes {
-		if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
-			continue
-		}
-		for _, it := range c.Items {
-			if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
-				out = append(out, it)
-			}
+	for _, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
+		out = append(out, applied(c, at)...)
+	}
+	return out
+}
+
+// applied — элементы правки c, действующие на версии at. Не действуют столкновение — его значение ставит правка
+// confirm, — reject и правка, отклонённая до at: карта такая, будто её не было. Удаление элемента правкой агента, не
+// подтверждённой до at, не действует: элемент остаётся, пока человек не подтвердит удаление.
+func applied(c Change, at int) []Item {
+	// Правку агента, разобранную после at, на версии at ещё ждал разбор.
+	waiting := c.State == StateAssumed || c.Decided != nil && c.Decided.N > at
+	if collided(c) || c.Action == ActionReject || !waiting && c.State == StateRejected {
+		return nil
+	}
+	out := []Item{}
+	for _, it := range c.Items {
+		if !waiting || it.Op != OpRemove || it.Field != "" {
+			out = append(out, it)
 		}
 	}
 	return out

@@ -71,7 +71,9 @@ func TestJournalsAdapter_Changes(t *testing.T) {
 	repo := journalmocks.NewMockJournalRepository(t)
 	a := newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: repo, Codec: changesfile.New(), Tx: pgtest.Identity{}}))
 	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&journal.Journal{Slug: "clinic", Changes: []journal.Change{
-		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}},
+		{N: 1, At: "2026-11-29T14:05:00+03:00", By: "агент", Action: "rename", Refs: []string{"xpm:point:clinic/1"}, Items: []journal.Item{
+			{Ref: "xpm:point:clinic/1", Field: "name", Op: journal.OpChange, Before: []byte(`"a"`), After: []byte(`"b"`)},
+		}},
 	}}, nil).Once()
 	file := []byte("context: 1\nmap: xpm:map:clinic\nchanges:\n  - n: 1\n    at: \"2026-11-29T14:05:00+03:00\"\n    by: агент\n" +
 		"    action: rename\n    items:\n      - {ref: \"xpm:point:clinic/1\", field: name, op: изменение, before: a, after: b}\n" +

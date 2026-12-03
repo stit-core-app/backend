@@ -31,6 +31,7 @@ const (
 	ActionConnect = "connect"
 	ActionMove    = "move"
 	ActionUndo    = "undo"
+	ActionConfirm = "confirm"
 )
 
 // linkFlow — вид линии тока: две линии тока одной пары в разные стороны — возврат, а не повтор.

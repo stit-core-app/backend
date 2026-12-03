@@ -121,12 +121,13 @@ type ExchangeOrderView struct {
 }
 
 type ExchangeChangeView struct {
-	N      int      `json:"n"`
-	At     string   `json:"at"`
-	By     string   `json:"by"`
-	Action string   `json:"action"`
-	State  string   `json:"state"  enum:"допущение,столкновение"`
-	Refs   []string `json:"refs"`
+	N      int                      `json:"n"`
+	At     string                   `json:"at"`
+	By     string                   `json:"by"`
+	Action string                   `json:"action"`
+	State  string                   `json:"state"  enum:"допущение,столкновение"`
+	Refs   []string                 `json:"refs"`
+	Items  []ExchangeChangeItemView `json:"items"  doc:"Элементы правки по порядку с местами на карте: у столкновения before — что видел автор, after — пришедшее, current — действующее"`
 }
 
 type ExchangeMapView struct {
@@ -165,16 +166,24 @@ type ExchangeEditMapOutput struct {
 type ExchangeChangeResultView struct {
 	N       int                      `json:"n"       doc:"Номер правки в журнале карты"`
 	Version int                      `json:"version" doc:"Версия журнала сразу после правки — expected_version следующей; у повтора ключа — тоже после неё"`
-	State   *string                  `json:"state"   doc:"Статус правки: у правки человека — null"`
-	Items   []ExchangeChangeItemView `json:"items"   doc:"Элементы правки по порядку: адрес, поле, вид и значения до и после"`
+	State   *string                  `json:"state"   doc:"Статус правки: у правки человека — null; столкновение — правка на карту не встала, кабинет показывает выбор"                                                                                       enum:"столкновение"`
+	Items   []ExchangeChangeItemView `json:"items"   doc:"Элементы правки по порядку: адрес, поле, вид, значения до и после и место на карте сейчас"`
 }
 
 type ExchangeChangeItemView struct {
-	Ref    string          `json:"ref"`
-	Field  string          `json:"field,omitempty"`
-	Op     string          `json:"op"               enum:"добавление,изменение,удаление,перестановка"`
-	Before json.RawMessage `json:"before,omitempty" doc:"Значение до: нет — у добавления; у перестановки — сосед слева, null — первая"`
-	After  json.RawMessage `json:"after,omitempty"  doc:"Значение после: нет — у удаления; у перестановки — сосед слева, null — первая"`
+	Ref     string                   `json:"ref"`
+	Field   string                   `json:"field,omitempty"`
+	Op      string                   `json:"op"                enum:"добавление,изменение,удаление,перестановка"`
+	Before  json.RawMessage          `json:"before,omitempty"  doc:"Значение до: нет — у добавления; у перестановки — сосед слева, null — первая"`
+	After   json.RawMessage          `json:"after,omitempty"   doc:"Значение после: нет — у удаления; у перестановки — сосед слева, null — первая"`
+	Current json.RawMessage          `json:"current,omitempty" doc:"Значение места на карте сейчас; нет — места на карте нет. Только в ответе правки, разбора и в pending"`
+	Change  *ExchangeChangeStampView `json:"change,omitempty"  doc:"Действующая правка места — последняя, что его меняла, у переноса — его автор и время; нет — не меняла ни одна. Только в ответе правки, разбора и в pending"`
+}
+
+type ExchangeChangeStampView struct {
+	N  int    `json:"n"`
+	By string `json:"by"`
+	At string `json:"at"`
 }
 
 func (v *ExchangeChangeResultView) FromOutput(o *exchange.EditMapOutput) {
@@ -182,10 +191,19 @@ func (v *ExchangeChangeResultView) FromOutput(o *exchange.EditMapOutput) {
 	if o.State != "" {
 		v.State = &o.State
 	}
-	v.Items = make([]ExchangeChangeItemView, len(o.Items))
-	for i, it := range o.Items {
-		v.Items[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
+	v.Items = placedViews(o.Items)
+}
+
+// placedViews — элементы правки с местами на карте в виде провода.
+func placedViews(items []exchange.PlacedItem) []ExchangeChangeItemView {
+	out := make([]ExchangeChangeItemView, len(items))
+	for i, it := range items {
+		out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After, Current: it.Current}
+		if it.Behind != nil {
+			out[i].Change = &ExchangeChangeStampView{N: it.Behind.N, By: it.Behind.By, At: it.Behind.At}
+		}
 	}
+	return out
 }
 
 func (v *ExchangeMapSummaryView) FromSummary(s exchange.MapSummary) {
@@ -217,7 +235,7 @@ func (v *ExchangeMapView) FromView(m *exchange.MapView) {
 	}
 	v.Pending = make([]ExchangeChangeView, len(m.Pending))
 	for i, c := range m.Pending {
-		v.Pending[i] = ExchangeChangeView{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs}
+		v.Pending[i] = ExchangeChangeView{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs, Items: placedViews(c.Items)}
 	}
 	v.Locked = m.Locked
 }
@@ -488,4 +506,37 @@ func fingerprints(files []ExchangeFingerprintView) []exchange.Fingerprint {
 		out[i] = exchange.Fingerprint{Name: f.Name, SHA256: f.SHA256}
 	}
 	return out
+}
+
+type ExchangeDecideMapChangeInput struct {
+	ID   string `doc:"ID проекта"                                                       maxLength:"64"  path:"id"`
+	Map  string `doc:"Папка карты в docs/xpm"                                           maxLength:"100" path:"map" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$"`
+	N    int    `doc:"Номер столкновения в журнале карты"                               minimum:"1"     path:"n"`
+	Body struct {
+		Decision  string     `json:"decision"   doc:"confirm — взять пришедшее, reject — оставить действующее"                                                                                                                                            enum:"confirm,reject"`
+		SeenLoad  *time.Time `json:"seen_load"  doc:"Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали; сверяется до миллисекунды"`
+		RequestID string     `json:"request_id" doc:"Ключ запроса — новый UUID на разбор: повтор с ним отдаёт записанный разбор"                                                                                                                          format:"uuid"`
+	}
+}
+
+type ExchangeDecideMapChangeOutput struct {
+	Body struct {
+		Data ExchangeDecideView `json:"data"`
+	}
+}
+
+// ExchangeDecideView — ответ разбора столкновения: правка разбора и разобранное столкновение.
+type ExchangeDecideView struct {
+	ExchangeChangeResultView
+	Decided ExchangeDecidedView `json:"decided" doc:"Разобранное столкновение: номер и статус после разбора"`
+}
+
+type ExchangeDecidedView struct {
+	N     int    `json:"n"     doc:"Номер столкновения"`
+	State string `json:"state" doc:"Статус после разбора"                   enum:"подтверждено,отклонено"`
+}
+
+func (v *ExchangeDecideView) FromOutput(o *exchange.DecideMapOutput) {
+	v.ExchangeChangeResultView.FromOutput(&o.Change)
+	v.Decided = ExchangeDecidedView{N: o.Decided, State: o.State}
 }

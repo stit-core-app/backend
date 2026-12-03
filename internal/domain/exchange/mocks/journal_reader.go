@@ -426,3 +426,83 @@ func (_c *MockJournalReader_List_Call) RunAndReturn(run func(ctx context.Context
 	_c.Call.Return(run)
 	return _c
 }
+
+// Placed provides a mock function for the type MockJournalReader
+func (_mock *MockJournalReader) Placed(ctx context.Context, projectID string, slug string, items []exchange.ChangeItem) ([]exchange.PlacedItem, error) {
+	ret := _mock.Called(ctx, projectID, slug, items)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Placed")
+	}
+
+	var r0 []exchange.PlacedItem
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []exchange.ChangeItem) ([]exchange.PlacedItem, error)); ok {
+		return returnFunc(ctx, projectID, slug, items)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []exchange.ChangeItem) []exchange.PlacedItem); ok {
+		r0 = returnFunc(ctx, projectID, slug, items)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.PlacedItem)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []exchange.ChangeItem) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, items)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalReader_Placed_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Placed'
+type MockJournalReader_Placed_Call struct {
+	*mock.Call
+}
+
+// Placed is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - items []exchange.ChangeItem
+func (_e *MockJournalReader_Expecter) Placed(ctx interface{}, projectID interface{}, slug interface{}, items interface{}) *MockJournalReader_Placed_Call {
+	return &MockJournalReader_Placed_Call{Call: _e.mock.On("Placed", ctx, projectID, slug, items)}
+}
+
+func (_c *MockJournalReader_Placed_Call) Run(run func(ctx context.Context, projectID string, slug string, items []exchange.ChangeItem)) *MockJournalReader_Placed_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []exchange.ChangeItem
+		if args[3] != nil {
+			arg3 = args[3].([]exchange.ChangeItem)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalReader_Placed_Call) Return(placedItems []exchange.PlacedItem, err error) *MockJournalReader_Placed_Call {
+	_c.Call.Return(placedItems, err)
+	return _c
+}
+
+func (_c *MockJournalReader_Placed_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, items []exchange.ChangeItem) ([]exchange.PlacedItem, error)) *MockJournalReader_Placed_Call {
+	_c.Call.Return(run)
+	return _c
+}

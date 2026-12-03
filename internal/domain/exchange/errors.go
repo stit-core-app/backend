@@ -27,9 +27,18 @@ var (
 	ErrInvalidRequestID = errors.New("exchange: request id is not a UUID")
 	// ErrNoSignature — учётной записи вызывающего нет: правку нечем подписать.
 	ErrNoSignature = errors.New("exchange: no signature")
-	// ErrStaleVersion — журнал карты ушёл вперёд от версии, с которой видели карту.
-	ErrStaleVersion = errors.New("exchange: stale map version")
-	// ErrElementLocked — элемент правки — в неразобранной правке агента: его меняет только её разбор.
+	// ErrVersionAhead — версия, с которой видели карту, больше версии её журнала: такого вида не было.
+	ErrVersionAhead = errors.New("exchange: expected version ahead of the map journal")
+	// ErrChangeNotFound — правки с таким номером в журнале карты нет.
+	ErrChangeNotFound = errors.New("exchange: change not found")
+	// ErrChangeDecided — столкновение уже разобрали.
+	ErrChangeDecided = errors.New("exchange: change already decided")
+	// ErrChangeNotPending — правка не столкновение: разбирать нечего.
+	ErrChangeNotPending = errors.New("exchange: change is not a pending collision")
+	// ErrAgentCannotDecide — столкновение разбирает только человек.
+	ErrAgentCannotDecide = errors.New("exchange: only a person decides a change")
+	// ErrElementLocked — элемент правки — в неразобранной правке, столкновении или правке агента: его меняет только её
+	// разбор.
 	ErrElementLocked = errors.New("exchange: element of a pending change")
 	// ErrReadOnly — карта только для чтения.
 	ErrReadOnly = errors.New("exchange: map is read-only")

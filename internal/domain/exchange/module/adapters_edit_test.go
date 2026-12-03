@@ -279,7 +279,7 @@ func TestMapsAdapter_EditErrors(t *testing.T) {
 		xpm.ErrLinkExists:            exchange.ErrLinkExists,
 		xpm.ErrElementChanged:        exchange.ErrElementChanged,
 	}
-	for _, method := range []string{"EditMap", "SaveMap"} {
+	for _, method := range []string{"EditMap", "SaveMap", "PlanView", "Values"} {
 		for _, err := range xpm.TrustedErrors[method] {
 			want, ok := translated[err]
 			require.True(t, ok, "%s: %v has no translation", method, err)
@@ -310,7 +310,7 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	stored := &journal.Journal{ID: "j1", ProjectID: "p1", Slug: "clinic", Source: []byte("context: 1\n"), Changes: []journal.Change{
 		{N: 1, At: "2026-01-01T12:00:00Z", By: "Аналитик", Action: "edit", Refs: []string{rename.Ref}, Items: []journal.Item{rename}},
 	}}
-	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Times(4)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(stored, nil).Times(5)
 	repo.EXPECT().Request(mock.Anything, "j1", "r1").Return(1, "h1", nil).Once()
 	ctx := context.Background()
 
@@ -318,11 +318,15 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, stored.Source, file)
 
-	others, err := a.Replay(ctx, "p1", "clinic", "Врач")
+	others, err := a.Replay(ctx, "p1", "clinic", "Врач", 1)
 	require.NoError(t, err)
 	require.Nil(t, others.Own, "no own edits")
+	require.Nil(t, others.View, "the author saw the last version")
+	seen, err := a.Replay(ctx, "p1", "clinic", "Врач", 0)
+	require.NoError(t, err)
+	require.Equal(t, []exchange.ChangeItem{}, seen.View, "the map the author saw: before the first change")
 
-	replay, err := a.Replay(ctx, "p1", "clinic", "Аналитик")
+	replay, err := a.Replay(ctx, "p1", "clinic", "Аналитик", 1)
 	require.NoError(t, err)
 	item := exchange.ChangeItem{Ref: rename.Ref, Field: "name", Op: "изменение", Before: rename.Before, After: rename.After}
 	require.Equal(t, &exchange.Replay{
@@ -331,7 +335,9 @@ func TestJournalsAdapter_Write(t *testing.T) {
 	}, replay)
 	done, err := a.Recorded(ctx, "p1", "clinic", "r1", "h1")
 	require.NoError(t, err)
-	require.Equal(t, &exchange.EditMapOutput{N: 1, Items: []exchange.ChangeItem{item}, Version: 1, Replayed: true}, done)
+	require.Equal(t, &exchange.EditMapOutput{
+		N: 1, By: "Аналитик", At: "2026-01-01T12:00:00Z", Items: []exchange.PlacedItem{{ChangeItem: item}}, Version: 1, Replayed: true,
+	}, done)
 
 	repo.EXPECT().GetForUpdate(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(stored, nil).Once()
 	repo.EXPECT().Request(mock.MatchedBy(pgkit.InTx), "j1", "r2").Return(0, "", journal.ErrNotFound).Once()
@@ -348,7 +354,9 @@ func TestJournalsAdapter_Write(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, &exchange.EditMapOutput{
-		N: 3, Items: []exchange.ChangeItem{{Ref: "xpm:point:clinic/1", Field: "note", Op: "удаление", Before: json.RawMessage(`"x"`)}}, Version: 3,
+		N: 3, By: "Аналитик", At: "2026-01-01T12:01:00Z", Version: 3, Items: []exchange.PlacedItem{{
+			ChangeItem: exchange.ChangeItem{Ref: "xpm:point:clinic/1", Field: "note", Op: "удаление", Before: json.RawMessage(`"x"`)},
+		}},
 	}, got)
 }
 
@@ -358,14 +366,17 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 	t.Parallel()
 	translated := map[error]error{
 		journal.ErrNotFound:              exchange.ErrMapNotFound,
-		journal.ErrStale:                 exchange.ErrStaleVersion,
+		journal.ErrVersionAhead:          exchange.ErrVersionAhead,
+		journal.ErrChangeNotFound:        exchange.ErrChangeNotFound,
+		journal.ErrAlreadyDecided:        exchange.ErrChangeDecided,
+		journal.ErrNotPending:            exchange.ErrChangeNotPending,
 		journal.ErrLocked:                exchange.ErrElementLocked,
 		journal.ErrInvalidChange:         exchange.ErrInvalidEdit,
 		journal.ErrInvalidJournal:        exchange.ErrInvalidMapFiles,
 		journal.ErrFormatVersionMismatch: exchange.ErrFormatVersionMismatch,
 		journal.ErrRequestReused:         exchange.ErrRequestReused,
 	}
-	for _, method := range []string{"Record", "Replay", "Journal", "Recorded"} {
+	for _, method := range []string{"Record", "Replay", "Journal", "Recorded", "Collides", "Decide"} {
 		for _, err := range journal.TrustedErrors[method] {
 			want, ok := translated[err]
 			require.True(t, ok, "%s: %v has no translation", method, err)
@@ -379,11 +390,15 @@ func TestJournalsAdapter_WriteErrors(t *testing.T) {
 	require.Equal(t, []error{journal.ErrNotFound, journal.ErrRequestReused}, journal.TrustedErrors["Recorded"])
 
 	a, repo, _ := newJournalsPorts(t)
-	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Times(3)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Times(4)
 	repo.EXPECT().Get(mock.Anything, "p2", "clinic").Return(nil, failure).Once()
-	repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Once()
+	repo.EXPECT().GetForUpdate(mock.Anything, "p1", "clinic").Return(nil, journal.ErrNotFound).Twice()
 	ctx := context.Background()
-	_, err := a.Replay(ctx, "p1", "clinic", "Аналитик")
+	_, err := a.Replay(ctx, "p1", "clinic", "Аналитик", 0)
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+	_, err = a.Collides(ctx, "p1", "clinic", 0, nil)
+	require.ErrorIs(t, err, exchange.ErrMapNotFound)
+	_, err = a.Decide(ctx, exchange.DecideInput{ProjectID: "p1", Slug: "clinic", N: 1, Drafts: []exchange.Draft{{Action: "reject"}}})
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)
 	_, err = a.File(ctx, "p1", "clinic")
 	require.ErrorIs(t, err, exchange.ErrMapNotFound)

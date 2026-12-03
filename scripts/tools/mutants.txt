@@ -4085,16 +4085,16 @@ internal/domain/journal/infra/postgres/repository.go
 - return fmt.Errorf("journal repo: save changes: %w", err)
 + _ = fmt.Errorf("journal repo: save changes: %w", err)
 
-## journal-66 repository — changeParams: статус правки не пишется
+## journal-66 repository — decision: статус правки не пишется
 internal/domain/journal/infra/postgres/repository.go
-- p.State = &c.State
-+ p.State = nil
+- state = &c.State
++ state = nil
 
-## journal-67 repository — changeParams: разбор не пишется
+## journal-67 repository — decision: разбор не пишется
 internal/domain/journal/infra/postgres/repository.go
-- p.DecidedN, p.DecidedBy, p.DecidedAt = &n, &c.Decided.By, &c.Decided.At
-+ p.DecidedN, p.DecidedBy, p.DecidedAt = nil, &c.Decided.By, &c.Decided.At
+- return state, &n, &c.Decided.By, &c.Decided.At
 + _ = n
++ return state, nil, &c.Decided.By, &c.Decided.At
 
 ## journal-68 repository — Get: правки журнала не читаются
 internal/domain/journal/infra/postgres/repository.go
@@ -4576,22 +4576,14 @@ internal/domain/exchange/module/adapters.go
 - Stages: m.Order.Stages,
 + Stages: m.Order.Stages[:0],
 
-## exchange-55 adapters — Journal: нет журнала — сбой
+## exchange-55 adapters — Journal: сбой журнала — паника
 internal/domain/exchange/module/adapters.go
-- if errors.Is(err, journal.ErrNotFound) {
-- 	return nil, exchange.ErrMapNotFound
-- }
-- if err != nil {
-- 	return nil, err
-- }
-- out := &exchange.Journal{Version: j.Version(), Pending: []exchange.Change{}, Locked: j.Locked()}
-+ if errors.Is(err, journal.ErrNotFound) && false {
-+ 	return nil, exchange.ErrMapNotFound
-+ }
-+ if err != nil {
-+ 	return nil, err
-+ }
-+ out := &exchange.Journal{Version: j.Version(), Pending: []exchange.Change{}, Locked: j.Locked()}
+- func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (*exchange.Journal, error) {
+- 	j, err := a.journals.Journal(ctx, projectID, slug)
+- 	if err != nil {
++ func (a *journalsAdapter) Journal(ctx context.Context, projectID, slug string) (*exchange.Journal, error) {
++ 	j, err := a.journals.Journal(ctx, projectID, slug)
++ 	if err != nil && false {
 
 ## exchange-56 adapters — Journal: неразобранные — все правки
 internal/domain/exchange/module/adapters.go
@@ -4638,8 +4630,8 @@ internal/domain/exchange/delivery/http/dto.go
 
 ## exchange-63 handler — FromView: правки без адресов элементов
 internal/domain/exchange/delivery/http/dto.go
-- State: c.State, Refs: c.Refs}
-+ State: c.State}
+- State: c.State, Refs: c.Refs, Items: placedViews(c.Items)}
++ State: c.State, Items: placedViews(c.Items)}
 
 ## xpm-90 mapfile — Tree: дата без кавычек — время, а не текст файла
 internal/domain/xpm/infra/mapfile/mapfile.go
@@ -4804,48 +4796,64 @@ internal/domain/journal/record.go
 
 ## journal-215 record — Record: элемент неразобранной правки меняется
 internal/domain/journal/record.go
-- if slices.ContainsFunc(c.Refs, func(r string) bool { return slices.Contains(locked, r) }) {
-+ if slices.ContainsFunc(c.Refs, func(r string) bool { return slices.Contains(locked, r) }) && false {
+- case slices.ContainsFunc(c.Refs, func(r string) bool { return slices.Contains(locked, r) }):
++ case slices.ContainsFunc(c.Refs, func(r string) bool { return slices.Contains(locked, r) }) && false:
 
 ## journal-216 record — Record: правка не ложится в журнал
 internal/domain/journal/record.go
+- return Change{}, ErrLocked
+- }
 - j.Changes = append(j.Changes, c)
++ return Change{}, ErrLocked
++ }
 
-## journal-217 trusted — Record: правка без черновиков идёт в базу
+## journal-217 trusted — record: правка без черновиков идёт в базу
 internal/domain/journal/trusted.go
-- if len(in.Drafts) == 0 {
-+ if len(in.Drafts) < 0 {
+- func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, error) {
+- 	if len(in.Drafts) == 0 {
++ func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, error) {
++ 	if len(in.Drafts) < 0 {
 
-## journal-218 trusted — Record: повтор ключа запроса пишет вторую правку
+## journal-218 trusted — requested: повтор ключа запроса пишет вторую правку
 internal/domain/journal/trusted.go
-- if in.RequestID != "" {
-+ if in.RequestID != "" && false {
+- if requestID == "" {
++ if requestID == "" || true {
 
-## journal-219 trusted — Record: повтор отдаёт не ту правку
+## journal-219 trusted — requested: повтор отдаёт не ту правку
 internal/domain/journal/trusted.go
-- if err == nil {
-- 	return replayOf(j.Changes[n-1], stored, in.Hash)
-+ if err == nil {
-+ 	return replayOf(j.Changes[n], stored, in.Hash)
+- case err != nil:
+- 	return nil, err
+- }
+- return replayOf(j.Changes[n-1], stored, hash)
++ case err != nil:
++ 	return nil, err
++ }
++ return replayOf(j.Changes[n%len(j.Changes)], stored, hash)
 
-## journal-220 trusted — Record: сбой поиска ключа запроса глотается
+## journal-220 trusted — requested: сбой поиска ключа запроса глотается
 internal/domain/journal/trusted.go
-- if !errors.Is(err, ErrNotFound) {
-+ if !errors.Is(err, ErrNotFound) && false {
+- case err != nil:
++ case err != nil && false:
 
-## journal-221 trusted — Record: устаревшая версия проходит
+## journal-221 trusted — record: версия впереди журнала проходит
 internal/domain/journal/trusted.go
-- if in.Expected != j.Version() {
-+ if in.Expected != j.Version() && false {
+- if in.Expected > j.Version() {
++ if in.Expected > j.Version() && false {
 
 ## journal-222 trusted — Record: файл правок не дописывается
 internal/domain/journal/trusted.go
 - if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
 + if _, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
 
-## journal-223 trusted — Record: ключ запроса не сохраняется
+## journal-223 trusted — record: ключ запроса не сохраняется
 internal/domain/journal/trusted.go
+- if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
+- 	return nil, err
+- }
 - if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
++ if j.Source, err = d.Codec.Append(j.Source, j.Ref(), changes); err != nil {
++ 	return nil, err
++ }
 + if err := d.Journals.Append(ctx, j, changes, "", in.Hash); err != nil {
 
 ## journal-224 trusted — Record: запись вне транзакции
@@ -4853,9 +4861,15 @@ internal/domain/journal/trusted.go
 - out, err = record(txCtx, t.d, in)
 + out, err = record(ctx, t.d, in)
 
-## journal-225 trusted — Record: версия после записи — та, что видел автор
+## journal-225 trusted — record: версия после записи — та, что видел автор
 internal/domain/journal/trusted.go
+- if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
+- 	return nil, err
+- }
 - return &Recorded{Changes: changes, Version: j.Version()}, nil
++ if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
++ 	return nil, err
++ }
 + return &Recorded{Changes: changes, Version: in.Expected}, nil
 
 ## journal-226 repository — get: журнал на запись без замка строки
@@ -5281,34 +5295,34 @@ internal/domain/journal/effective.go
 - if !slices.Contains(out, r) {
 + if !slices.Contains(out, r) || true {
 
-## journal-240 effective — Effective: столкновение действует
+## journal-240 effective — applied: столкновение действует
 internal/domain/journal/effective.go
-- if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
-+ if c.State == StateRejected || c.Action == ActionReject {
+- if collided(c) || c.Action == ActionReject || !waiting && c.State == StateRejected {
++ if c.Action == ActionReject || !waiting && c.State == StateRejected {
 
-## journal-241 effective — Effective: отклонённая правка действует
+## journal-241 effective — applied: отклонённая правка действует
 internal/domain/journal/effective.go
-- if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
-+ if c.State == StateCollision || c.Action == ActionReject {
+- if collided(c) || c.Action == ActionReject || !waiting && c.State == StateRejected {
++ if collided(c) || c.Action == ActionReject {
 
-## journal-242 effective — Effective: reject действует
+## journal-242 effective — applied: reject действует
 internal/domain/journal/effective.go
-- if c.State == StateCollision || c.State == StateRejected || c.Action == ActionReject {
-+ if c.State == StateCollision || c.State == StateRejected {
+- if collided(c) || c.Action == ActionReject || !waiting && c.State == StateRejected {
++ if collided(c) || !waiting && c.State == StateRejected {
 
-## journal-243 effective — Effective: удаление в неразобранной правке агента действует
+## journal-243 effective — applied: удаление в ждущей правке действует
 internal/domain/journal/effective.go
-- if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
-+ if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" || true {
+- if !waiting || it.Op != OpRemove || it.Field != "" {
++ if !waiting || it.Op != OpRemove || it.Field != "" || true {
 
-## journal-244 effective — Effective: удаление поля в неразобранной правке агента не действует
+## journal-244 effective — applied: удаление поля в ждущей правке не действует
 internal/domain/journal/effective.go
-- if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
-+ if c.State != StateAssumed || it.Op != OpRemove {
+- if !waiting || it.Op != OpRemove || it.Field != "" {
++ if !waiting || it.Op != OpRemove {
 
-## journal-245 effective — Effective: подтверждённое удаление агента не действует
+## journal-245 effective — applied: удаление разобранной правки агента не действует
 internal/domain/journal/effective.go
-- if c.State != StateAssumed || it.Op != OpRemove || it.Field != "" {
+- if !waiting || it.Op != OpRemove || it.Field != "" {
 + if c.State == "" || it.Op != OpRemove || it.Field != "" {
 
 ## journal-246 effective — withItems: элементы из файла не берутся
@@ -5571,23 +5585,25 @@ internal/domain/exchange/usecase_edit.go
 
 ## exchange-302 usecase — EditMap: записанная правка не отдана
 internal/domain/exchange/usecase_edit.go
-- if err != nil || done != nil {
-+ if err != nil {
+- if done != nil {
+- 	return uc.placed(ctx, in.ProjectID, in.Slug, done)
++ if done != nil && false {
++ 	return uc.placed(ctx, in.ProjectID, in.Slug, done)
 
-## exchange-303 usecase — edit: перенос подписан временем правки
+## exchange-303 usecase — withPull: перенос подписан не временем загрузки
 internal/domain/exchange/usecase_edit.go
-- drafts = append(drafts, Draft{At: stamp(loaded.At), By: loaded.By, Action: actionPull, Items: edit.Pull})
-+ drafts = append(drafts, Draft{At: stamp(uc.d.Clock.Now()), By: loaded.By, Action: actionPull, Items: edit.Pull})
+- return []Draft{{At: stamp(loaded.At), By: loaded.By, Action: actionPull, Items: pull}}, nil
++ return []Draft{{At: stamp(loaded.At.Add(time.Hour)), By: loaded.By, Action: actionPull, Items: pull}}, nil
 
 ## exchange-304 usecase — edit: перенос без отметки загрузки принят
 internal/domain/exchange/usecase_edit.go
 - if loaded == nil {
 + if loaded == nil && false {
 
-## exchange-552 usecase — edit: перенос без отметки загрузки — «карты нет»
+## exchange-552 usecase — withPull: перенос без отметки загрузки — «карты нет»
 internal/domain/exchange/usecase_edit.go
-- return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrFilesDiverged, in.Slug)
-+ return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrMapNotFound, in.Slug)
+- return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrFilesDiverged, slug)
++ return nil, fmt.Errorf("%w: map %s has a pull without a load stamp", ErrMapNotFound, slug)
 
 ## exchange-553 adapters — Heads: модальность карты теряется
 internal/domain/exchange/module/adapters.go
@@ -5619,10 +5635,10 @@ internal/domain/exchange/delivery/http/dto.go
 - v.Purpose = c.Purpose
 + v.Purpose = c.Purpose[:0]
 
-## exchange-305 usecase — edit: перенос не ложится в журнал
+## exchange-305 usecase — withPull: перенос не ложится в журнал
 internal/domain/exchange/usecase_edit.go
-- if len(edit.Pull) > 0 {
-+ if len(edit.Pull) > 9 {
+- if len(pull) == 0 {
++ if len(pull) >= 0 {
 
 ## exchange-306 usecase — edit: повтор под замком пишет карту
 internal/domain/exchange/usecase_edit.go
@@ -5755,9 +5771,9 @@ internal/domain/exchange/module/adapters.go
 + if false && errors.Is(err, journal.ErrNotFound) {
 + return nil, nil
 
-## exchange-329 adapters — mapWriterErr: устаревшая версия — элемент занят
+## exchange-329 adapters — mapWriterErr: версия впереди журнала — элемент занят
 internal/domain/exchange/module/adapters.go
-- return exchange.ErrStaleVersion
+- return exchange.ErrVersionAhead
 + return exchange.ErrElementLocked
 
 ## exchange-330 adapters — mapWriterErr: элемент занят — устаревшая версия
@@ -5779,10 +5795,10 @@ internal/domain/exchange/module/adapters.go
 + case errors.Is(err, journal.ErrInvalidChange):
 + return exchange.ErrInvalidResult
 
-## exchange-333 adapters — Record: элементы правок не доходят до журнала
+## exchange-333 adapters — drafts: элементы правок не доходят до журнала
 internal/domain/exchange/module/adapters.go
-- drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
-+ drafts[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)[:0]}
+- out[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)}
++ out[i] = journal.Draft{At: d.At, By: d.By, Action: d.Action, Items: convert[journal.Item](d.Items)[:0]}
 
 ## exchange-334 adapters — Name: нет учётной записи — чужой sentinel
 internal/domain/exchange/module/adapters.go
@@ -5992,8 +6008,10 @@ internal/domain/xpm/edit.go
 
 ## xpm-436 edit — inverse: перестановка — как поле
 internal/domain/xpm/edit.go
-- if it.Op == OpMove {
-+ if it.Op == OpMove && false {
+- func inverse(slug string, cur Elements, it Item) (Item, error) {
+- 	if it.Op == OpMove {
++ func inverse(slug string, cur Elements, it Item) (Item, error) {
++ 	if it.Op == OpMove && false {
 
 ## xpm-437 edit — inverse: переставляют не только дорожку
 internal/domain/xpm/edit.go
@@ -6201,8 +6219,8 @@ internal/domain/journal/policy.go
 
 ## journal-406 trusted — Replay: своя правка — не автора
 internal/domain/journal/trusted.go
-- return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}, nil
-+ return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-"), Version: j.Version()}, nil
+- out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}
++ out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by + "-"), Version: j.Version()}
 
 ## journal-410 trusted — Recorded: ключ правки, которой нет в прочитанном журнале, — паника
 internal/domain/journal/trusted.go
@@ -6236,8 +6254,8 @@ internal/domain/journal/infra/postgres/repository.go
 
 ## journal-416 trusted — Replay: версия журнала не та
 internal/domain/journal/trusted.go
-- return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}, nil
-+ return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version() + 1}, nil
+- out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}
++ out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version() + 1}
 
 ## journal-417 entity — invalid: NUL в значении до принят
 internal/domain/journal/entity.go
@@ -6283,10 +6301,10 @@ internal/domain/exchange/policy.go
 - return own.Items, nil
 + return own.Items[:0], nil
 
-## exchange-403 usecase — EditMap: отмена без элементов правки
+## exchange-403 usecase — edit: отмена без элементов правки
 internal/domain/exchange/usecase_edit.go
-- if in.Action == actionUndo {
-+ if in.Action == actionUndo && false {
+- case in.Action == actionUndo:
++ case in.Action == actionUndo && false:
 
 ## exchange-404 usecase — EditMap: недоступная отмена считается
 internal/domain/exchange/usecase_edit.go
@@ -6298,15 +6316,15 @@ internal/domain/exchange/usecase_edit.go
 - actionUndo = "undo"
 + actionUndo = "undo-"
 
-## exchange-406 adapters — EditMap: отмена без элементов правки
+## exchange-406 adapters — editInput: отмена без элементов правки
 internal/domain/exchange/module/adapters.go
-- Undo: convert[xpm.Item](in.Undo)},
-+ Undo: convert[xpm.Item](in.Undo)[:0]},
+- Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value, Undo: convert[xpm.Item](in.Undo),
++ Action: in.Action, Ref: in.Ref, Field: in.Field, Value: in.Value, Undo: convert[xpm.Item](in.Undo)[:0],
 
 ## exchange-407 adapters — Replay: своя правка — не автора
 internal/domain/exchange/module/adapters.go
-- r, err := a.journals.Replay(ctx, projectID, slug, by)
-+ r, err := a.journals.Replay(ctx, projectID, slug, by+"-")
+- r, err := a.journals.Replay(ctx, projectID, slug, by, at)
++ r, err := a.journals.Replay(ctx, projectID, slug, by+"-", at)
 
 ## exchange-408 adapters — Replay: своя правка теряется
 internal/domain/exchange/module/adapters.go
@@ -6416,27 +6434,27 @@ internal/domain/project/trusted.go
 - return t.d.Fork.CheckEdit(ctx, p.Strategy, slug, []MapFile{
 + return t.d.Fork.CheckEdit(ctx, projectID+p.Strategy[:0], slug, []MapFile{
 
-## exchange-500 usecase — EditMap: итог правки не проверяется
+## exchange-500 usecase — edit: итог правки не проверяется
 internal/domain/exchange/usecase_edit.go
-- if err := uc.check(ctx, in, edit.Source); err != nil {
-+ if err := uc.check(ctx, in, edit.Source); err != nil && false {
+- if err := uc.check(ctx, in.ProjectID, in.Slug, edit.Source); err != nil {
++ if err := uc.check(ctx, in.ProjectID, in.Slug, edit.Source); err != nil && false {
 
-## exchange-501 usecase — EditMap: проверка без карты правки
+## exchange-501 usecase — edit: проверка без карты правки
 internal/domain/exchange/usecase_edit.go
-- if err := uc.check(ctx, in, edit.Source); err != nil {
-+ if err := uc.check(ctx, in, edit.Source[:0]); err != nil {
+- if err := uc.check(ctx, in.ProjectID, in.Slug, edit.Source); err != nil {
++ if err := uc.check(ctx, in.ProjectID, in.Slug, edit.Source[:0]); err != nil {
 
 ## exchange-502 usecase — check: файла правок нет — проверка всё равно идёт
 internal/domain/exchange/usecase_edit.go
-- changes, err := uc.d.Changes.File(ctx, in.ProjectID, in.Slug)
+- changes, err := uc.d.Changes.File(ctx, projectID, slug)
 - if err != nil {
-+ changes, err := uc.d.Changes.File(ctx, in.ProjectID, in.Slug)
++ changes, err := uc.d.Changes.File(ctx, projectID, slug)
 + if err != nil && false {
 
 ## exchange-503 usecase — check: карта и журнал меняются местами
 internal/domain/exchange/usecase_edit.go
-- findings, err := uc.d.Strategy.CheckEdit(ctx, in.ProjectID, in.Slug, source, changes)
-+ findings, err := uc.d.Strategy.CheckEdit(ctx, in.ProjectID, in.Slug, changes, source)
+- findings, err := uc.d.Strategy.CheckEdit(ctx, projectID, slug, source, changes)
++ findings, err := uc.d.Strategy.CheckEdit(ctx, projectID, slug, changes, source)
 
 ## exchange-504 usecase — check: отказ проверки не в логе
 internal/domain/exchange/usecase_edit.go
@@ -6480,12 +6498,12 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-512 adapters — File: журнала нет — паника
 internal/domain/exchange/module/adapters.go
-- j, err := a.journals.Journal(ctx, projectID, slug)
-- if err != nil {
-- 	return nil, mapWriterErr(err)
-+ j, err := a.journals.Journal(ctx, projectID, slug)
-+ if err != nil && false {
-+ 	return nil, mapWriterErr(err)
+- func (a *journalsAdapter) File(ctx context.Context, projectID, slug string) ([]byte, error) {
+- 	j, err := a.journals.Journal(ctx, projectID, slug)
+- 	if err != nil {
++ func (a *journalsAdapter) File(ctx context.Context, projectID, slug string) ([]byte, error) {
++ 	j, err := a.journals.Journal(ctx, projectID, slug)
++ 	if err != nil && false {
 
 ## exchange-513 adapters — EditMap: файл карты после правки не доходит до проверки
 internal/domain/exchange/module/adapters.go
@@ -6517,10 +6535,10 @@ internal/domain/exchange/delivery/http/dto.go
 - v.N, v.Version = o.N, o.Version
 + v.N, v.Version = o.Version, o.N
 
-## exchange-519 dto — FromOutput: значение после теряется
+## exchange-519 dto — placedViews: значение после теряется
 internal/domain/exchange/delivery/http/dto.go
-- v.Items[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
-+ v.Items[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before}
+- out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After, Current: it.Current}
++ out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, Current: it.Current}
 
 ## exchange-520 handler — agentEditsRule: EXCHANGE_AGENT_EDITS_DISABLED — не тот статус
 internal/domain/exchange/delivery/http/handler.go
@@ -6537,15 +6555,15 @@ internal/domain/exchange/delivery/http/handler.go
 - noSignatureRule     = httpkit.ErrorRule{Err: exchange.ErrNoSignature, Status: http.StatusConflict, Code: "EXCHANGE_NO_SIGNATURE", Detail: "Правку нечем подписать: учётной записи нет. Войдите снова и повторите правку."}
 + noSignatureRule     = httpkit.ErrorRule{Err: exchange.ErrNoSignature, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_NO_SIGNATURE", Detail: "Правку нечем подписать: учётной записи нет. Войдите снова и повторите правку."}
 
-## exchange-523 handler — staleVersionRule: EXCHANGE_STALE_VERSION — не тот статус
+## exchange-523 handler — versionAheadRule: EXCHANGE_VERSION_AHEAD — не тот статус
 internal/domain/exchange/delivery/http/handler.go
-- staleVersionRule    = httpkit.ErrorRule{Err: exchange.ErrStaleVersion, Status: http.StatusConflict, Code: "EXCHANGE_STALE_VERSION", Detail: "Карту изменили после того, как вы её открыли. Обновите карту и повторите правку."}
-+ staleVersionRule    = httpkit.ErrorRule{Err: exchange.ErrStaleVersion, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_STALE_VERSION", Detail: "Карту изменили после того, как вы её открыли. Обновите карту и повторите правку."}
+- versionAheadRule = httpkit.ErrorRule{Err: exchange.ErrVersionAhead, Status: http.StatusConflict,
++ versionAheadRule = httpkit.ErrorRule{Err: exchange.ErrVersionAhead, Status: http.StatusUnprocessableEntity,
 
 ## exchange-524 handler — elementLockedRule: EXCHANGE_ELEMENT_LOCKED — не тот статус
 internal/domain/exchange/delivery/http/handler.go
-- elementLockedRule   = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusConflict, Code: "EXCHANGE_ELEMENT_LOCKED", Detail: "Элемент — в неразобранной правке агента: его меняет только её разбор. Разберите правку агента и повторите."}
-+ elementLockedRule   = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_ELEMENT_LOCKED", Detail: "Элемент — в неразобранной правке агента: его меняет только её разбор. Разберите правку агента и повторите."}
+- elementLockedRule = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusConflict,
++ elementLockedRule = httpkit.ErrorRule{Err: exchange.ErrElementLocked, Status: http.StatusUnprocessableEntity,
 
 ## exchange-525 handler — readOnlyRule: EXCHANGE_MAP_READ_ONLY — не тот статус
 internal/domain/exchange/delivery/http/handler.go
@@ -6644,8 +6662,8 @@ internal/domain/exchange/usecase_edit.go
 
 ## exchange-545 adapters — Record: отпечаток тела теряется
 internal/domain/exchange/module/adapters.go
-- ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts,
-+ ProjectID: in.ProjectID, Slug: in.Slug, Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash[:0], Drafts: drafts,
+- Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash,
++ Expected: in.Expected, RequestID: in.RequestID, Hash: in.Hash[:0],
 
 ## exchange-546 adapters — Recorded: ключ другой правки уходит ошибкой журнала
 internal/domain/exchange/module/adapters.go
@@ -6668,10 +6686,10 @@ internal/domain/exchange/delivery/http/handler.go
 - requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 + requestReusedRule   = httpkit.ErrorRule{Err: exchange.ErrRequestReused, Status: http.StatusConflict, Code: "EXCHANGE_REQUEST_ID_REUSED", Detail: "Этот ключ запроса уже отдан другой правке. Передайте в request_id новый UUID и повторите правку.", Field: "body.request_id"}
 
-## exchange-549 usecase — edit: устаревшая версия доходит до расчёта правки
+## exchange-549 usecase — edit: версия впереди журнала доходит до расчёта правки
 internal/domain/exchange/usecase_edit.go
-- if in.Expected != journal.Version {
-+ if in.Expected != journal.Version && false {
+- if in.Expected > journal.Version {
++ if in.Expected > journal.Version && false {
 
 ## exchange-550 adapters — Replay: версия журнала не доходит до правки
 internal/domain/exchange/module/adapters.go
@@ -6755,16 +6773,10 @@ internal/domain/exchange/delivery/http/dto.go
 
 ## xpm-72 trusted — Map: карта другой папки
 internal/domain/xpm/trusted.go
-- m, err := t.d.Maps.Get(ctx, projectID, slug)
-- if err != nil {
-- return nil, err
-- }
-- if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
-+ m, err := t.d.Maps.Get(ctx, projectID, slug+"x")
-+ if err != nil {
-+ return nil, err
-+ }
-+ if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
+- func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error) {
+- 	m, err := t.d.Maps.Get(ctx, projectID, slug)
++ func (t *Trusted) Map(ctx context.Context, projectID, slug string) (*Map, error) {
++ 	m, err := t.d.Maps.Get(ctx, projectID, slug+"x")
 
 ## LT53 platform/layertool — forkFileErr: не папка, петля и ссылка наружу — сбой (500), а не негодный файл
 internal/platform/layertool/layertool.go
@@ -7466,22 +7478,14 @@ internal/domain/exchange/module/adapters.go
 - out[i] = exchange.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, State: c.State, Refs: c.Refs}
 + out[i] = exchange.Change{N: c.N, At: c.At, Action: c.Action, State: c.State, Refs: c.Refs}
 
-## exchange-586 adapters — Changes: нет журнала — сбой
+## exchange-586 adapters — Changes: сбой журнала — паника
 internal/domain/exchange/module/adapters.go
-- if errors.Is(err, journal.ErrNotFound) {
-- 	return nil, exchange.ErrMapNotFound
-- }
-- if err != nil {
-- 	return nil, err
-- }
-- return changesOf(j.Changes), nil
-+ if errors.Is(err, journal.ErrNotFound) && false {
-+ 	return nil, exchange.ErrMapNotFound
-+ }
-+ if err != nil {
-+ 	return nil, err
-+ }
-+ return changesOf(j.Changes), nil
+- func (a *journalsAdapter) Changes(ctx context.Context, projectID, slug string) ([]exchange.Change, error) {
+- 	j, err := a.journals.Journal(ctx, projectID, slug)
+- 	if err != nil {
++ func (a *journalsAdapter) Changes(ctx context.Context, projectID, slug string) ([]exchange.Change, error) {
++ 	j, err := a.journals.Journal(ctx, projectID, slug)
++ 	if err != nil && false {
 
 ## exchange-587 dto — FromReport: «записано» не уходит в ответ
 internal/domain/exchange/delivery/http/dto.go
@@ -8014,6 +8018,470 @@ internal/domain/journal/infra/changesfile/changesfile.go
 internal/domain/journal/infra/changesfile/changesfile.go
 - n = *n.Alias
 + return false
+
+## journal-2001 repository — SetDecided: разбор пишется не той правке
+internal/domain/journal/infra/postgres/repository.go
+- p := db.SetJournalChangeDecidedParams{JournalID: id, N: int32(c.N)}
++ p := db.SetJournalChangeDecidedParams{JournalID: id, N: int32(c.N + 1)}
+
+## journal-2002 repository — SetDecided: сбой записи разбора пропущен
+internal/domain/journal/infra/postgres/repository.go
+- if err := r.q.SetJournalChangeDecided(ctx, p); err != nil {
++ if err := r.q.SetJournalChangeDecided(ctx, p); err != nil && false {
+
+## journal-2003 repository — SetDecided: битый id журнала проходит
+internal/domain/journal/infra/postgres/repository.go
+- return fmt.Errorf("journal repo: set decided: journal id: %w", err)
++ _ = fmt.Errorf("journal repo: set decided: journal id: %w", err)
+
+## journal-2004 sql — SetJournalChangeDecided: разбор пишется и правкам после
+internal/domain/journal/infra/postgres/queries/journal.sql
+- WHERE journal_id = $1 AND n = $2;
++ WHERE journal_id = $1 AND n >= $2;
+
+## journal-2005 record — Record: столкновение не замечено
+internal/domain/journal/record.go
+- case d.Action != ActionPull && j.Collides(c.Items, expected):
++ case d.Action != ActionPull && j.Collides(c.Items, expected) && false:
+
+## journal-2006 record — Record: перенос из файлов сталкивается
+internal/domain/journal/record.go
+- case d.Action != ActionPull && j.Collides(c.Items, expected):
++ case j.Collides(c.Items, expected):
+
+## journal-2007 record — Record: столкновение агента ложится
+internal/domain/journal/record.go
+- if d.By == agentAuthor {
++ if d.By == agentAuthor && false {
+
+## journal-2008 record — Record: столкновение без статуса
+internal/domain/journal/record.go
+- c.State = StateCollision
+
+## journal-2009 record — Decide: номер 0 — паника, а не «нет правки»
+internal/domain/journal/record.go
+- if n < 1 || n > len(j.Changes) {
++ if n > len(j.Changes) {
+
+## journal-2010 record — Decide: номер за журналом — паника, а не «нет правки»
+internal/domain/journal/record.go
+- if n < 1 || n > len(j.Changes) {
++ if n < 1 {
+
+## journal-2011 record — Decide: разобранная правка разбирается снова
+internal/domain/journal/record.go
+- case target.Decided != nil:
++ case target.Decided != nil && false:
+
+## journal-2012 record — Decide: разбирается не столкновение
+internal/domain/journal/record.go
+- case target.State != StateCollision:
++ case target.State != StateCollision && false:
+
+## journal-2013 record — Decide: разбор агента принят
+internal/domain/journal/record.go
+- case d.By == agentAuthor || d.Action != ActionConfirm && d.Action != ActionReject:
++ case d.Action != ActionConfirm && d.Action != ActionReject:
+
+## journal-2014 record — Decide: разбор — не confirm и не reject
+internal/domain/journal/record.go
+- case d.By == agentAuthor || d.Action != ActionConfirm && d.Action != ActionReject:
++ case d.By == agentAuthor:
+
+## journal-2015 record — Decide: черновик разбора не сверяется
+internal/domain/journal/record.go
+- c, err := j.draft(d)
+- if err != nil {
+- 	return Change{}, err
+- }
+- state := StateRejected
++ c, err := j.draft(d)
++ if err != nil && false {
++ 	return Change{}, err
++ }
++ state := StateRejected
+
+## journal-2016 record — Decide: confirm ставит «отклонено»
+internal/domain/journal/record.go
+- if d.Action == ActionConfirm {
++ if d.Action != ActionConfirm {
+
+## journal-2017 record — Decide: правка разбора не ложится в журнал
+internal/domain/journal/record.go
+- j.Changes = append(j.Changes, c)
+- j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N, By: d.By, At: d.At}
++ j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N, By: d.By, At: d.At}
+
+## journal-2018 record — Decide: статус разобранной не меняется
+internal/domain/journal/record.go
+- j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N, By: d.By, At: d.At}
++ _ = state
++ j.Changes[n-1].Decided = &Decision{N: c.N, By: d.By, At: d.At}
+
+## journal-2019 record — Decide: разбор — не той правкой
+internal/domain/journal/record.go
+- j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N, By: d.By, At: d.At}
++ j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N + 1, By: d.By, At: d.At}
+
+## journal-2020 record — Decide: разбор без подписи и времени
+internal/domain/journal/record.go
+- j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N, By: d.By, At: d.At}
++ j.Changes[n-1].State, j.Changes[n-1].Decided = state, &Decision{N: c.N}
+
+## journal-2021 collision — collided: столкновение по статусу не видно
+internal/domain/journal/collision.go
+- return c.State == StateCollision || priorState(c) == StateCollision
++ return priorState(c) == StateCollision
+
+## journal-2022 history — priorState: правка без разбора — была столкновением
+internal/domain/journal/history.go
+- case c.Decided == nil:
+- return ""
++ case c.Decided == nil:
++ return StateCollision
+
+## journal-2023 history — priorState: decided.from не в счёт
+internal/domain/journal/history.go
+- case c.Decided.From != "":
++ case c.Decided.From != "" && false:
+
+## journal-2024 history — priorState: decided.from — всегда столкновение
+internal/domain/journal/history.go
+- return c.Decided.From
++ return StateCollision
+
+## journal-2025 history — priorState: правка человека без from — допущение
+internal/domain/journal/history.go
+- return StateCollision
+- }
++ return StateAssumed
++ }
+
+## journal-2088 collision — collided: разобранное столкновение не видно
+internal/domain/journal/collision.go
+- return c.State == StateCollision || priorState(c) == StateCollision
++ return c.State == StateCollision
+
+## journal-2026 collision — overlaps: другой адрес — одно место
+internal/domain/journal/collision.go
+- return a.Ref == b.Ref && (a.Field == "" || b.Field == "" || a.Field == b.Field)
++ return a.Ref != "" && (a.Field == "" || b.Field == "" || a.Field == b.Field)
+
+## journal-2027 collision — overlaps: элемент целиком не накрывает поле
+internal/domain/journal/collision.go
+- return a.Ref == b.Ref && (a.Field == "" || b.Field == "" || a.Field == b.Field)
++ return a.Ref == b.Ref && (b.Field == "" || a.Field == b.Field)
+
+## journal-2028 collision — overlaps: поле не накрыто элементом целиком
+internal/domain/journal/collision.go
+- return a.Ref == b.Ref && (a.Field == "" || b.Field == "" || a.Field == b.Field)
++ return a.Ref == b.Ref && (a.Field == "" || a.Field == b.Field)
+
+## journal-2029 collision — overlaps: разные поля — одно место
+internal/domain/journal/collision.go
+- return a.Ref == b.Ref && (a.Field == "" || b.Field == "" || a.Field == b.Field)
++ return a.Ref == b.Ref
+
+## journal-2030 collision — rejectsCollision: confirm столкновения не меняет карту
+internal/domain/journal/collision.go
+- return c.Action == ActionReject && slices.ContainsFunc(j.Changes, func(d Change) bool {
++ return slices.ContainsFunc(j.Changes, func(d Change) bool {
+
+## journal-2031 collision — rejectsCollision: reject допущения не меняет карту
+internal/domain/journal/collision.go
+- return d.Decided != nil && d.Decided.N == c.N && collided(d)
++ return d.Decided != nil && d.Decided.N == c.N
+
+## journal-2032 collision — rejectsCollision: reject — чужого разбора
+internal/domain/journal/collision.go
+- return d.Decided != nil && d.Decided.N == c.N && collided(d)
++ return d.Decided != nil && d.Decided.N != c.N && collided(d)
+
+## journal-2033 collision — changedMap: столкновение меняет карту
+internal/domain/journal/collision.go
+- func (j *Journal) changedMap(c Change) bool { return !collided(c) && !j.rejectsCollision(c) }
++ func (j *Journal) changedMap(c Change) bool { return !j.rejectsCollision(c) }
+
+## journal-2034 collision — changedMap: reject столкновения меняет карту
+internal/domain/journal/collision.go
+- func (j *Journal) changedMap(c Change) bool { return !collided(c) && !j.rejectsCollision(c) }
++ func (j *Journal) changedMap(c Change) bool { return !collided(c) }
+
+## journal-2035 collision — Collides: правки до версии автора в счёт
+internal/domain/journal/collision.go
+- for _, c := range j.Changes[min(max(expected, 0), len(j.Changes)):] {
++ for _, c := range j.Changes {
+
+## journal-2037 collision — Collides: перенос из файлов сталкивается
+internal/domain/journal/collision.go
+- if c.Action == ActionPull || !j.changedMap(c) {
++ if !j.changedMap(c) {
+
+## journal-2038 collision — Collides: правки, что карту не меняли, сталкиваются
+internal/domain/journal/collision.go
+- if c.Action == ActionPull || !j.changedMap(c) {
++ if c.Action == ActionPull {
+
+## journal-2039 collision — Collides: пересечение не замечено
+internal/domain/journal/collision.go
+- return slices.ContainsFunc(items, func(it Item) bool { return overlaps(x, it) })
++ return slices.ContainsFunc(items, func(it Item) bool { return overlaps(x, it) && false })
+
+## journal-2040 collision — Behind: первая правка места, а не последняя
+internal/domain/journal/collision.go
+- for i := len(j.Changes) - 1; i >= 0; i-- {
++ for i := range j.Changes {
+
+## journal-2041 collision — Behind: правка, что на карту не встала, — действующая
+internal/domain/journal/collision.go
+- if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
++ if slices.ContainsFunc(j.Changes[i].Items, func(x Item) bool { return overlaps(x, it) }) {
+
+## journal-2042 collision — Behind: правка другого места — действующая
+internal/domain/journal/collision.go
+- if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return overlaps(x, it) }) {
++ if slices.ContainsFunc(applied(j.Changes[i], j.Version()), func(x Item) bool { return x.Ref != "" }) {
+
+## journal-2043 collision — Behind: действующая не найдена
+internal/domain/journal/collision.go
+- c := j.Changes[i]
+- return &c
++ return nil
+
+## journal-2044 effective — applied: допущение не ждёт разбора
+internal/domain/journal/effective.go
+- waiting := c.State == StateAssumed || c.Decided != nil && c.Decided.N > at
++ waiting := c.Decided != nil && c.Decided.N > at
+
+## journal-2045 effective — applied: разобранная после версии не ждёт
+internal/domain/journal/effective.go
+- waiting := c.State == StateAssumed || c.Decided != nil && c.Decided.N > at
++ waiting := c.State == StateAssumed
+
+## journal-2046 effective — applied: разобранная на версии ещё ждёт
+internal/domain/journal/effective.go
+- waiting := c.State == StateAssumed || c.Decided != nil && c.Decided.N > at
++ waiting := c.State == StateAssumed || c.Decided != nil && c.Decided.N >= at
+
+## journal-2047 effective — applied: отклонённая до разбора не действовала
+internal/domain/journal/effective.go
+- if collided(c) || c.Action == ActionReject || !waiting && c.State == StateRejected {
++ if collided(c) || c.Action == ActionReject || c.State == StateRejected {
+
+## journal-2048 effective — EffectiveAt: правки после версии в счёт
+internal/domain/journal/effective.go
+- for _, c := range j.Changes[:min(max(at, 0), len(j.Changes))] {
++ for _, c := range j.Changes {
+
+## journal-2049 effective — EffectiveAt: разборы после версии в счёт
+internal/domain/journal/effective.go
+- out = append(out, applied(c, at)...)
++ out = append(out, applied(c, j.Version())...)
+
+## journal-2050 effective — Effective: карта без последней правки
+internal/domain/journal/effective.go
+- func (j *Journal) Effective() []Item { return j.EffectiveAt(j.Version()) }
++ func (j *Journal) Effective() []Item { return j.EffectiveAt(j.Version() - 1) }
+
+## journal-2051 trusted — Replay: вида на версии автора нет
+internal/domain/journal/trusted.go
+- if at >= 0 && at < j.Version() {
++ if at >= 0 && at < j.Version() && false {
+
+## journal-2052 trusted — Replay: вид и на версии журнала
+internal/domain/journal/trusted.go
+- if at >= 0 && at < j.Version() {
++ if at >= 0 && at <= j.Version() {
+
+## journal-2053 trusted — Replay: вид без версии — паника
+internal/domain/journal/trusted.go
+- if at >= 0 && at < j.Version() {
++ if at < j.Version() {
+
+## journal-2054 trusted — Replay: вид — без карты на версии автора
+internal/domain/journal/trusted.go
+- out.View = j.EffectiveAt(at)
++ out.View = []Item{}
+
+## journal-2055 trusted — Replay: перенос после версии не в виде
+internal/domain/journal/trusted.go
+- if c.Action == ActionPull {
++ if c.Action == ActionPull && false {
+
+## journal-2056 trusted — Replay: в виде и правки после версии
+internal/domain/journal/trusted.go
+- if c.Action == ActionPull {
++ if c.Action == ActionPull || true {
+
+## journal-2057 trusted — Replay: переносы до версии в виде дважды
+internal/domain/journal/trusted.go
+- for _, c := range j.Changes[at:] {
++ for _, c := range j.Changes {
+
+## journal-2058 trusted — Collides: сбой журнала глотается
+internal/domain/journal/trusted.go
+- return false, err
++ return false, nil
+
+## journal-2059 trusted — Collides: столкновение не видно
+internal/domain/journal/trusted.go
+- return j.Collides(items, expected), nil
++ return j.Collides(items, j.Version()), nil
+
+## journal-2060 trusted — decide: разбор без черновиков — паника
+internal/domain/journal/trusted.go
+- func decide(ctx context.Context, d TrustedDeps, in DecideInput) (*Recorded, error) {
+- 	if len(in.Drafts) == 0 {
++ func decide(ctx context.Context, d TrustedDeps, in DecideInput) (*Recorded, error) {
++ 	if len(in.Drafts) < 0 {
+
+## journal-2061 trusted — decide: повтор ключа пишет второй разбор
+internal/domain/journal/trusted.go
+- if done, err := requested(ctx, d, j, in.RequestID, in.Hash); err != nil || done != nil {
+- 	return done, err
+- }
+- last := len(in.Drafts) - 1
++ if done, err := requested(ctx, d, j, in.RequestID, in.Hash); err != nil {
++ 	return done, err
++ }
++ last := len(in.Drafts) - 1
+
+## journal-2062 trusted — decide: правки перед разбором не ложатся
+internal/domain/journal/trusted.go
+- for _, draft := range in.Drafts[:last] {
++ for _, draft := range in.Drafts[:0] {
+
+## journal-2064 trusted — decide: разбирается не та правка
+internal/domain/journal/trusted.go
+- c, err := j.Decide(in.N, in.Drafts[last])
++ c, err := j.Decide(in.N+1, in.Drafts[last])
+
+## journal-2065 trusted — decide: правка разбора не отдаётся
+internal/domain/journal/trusted.go
+- changes = append(changes, c)
+- decided := j.Changes[in.N-1]
++ _ = c
++ decided := j.Changes[in.N-1]
+
+## journal-2066 trusted — decide: в файл и базу — не разобранная правка
+internal/domain/journal/trusted.go
+- decided := j.Changes[in.N-1]
++ decided := j.Changes[len(j.Changes)-1]
+
+## journal-2067 trusted — decide: файл правок не обновляется
+internal/domain/journal/trusted.go
+- if j.Source, err = d.Codec.Decide(j.Source, j.Ref(), decided, changes); err != nil {
++ if _, err = d.Codec.Decide(j.Source, j.Ref(), decided, changes); err != nil {
+
+## journal-2068 trusted — decide: ключ запроса не сохраняется
+internal/domain/journal/trusted.go
+- if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
+- 	return nil, err
+- }
+- if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil {
++ if err := d.Journals.Append(ctx, j, changes, "", in.Hash); err != nil {
++ 	return nil, err
++ }
++ if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil {
+
+## journal-2069 trusted — decide: сбой записи разбора глотается
+internal/domain/journal/trusted.go
+- if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil {
++ if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil && false {
+
+## journal-2070 trusted — decide: версия после разбора не та
+internal/domain/journal/trusted.go
+- if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil {
+- 	return nil, err
+- }
+- return &Recorded{Changes: changes, Version: j.Version()}, nil
++ if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil {
++ 	return nil, err
++ }
++ return &Recorded{Changes: changes, Version: j.Version() - 1}, nil
+
+## journal-2071 changesfile — Decide: разбор правки другой карты
+internal/domain/journal/infra/changesfile/decide.go
+- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
++ if decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
+
+## journal-2072 changesfile — Decide: правка без разбора — паника
+internal/domain/journal/infra/changesfile/decide.go
+- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
++ if old.MapRef != mapRef || decided.N < 1 || decided.N > len(old.Changes) {
+
+## journal-2073 changesfile — Decide: номер 0 — паника
+internal/domain/journal/infra/changesfile/decide.go
+- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
++ if old.MapRef != mapRef || decided.Decided == nil || decided.N > len(old.Changes) {
+
+## journal-2074 changesfile — Decide: номер за файлом — паника
+internal/domain/journal/infra/changesfile/decide.go
+- if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 || decided.N > len(old.Changes) {
++ if old.MapRef != mapRef || decided.Decided == nil || decided.N < 1 {
+
+## journal-2075 changesfile — Decide: changes псевдонимом — паника
+internal/domain/journal/infra/changesfile/decide.go
+- if list == nil || list.Kind != yaml.SequenceNode || list.Content[decided.N-1].Kind != yaml.MappingNode {
++ if list == nil || list.Content[decided.N-1].Kind != yaml.MappingNode {
+
+## journal-2076 changesfile — Decide: правка псевдонимом меняет якорь
+internal/domain/journal/infra/changesfile/decide.go
+- if list == nil || list.Kind != yaml.SequenceNode || list.Content[decided.N-1].Kind != yaml.MappingNode {
++ if list == nil || list.Kind != yaml.SequenceNode {
+
+## journal-2077 changesfile — Decide: статус не пишется
+internal/domain/journal/infra/changesfile/decide.go
+- set(node, "state", scalar("!!str", decided.State))
+
+## journal-2078 changesfile — Decide: разбор пишется не тем ключом
+internal/domain/journal/infra/changesfile/decide.go
+- set(node, "decided", mapping("by", scalar("!!str", decided.Decided.By), "at", scalar("!!str", decided.Decided.At),
++ set(node, "decision", mapping("by", scalar("!!str", decided.Decided.By), "at", scalar("!!str", decided.Decided.At),
+
+## journal-2079 changesfile — Decide: номер разбора не тот
+internal/domain/journal/infra/changesfile/decide.go
+- "n", scalar("!!int", strconv.Itoa(decided.Decided.N))))
++ "n", scalar("!!int", strconv.Itoa(decided.Decided.N+1))))
+
+## journal-2080 changesfile — Decide: правки разбора не ложатся в файл
+internal/domain/journal/infra/changesfile/decide.go
+- list.Content = append(list.Content, n)
++ _ = n
+
+## journal-2082 changesfile — Decide: порядок ключей — не писателя
+internal/domain/journal/infra/changesfile/decide.go
+- layeryaml.Order(&doc, reflect.TypeFor[file]())
++ _ = reflect.TypeFor[file]
+
+## journal-2083 changesfile — value: значение не того ключа
+internal/domain/journal/infra/changesfile/decide.go
+- func value(m *yaml.Node, key string) *yaml.Node {
+- 	for i := 0; i+1 < len(m.Content); i += 2 {
+- 		if m.Content[i].Value == key {
++ func value(m *yaml.Node, key string) *yaml.Node {
++ 	for i := 0; i+1 < len(m.Content); i += 2 {
++ 		if m.Content[i].Value != key {
+
+## journal-2084 changesfile — value: ключ вместо значения
+internal/domain/journal/infra/changesfile/decide.go
+- return m.Content[i+1]
++ return m.Content[i]
+
+## journal-2085 changesfile — set: прежнее значение остаётся
+internal/domain/journal/infra/changesfile/decide.go
+- m.Content[i+1] = v
+- return
++ return
+
+## journal-2086 changesfile — set: новый ключ не ложится
+internal/domain/journal/infra/changesfile/decide.go
+- m.Content = append(m.Content, scalar("!!str", key), v)
+
+## journal-2087 changesfile — Parse: decided.from теряется
+internal/domain/journal/infra/changesfile/changesfile.go
+- ch.Decided = &journal.Decision{N: c.Decided.N, By: c.Decided.By, At: c.Decided.At, From: c.Decided.From}
++ ch.Decided = &journal.Decision{N: c.Decided.N, By: c.Decided.By, At: c.Decided.At}
 
 ## xpm-490 mapfile — wide: объект на ключ шире предела принят
 internal/domain/xpm/infra/mapfile/mapfile.go
@@ -8658,6 +9126,464 @@ internal/domain/exchange/delivery/http/dto.go
 - out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
 + out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, After: it.After}
 
+## exchange-2001 adapters — Placed: сбой журнала — паника
+internal/domain/exchange/module/adapters.go
+- func (a *journalsAdapter) Placed(ctx context.Context, projectID, slug string, items []exchange.ChangeItem) ([]exchange.PlacedItem, error) {
+- 	j, err := a.journals.Journal(ctx, projectID, slug)
+- 	if err != nil {
++ func (a *journalsAdapter) Placed(ctx context.Context, projectID, slug string, items []exchange.ChangeItem) ([]exchange.PlacedItem, error) {
++ 	j, err := a.journals.Journal(ctx, projectID, slug)
++ 	if err != nil && false {
+
+## exchange-2002 adapters — Placed: действующие правки не отмечаются
+internal/domain/exchange/module/adapters.go
+- return placedItems(convert[journal.Item](items), j.Behind), nil
++ return placedItems(convert[journal.Item](items), func(journal.Item) *journal.Change { return j.Behind(journal.Item{}) }), nil
+
+## exchange-2003 adapters — mapWriterErr: нет правки — «нет карты»
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrChangeNotFound
++ return exchange.ErrMapNotFound
+
+## exchange-2004 adapters — mapWriterErr: разобранное — «не столкновение»
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrChangeDecided
++ return exchange.ErrChangeNotPending
+
+## exchange-2005 adapters — mapWriterErr: не столкновение — «уже разобрано»
+internal/domain/exchange/module/adapters.go
+- return exchange.ErrChangeNotPending
++ return exchange.ErrChangeDecided
+
+## exchange-2006 adapters — Decide: отпечаток тела теряется
+internal/domain/exchange/module/adapters.go
+- N: in.N, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts(in.Drafts),
++ N: in.N, RequestID: in.RequestID, Hash: in.Hash[:0], Drafts: drafts(in.Drafts),
+
+## exchange-2007 adapters — Decide: разбирается не та правка
+internal/domain/exchange/module/adapters.go
+- N: in.N, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts(in.Drafts),
++ N: in.N + 1, RequestID: in.RequestID, Hash: in.Hash, Drafts: drafts(in.Drafts),
+
+## exchange-2008 adapters — editInput: пришедшее столкновения теряется
+internal/domain/exchange/module/adapters.go
+- Incoming: convert[xpm.Item](in.Incoming),
++ Incoming: convert[xpm.Item](in.Incoming)[:0],
+
+## exchange-2009 adapters — editInput: вид автора теряется
+internal/domain/exchange/module/adapters.go
+- View: convert[xpm.Item](in.View), Edit: xpm.Edit{
++ View: convert[xpm.Item](in.View)[:0], Edit: xpm.Edit{
+
+## exchange-2010 adapters — Replay: вид не на той версии
+internal/domain/exchange/module/adapters.go
+- r, err := a.journals.Replay(ctx, projectID, slug, by, at)
++ r, err := a.journals.Replay(ctx, projectID, slug, by, at+1)
+
+## exchange-2011 adapters — Replay: вид не отдаётся
+internal/domain/exchange/module/adapters.go
+- if r.View != nil {
++ if r.View != nil && false {
+
+## exchange-2012 adapters — PlanView: перенос теряется
+internal/domain/exchange/module/adapters.go
+- return &exchange.MapEdit{Pull: convert[exchange.ChangeItem](planned.Pull), Items: convert[exchange.ChangeItem](planned.Items)}, nil
++ return &exchange.MapEdit{Items: convert[exchange.ChangeItem](planned.Items)}, nil
+
+## exchange-2013 adapters — PlanView: элементы теряются
+internal/domain/exchange/module/adapters.go
+- return &exchange.MapEdit{Pull: convert[exchange.ChangeItem](planned.Pull), Items: convert[exchange.ChangeItem](planned.Items)}, nil
++ return &exchange.MapEdit{Pull: convert[exchange.ChangeItem](planned.Pull)}, nil
+
+## exchange-2014 adapters — PlanView: отказ xpm — не отказ правки
+internal/domain/exchange/module/adapters.go
+- planned, err := a.maps.PlanView(ctx, editInput(in))
+- if err != nil {
+- 	return nil, mapEditErr(err)
++ planned, err := a.maps.PlanView(ctx, editInput(in))
++ if err != nil {
++ 	return nil, err
+
+## exchange-2015 adapters — Values: отказ xpm — не отказ правки
+internal/domain/exchange/module/adapters.go
+- values, err := a.maps.Values(ctx, projectID, slug, convert[xpm.Item](items))
+- if err != nil {
+- 	return nil, mapEditErr(err)
++ values, err := a.maps.Values(ctx, projectID, slug, convert[xpm.Item](items))
++ if err != nil {
++ 	return nil, err
+
+## exchange-2016 adapters — Values: значения теряются
+internal/domain/exchange/module/adapters.go
+- return values, nil
++ return values[:0], nil
+
+## exchange-2017 adapters — Collides: столкновение не видно
+internal/domain/exchange/module/adapters.go
+- return collides, nil
++ return collides && false, nil
+
+## exchange-2018 adapters — Collides: не та версия
+internal/domain/exchange/module/adapters.go
+- collides, err := a.journals.Collides(ctx, projectID, slug, expected, convert[journal.Item](items))
++ collides, err := a.journals.Collides(ctx, projectID, slug, expected+1, convert[journal.Item](items))
+
+## exchange-2019 adapters — Collides: сбой глотается
+internal/domain/exchange/module/adapters.go
+- return false, mapWriterErr(err)
++ return false, nil
+
+## exchange-2020 adapters — placedItems: действующая правка — пустая
+internal/domain/exchange/module/adapters.go
+- out[i].Behind = &exchange.ChangeStamp{N: c.N, By: c.By, At: c.At}
++ out[i].Behind = &exchange.ChangeStamp{}
+
+## exchange-2021 adapters — placedItems: без поиска действующей — паника
+internal/domain/exchange/module/adapters.go
+- if behind == nil {
++ if behind == nil && false {
+
+## exchange-2022 adapters — recorded: подпись и время правки теряются
+internal/domain/exchange/module/adapters.go
+- N: last.N, By: last.By, At: last.At, State: last.State,
++ N: last.N, State: last.State,
+
+## exchange-2023 adapters — Journal: элементы неразобранных теряются
+internal/domain/exchange/module/adapters.go
+- Items: placedItems(c.Items, j.Behind),
++ Items: placedItems(c.Items[:0], j.Behind),
+
+## exchange-2024 adapters — Journal: действующие правки неразобранных не отмечаются
+internal/domain/exchange/module/adapters.go
+- Items: placedItems(c.Items, j.Behind),
++ Items: placedItems(c.Items, func(journal.Item) *journal.Change { return nil }),
+
+## exchange-2025 usecase — placed: ответ без мест на карте
+internal/domain/exchange/usecase_edit.go
+- out.Items = items
+- return out, nil
++ return out, nil
+
+## exchange-2026 usecase — placed: значения мест сейчас не ставятся
+internal/domain/exchange/usecase_edit.go
+- if err := uc.current(ctx, projectID, slug, items); err != nil {
++ if err := uc.current(ctx, projectID, slug); err != nil {
+
+## exchange-2027 usecase — current: пустой список читает карту
+internal/domain/exchange/usecase_edit.go
+- if len(plain) == 0 {
++ if len(plain) < 0 {
+
+## exchange-2028 usecase — current: значения — не по порядку
+internal/domain/exchange/usecase_edit.go
+- items[i].Current, values = values[0], values[1:]
++ items[i].Current, values = values[len(values)-1], values[:len(values)-1]
+
+## exchange-2029 usecase — edit: правка считается на журнале сейчас
+internal/domain/exchange/usecase_edit.go
+- journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, in.Expected)
++ journal, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, -1)
+
+## exchange-2030 usecase — edit: отмена сверяется с версией автора
+internal/domain/exchange/usecase_edit.go
+- expected = journal.Version
+
+## exchange-2031 usecase — edit: вид автора не учитывается
+internal/domain/exchange/usecase_edit.go
+- case journal.View != nil:
++ case journal.View != nil && false:
+
+## exchange-2032 usecase — edit: правка — без вида автора
+internal/domain/exchange/usecase_edit.go
+- input.View = journal.View
+
+## exchange-2033 usecase — edit: столкновение сверяется с журналом сейчас
+internal/domain/exchange/usecase_edit.go
+- collides, err := uc.d.Changes.Collides(ctx, in.ProjectID, in.Slug, expected, seen.Items)
++ collides, err := uc.d.Changes.Collides(ctx, in.ProjectID, in.Slug, journal.Version, seen.Items)
+
+## exchange-2034 usecase — edit: столкновение не ложится
+internal/domain/exchange/usecase_edit.go
+- if collides {
++ if collides && false {
+
+## exchange-2035 usecase — edit: повтор под замком пишет вторую правку
+internal/domain/exchange/usecase_edit.go
+- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil {
++ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil {
+
+## exchange-2036 usecase — collide: пришедшее уже на карте — столкновение
+internal/domain/exchange/usecase_edit.go
+- if _, err := uc.d.Editor.EditMap(ctx, input); errors.Is(err, ErrNothingChanged) || errors.Is(err, ErrMapStable) {
++ if _, err := uc.d.Editor.EditMap(ctx, input); errors.Is(err, ErrMapStable) {
+
+## exchange-2037 usecase — collide: карта на проверке — столкновение
+internal/domain/exchange/usecase_edit.go
+- if _, err := uc.d.Editor.EditMap(ctx, input); errors.Is(err, ErrNothingChanged) || errors.Is(err, ErrMapStable) {
++ if _, err := uc.d.Editor.EditMap(ctx, input); errors.Is(err, ErrNothingChanged) {
+
+## exchange-2038 usecase — collide: пришедшее — без элементов вида
+internal/domain/exchange/usecase_edit.go
+- input.Action, input.Ref, input.Field, input.Value, input.View, input.Incoming = actionConfirm, mapRef(in.Slug), "", nil, nil, seen.Items
++ input.Action, input.Ref, input.Field, input.Value, input.View, input.Incoming = actionConfirm, mapRef(in.Slug), "", nil, nil, seen.Items[:0]
+
+## exchange-2039 usecase — collide: перенос из файлов теряется
+internal/domain/exchange/usecase_edit.go
+- drafts, err := withPull(seen.Pull, loaded, in.Slug)
++ drafts, err := withPull(nil, loaded, in.Slug)
+
+## exchange-2040 usecase — collide: столкновение без элементов
+internal/domain/exchange/usecase_edit.go
+- drafts = append(drafts, Draft{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: seen.Items})
++ drafts = append(drafts, Draft{At: stamp(uc.d.Clock.Now()), By: by, Action: in.Action, Items: seen.Items[:0]})
+
+## exchange-2041 usecase — collide: столкновение — не на версии автора
+internal/domain/exchange/usecase_edit.go
+- Expected: in.Expected, RequestID: in.RequestID, Hash: hash, Drafts: drafts,
++ Expected: in.Expected + 1, RequestID: in.RequestID, Hash: hash, Drafts: drafts,
+
+## exchange-2042 usecase — collide: правка без столкновения принята
+internal/domain/exchange/usecase_edit.go
+- case out.State != stateCollision:
++ case out.State != stateCollision && false:
+
+## exchange-2043 usecase — collide: повтор — «файлы разошлись»
+internal/domain/exchange/usecase_edit.go
+- case err != nil || out.Replayed:
++ case err != nil:
+
+## exchange-2044 usecase — view: значения мест неразобранных не ставятся
+internal/domain/exchange/usecase.go
+- if err := uc.current(ctx, projectID, f.Slug, pending...); err != nil {
++ if err := uc.current(ctx, projectID, f.Slug); err != nil {
+
+## exchange-2045 usecase — view: места неразобранных — не их элементы
+internal/domain/exchange/usecase.go
+- pending[i] = c.Items
++ pending[i] = c.Items[:0]
+
+## exchange-2046 usecase — DecideMapChange: без личности
+internal/domain/exchange/usecase_decide.go
+- if !ok {
++ if !ok && false {
+
+## exchange-2047 usecase — DecideMapChange: права не проверяются
+internal/domain/exchange/usecase_decide.go
+- if d := uc.d.Policy.CanEditMap(ctx, caller); !d.IsAllowed {
++ if d := uc.d.Policy.CanEditMap(ctx, caller); !d.IsAllowed && false {
+
+## exchange-2048 usecase — DecideMapChange: агент разбирает
+internal/domain/exchange/usecase_decide.go
+- case caller.Agent:
++ case caller.Agent && false:
+
+## exchange-2049 usecase — DecideMapChange: ключ запроса не сверяется
+internal/domain/exchange/usecase_decide.go
+- case idkit.Validate(in.RequestID) != nil:
++ case idkit.Validate(in.RequestID) != nil && false:
+
+## exchange-2050 usecase — DecideMapChange: решение не confirm и не reject принято
+internal/domain/exchange/usecase_decide.go
+- case in.Decision != actionConfirm && in.Decision != actionReject:
++ case in.Decision != actionConfirm && in.Decision != actionReject && false:
+
+## exchange-2051 usecase — DecideMapChange: разбор подписан не тем
+internal/domain/exchange/usecase_decide.go
+- out, err = uc.decide(txCtx, in, by, decisionHash(in))
++ out, err = uc.decide(txCtx, in, by+"-", decisionHash(in))
+
+## exchange-2052 usecase — DecideMapChange: отпечаток тела теряется
+internal/domain/exchange/usecase_decide.go
+- out, err = uc.decide(txCtx, in, by, decisionHash(in))
++ out, err = uc.decide(txCtx, in, by, "")
+
+## exchange-2053 usecase — DecideMapChange: отказ ссылок не в журнале работы
+internal/domain/exchange/usecase_decide.go
+- if errors.Is(err, ErrBrokenReference) {
++ if errors.Is(err, ErrBrokenReference) && false {
+
+## exchange-2054 usecase — DecideMapChange: файлы не догоняют базу
+internal/domain/exchange/usecase_decide.go
+- uc.writeFiles(context.WithoutCancel(ctx), in.ProjectID, in.Slug)
+
+## exchange-2055 usecase — DecideMapChange: повтор пишет файлы
+internal/domain/exchange/usecase_decide.go
+- if !out.Replayed {
++ if !out.Replayed || true {
+
+## exchange-2056 usecase — DecideMapChange: сбой мест глотается
+internal/domain/exchange/usecase_decide.go
+- if out, err = uc.placed(ctx, in.ProjectID, in.Slug, out); err != nil {
++ if out, err = uc.placed(ctx, in.ProjectID, in.Slug, out); err != nil && false {
+
+## exchange-2057 usecase — DecideMapChange: confirm — «отклонено»
+internal/domain/exchange/usecase_decide.go
+- if in.Decision == actionConfirm {
++ if in.Decision != actionConfirm {
+
+## exchange-2058 usecase — DecideMapChange: номер разобранного — номер разбора
+internal/domain/exchange/usecase_decide.go
+- return &DecideMapOutput{Change: *out, Decided: in.N, State: state}, nil
++ return &DecideMapOutput{Change: *out, Decided: out.N, State: state}, nil
+
+## exchange-2059 usecase — decide: повтор пишет второй разбор
+internal/domain/exchange/usecase_decide.go
+- if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil || done != nil {
++ if done, err := uc.d.Changes.Recorded(ctx, in.ProjectID, in.Slug, in.RequestID, hash); err != nil {
+
+## exchange-2060 usecase — decide: элементы — другого столкновения
+internal/domain/exchange/usecase_decide.go
+- if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N && c.State == stateCollision }); i >= 0 {
++ if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.State == stateCollision }); i >= 0 {
+
+## exchange-2061 usecase — decide: элементы — не столкновения
+internal/domain/exchange/usecase_decide.go
+- if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N && c.State == stateCollision }); i >= 0 {
++ if i := slices.IndexFunc(j.Pending, func(c Change) bool { return c.N == in.N }); i >= 0 {
+
+## exchange-2062 usecase — decide: элементы столкновения теряются
+internal/domain/exchange/usecase_decide.go
+- draft.Items = append(draft.Items, it.ChangeItem)
++ _ = it
+
+## exchange-2063 usecase — decide: confirm не считает пришедшее
+internal/domain/exchange/usecase_decide.go
+- if in.Decision == actionConfirm && len(draft.Items) > 0 {
++ if in.Decision == actionConfirm && len(draft.Items) > 0 && false {
+
+## exchange-2064 usecase — decide: reject меняет карту
+internal/domain/exchange/usecase_decide.go
+- if in.Decision == actionConfirm && len(draft.Items) > 0 {
++ if len(draft.Items) > 0 {
+
+## exchange-2065 usecase — decide: confirm без элементов считает пришедшее
+internal/domain/exchange/usecase_decide.go
+- if in.Decision == actionConfirm && len(draft.Items) > 0 {
++ if in.Decision == actionConfirm {
+
+## exchange-2066 usecase — decide: журнал — не на версии разбора
+internal/domain/exchange/usecase_decide.go
+- replay, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, j.Version)
++ replay, err := uc.d.Changes.Replay(ctx, in.ProjectID, in.Slug, by, j.Version-1)
+
+## exchange-2067 usecase — decide: подтверждение без журнала карты
+internal/domain/exchange/usecase_decide.go
+- Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items,
++ Journal: nil, Taken: replay.Refs, Incoming: draft.Items,
+
+## exchange-2068 usecase — decide: пришедшее не доходит
+internal/domain/exchange/usecase_decide.go
+- Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items,
++ Journal: replay.Items, Taken: replay.Refs, Incoming: draft.Items[:0],
+
+## exchange-2069 usecase — decide: пришедшее уже на карте — отказ
+internal/domain/exchange/usecase_decide.go
+- case errors.Is(err, ErrNothingChanged):
++ case errors.Is(err, ErrNothingChanged) && false:
+
+## exchange-2070 usecase — decide: confirm — элементы столкновения, а не расходящиеся
+internal/domain/exchange/usecase_decide.go
+- draft.Items = edit.Items
+
+## exchange-2071 usecase — decide: перенос теряется
+internal/domain/exchange/usecase_decide.go
+- if drafts, err = withPull(edit.Pull, loaded, in.Slug); err != nil {
++ if drafts, err = withPull(nil, loaded, in.Slug); err != nil {
+
+## exchange-2072 usecase — decide: разбор без правки карты — паника
+internal/domain/exchange/usecase_decide.go
+- if err != nil || edit == nil || out.Replayed {
++ if err != nil || out.Replayed {
+
+## exchange-2073 usecase — decide: повтор пишет карту
+internal/domain/exchange/usecase_decide.go
+- if err != nil || edit == nil || out.Replayed {
++ if err != nil || edit == nil {
+
+## exchange-2074 usecase — decide: итог confirm не проверяется
+internal/domain/exchange/usecase_decide.go
+- if err := uc.check(ctx, in.ProjectID, in.Slug, edit.Source); err != nil {
++ if err := uc.check(ctx, in.ProjectID, in.Slug, edit.Source); err != nil && false {
+
+## exchange-2075 usecase — decide: сбой записи карты глотается
+internal/domain/exchange/usecase_decide.go
+- if err := edit.Save(ctx); err != nil {
++ if err := edit.Save(ctx); err != nil && false {
+
+## exchange-2076 usecase — decisionHash: решение не в отпечатке
+internal/domain/exchange/usecase_decide.go
+- sum := sha256.Sum256([]byte(strconv.Itoa(in.N) + strconv.Quote(in.Decision)))
++ sum := sha256.Sum256([]byte(strconv.Itoa(in.N) + strconv.Quote("")))
+
+## exchange-2077 usecase — mapRef: адрес — не карты
+internal/domain/exchange/usecase_decide.go
+- func mapRef(slug string) string { return "xpm:map:" + slug }
++ func mapRef(slug string) string { return "xpm:map:" }
+
+## exchange-2078 handler — FromView: элементы неразобранных теряются
+internal/domain/exchange/delivery/http/dto.go
+- State: c.State, Refs: c.Refs, Items: placedViews(c.Items)}
++ State: c.State, Refs: c.Refs}
+
+## exchange-2079 dto — placedViews: место на карте сейчас теряется
+internal/domain/exchange/delivery/http/dto.go
+- out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After, Current: it.Current}
++ out[i] = ExchangeChangeItemView{Ref: it.Ref, Field: it.Field, Op: it.Op, Before: it.Before, After: it.After}
+
+## exchange-2080 dto — placedViews: действующая правка теряется
+internal/domain/exchange/delivery/http/dto.go
+- if it.Behind != nil {
++ if it.Behind != nil && false {
+
+## exchange-2081 dto — placedViews: действующая — без номера
+internal/domain/exchange/delivery/http/dto.go
+- out[i].Change = &ExchangeChangeStampView{N: it.Behind.N, By: it.Behind.By, At: it.Behind.At}
++ out[i].Change = &ExchangeChangeStampView{By: it.Behind.By, At: it.Behind.At}
+
+## exchange-2082 dto — ExchangeDecisionView: правка разбора теряется
+internal/domain/exchange/delivery/http/dto.go
+- v.ExchangeChangeResultView.FromOutput(&o.Change)
+
+## exchange-2083 dto — ExchangeDecisionView: разобранное — без номера
+internal/domain/exchange/delivery/http/dto.go
+- v.Decided = ExchangeDecidedView{N: o.Decided, State: o.State}
++ v.Decided = ExchangeDecidedView{State: o.State}
+
+## exchange-2084 dto — ExchangeDecisionView: разобранное — без статуса
+internal/domain/exchange/delivery/http/dto.go
+- v.Decided = ExchangeDecidedView{N: o.Decided, State: o.State}
++ v.Decided = ExchangeDecidedView{N: o.Decided}
+
+## exchange-2085 handler — decideMapChange: разбирается не та правка
+internal/domain/exchange/delivery/http/handler.go
+- ProjectID: in.ID, Slug: in.Map, N: in.N, Decision: in.Body.Decision, Seen: in.Body.SeenLoad,
++ ProjectID: in.ID, Slug: in.Map, N: in.N + 1, Decision: in.Body.Decision, Seen: in.Body.SeenLoad,
+
+## exchange-2086 handler — decideMapChange: отметка загрузки теряется
+internal/domain/exchange/delivery/http/handler.go
+- ProjectID: in.ID, Slug: in.Map, N: in.N, Decision: in.Body.Decision, Seen: in.Body.SeenLoad,
++ ProjectID: in.ID, Slug: in.Map, N: in.N, Decision: in.Body.Decision, Seen: nil,
+
+## exchange-2087 handler — changeNotFoundRule: EXCHANGE_CHANGE_NOT_FOUND — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- changeNotFoundRule = httpkit.ErrorRule{Err: exchange.ErrChangeNotFound, Status: http.StatusNotFound,
++ changeNotFoundRule = httpkit.ErrorRule{Err: exchange.ErrChangeNotFound, Status: http.StatusConflict,
+
+## exchange-2088 handler — changeDecidedRule: EXCHANGE_CHANGE_DECIDED — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- changeDecidedRule = httpkit.ErrorRule{Err: exchange.ErrChangeDecided, Status: http.StatusConflict,
++ changeDecidedRule = httpkit.ErrorRule{Err: exchange.ErrChangeDecided, Status: http.StatusUnprocessableEntity,
+
+## exchange-2089 handler — changeNotPendingRule: EXCHANGE_CHANGE_NOT_PENDING — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- changeNotPendingRule = httpkit.ErrorRule{Err: exchange.ErrChangeNotPending, Status: http.StatusConflict,
++ changeNotPendingRule = httpkit.ErrorRule{Err: exchange.ErrChangeNotPending, Status: http.StatusUnprocessableEntity,
+
+## exchange-2090 handler — agentDecideRule: EXCHANGE_AGENT_CANNOT_DECIDE — не тот статус
+internal/domain/exchange/delivery/http/handler.go
+- agentDecideRule = httpkit.ErrorRule{Err: exchange.ErrAgentCannotDecide, Status: http.StatusForbidden,
++ agentDecideRule = httpkit.ErrorRule{Err: exchange.ErrAgentCannotDecide, Status: http.StatusConflict,
+
 ## xpm-475 trusted — LoadDiff: потери — все отличия карты базы
 internal/domain/xpm/trusted.go
 - losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove })
@@ -9091,6 +10017,168 @@ internal/domain/xpm/trusted.go
 internal/domain/xpm/trusted.go
 - return els.Refs, nil
 + return []string{}, err
+
+## xpm-2001 edit — Plan: подтверждение карты — как правка элемента
+internal/domain/xpm/edit.go
+- case e.Action == ActionConfirm && e.Field == "":
++ case e.Action == ActionConfirm && e.Field == "" && false:
+
+## xpm-2002 edit — planConfirm: без пришедшего — «ничего не изменилось», а не отказ
+internal/domain/xpm/edit.go
+- if len(incoming) == 0 {
++ if len(incoming) < 0 {
+
+## xpm-2003 edit — planConfirm: места нет — пришедшее встаёт
+internal/domain/xpm/edit.go
+- _, has := cur.Values[it.Ref]
++ _, has := cur.Values[it.Ref]
++ _ = has
+internal/domain/xpm/edit.go
+- case err != nil || it.After != nil && !present && it.Field != "" && !has:
++ case err != nil:
+
+## xpm-2004 edit — planConfirm: новое поле элемента — «нет элемента»
+internal/domain/xpm/edit.go
+- _, has := cur.Values[it.Ref]
++ _, has := cur.Values[it.Ref]
++ _ = has
+internal/domain/xpm/edit.go
+- case err != nil || it.After != nil && !present && it.Field != "" && !has:
++ case err != nil || it.After != nil && !present && it.Field != "":
+
+## xpm-2005 edit — planConfirm: дорожки нет — перестановка встаёт
+internal/domain/xpm/edit.go
+- now, present, err := placeValue(slug, cur, it)
++ now, present, err := placeValue(slug, cur, it)
++ _ = err
+internal/domain/xpm/edit.go
+- case err != nil || it.After != nil && !present && it.Field != "" && !has:
++ case it.After != nil && !present && it.Field != "" && !has:
+
+## xpm-2006 edit — planConfirm: удаление пришедшего не встаёт
+internal/domain/xpm/edit.go
+- case it.After == nil && present:
++ case it.After == nil && present && false:
+
+## xpm-2007 edit — planConfirm: удаление без значения до
+internal/domain/xpm/edit.go
+- out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpRemove, Before: now})
++ out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpRemove})
+
+## xpm-2008 edit — planConfirm: совпавшее место — правка
+internal/domain/xpm/edit.go
+- case it.After == nil || present && sameJSON(now, it.After):
++ case it.After == nil:
+
+## xpm-2009 edit — planConfirm: перестановка — как поле
+internal/domain/xpm/edit.go
+- case it.Op == OpMove:
++ case it.Op == OpMove && false:
+
+## xpm-2010 edit — planConfirm: перестановка без соседа до
+internal/domain/xpm/edit.go
+- out = append(out, Item{Ref: it.Ref, Op: OpMove, Before: now, After: it.After})
++ out = append(out, Item{Ref: it.Ref, Op: OpMove, After: it.After})
+
+## xpm-2011 edit — planConfirm: изменение — как добавление
+internal/domain/xpm/edit.go
+- case present:
++ case present && false:
+
+## xpm-2012 edit — planConfirm: изменение без значения до
+internal/domain/xpm/edit.go
+- out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpChange, Before: now, After: it.After})
++ out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpChange, After: it.After})
+
+## xpm-2013 edit — planConfirm: добавление без значения
+internal/domain/xpm/edit.go
+- out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpAdd, After: it.After})
++ out = append(out, Item{Ref: it.Ref, Field: it.Field, Op: OpAdd})
+
+## xpm-2014 edit — planConfirm: всё на месте — правка без элементов
+internal/domain/xpm/edit.go
+- if len(out) == 0 {
++ if len(out) < 0 {
+
+## xpm-2015 edit — placeValue: перестановка — как поле
+internal/domain/xpm/edit.go
+- func placeValue(slug string, cur Elements, it Item) (json.RawMessage, bool, error) {
+- 	if it.Op == OpMove {
++ func placeValue(slug string, cur Elements, it Item) (json.RawMessage, bool, error) {
++ 	if it.Op == OpMove && false {
+
+## xpm-2016 edit — placeValue: дорожки нет — паника
+internal/domain/xpm/edit.go
+- if at < 0 {
++ if at < 0 && false {
+
+## xpm-2017 edit — placeValue: сосед не тот
+internal/domain/xpm/edit.go
+- return neighbour(cur.Lanes, at), true, nil
++ return neighbour(cur.Lanes, max(at-1, 0)), true, nil
+
+## xpm-2018 edit — placeValue: значение поля — элемент целиком
+internal/domain/xpm/edit.go
+- now, present := cur.Values[it.Ref]
+- if it.Field != "" {
++ now, present := cur.Values[it.Ref]
++ if it.Field != "" && false {
+
+## xpm-2019 edit — placeValue: значение не того поля
+internal/domain/xpm/edit.go
+- now, present = obj.values[it.Field]
+- }
+- return now, present, nil
++ now, present = obj.values[it.Ref]
++ }
++ return now, present, nil
+
+## xpm-2020 trusted — PlanView: карта другой папки
+internal/domain/xpm/trusted.go
+- func (t *Trusted) PlanView(ctx context.Context, in EditMapInput) (*Edited, error) {
+- 	m, err := t.d.Maps.Get(ctx, in.ProjectID, in.Slug)
++ func (t *Trusted) PlanView(ctx context.Context, in EditMapInput) (*Edited, error) {
++ 	m, err := t.d.Maps.Get(ctx, in.ProjectID, in.Slug+"x")
+
+## xpm-2021 trusted — PlanView: перенос из файлов не в виде
+internal/domain/xpm/trusted.go
+- view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.View, pull))
++ view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.View, pull[:0]))
+
+## xpm-2022 trusted — PlanView: вид — карта по журналу сейчас
+internal/domain/xpm/trusted.go
+- view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.View, pull))
++ view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.Journal, pull))
+
+## xpm-2023 trusted — PlanView: правка считается на карте сейчас
+internal/domain/xpm/trusted.go
+- items, err := Plan(in.Slug, view.Elements, in.Taken, in.Edit)
++ _ = view
++ items, err := Plan(in.Slug, cur, in.Taken, in.Edit)
+
+## xpm-2024 trusted — PlanView: перенос не отдаётся
+internal/domain/xpm/trusted.go
+- return &Edited{Pull: pull, Items: items}, nil
++ return &Edited{Items: items}, nil
+
+## xpm-2025 trusted — PlanView: перенос — от карты к журналу
+internal/domain/xpm/trusted.go
+- pull := Transfer(in.Slug, rebuilt.Elements, cur)
+- view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.View, pull))
++ pull := Transfer(in.Slug, cur, rebuilt.Elements)
++ view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.View, pull))
+
+## xpm-2026 trusted — Values: значения не отдаются
+internal/domain/xpm/trusted.go
+- if v, _, err := placeValue(slug, cur, it); err == nil {
++ if v, _, err := placeValue(slug, cur, Item{Op: it.Op}); err == nil {
+
+## xpm-2027 trusted — Values: карта другой папки
+internal/domain/xpm/trusted.go
+- func (t *Trusted) Values(ctx context.Context, projectID, slug string, items []Item) ([]json.RawMessage, error) {
+- 	m, err := t.d.Maps.Get(ctx, projectID, slug)
++ func (t *Trusted) Values(ctx context.Context, projectID, slug string, items []Item) ([]json.RawMessage, error) {
++ 	m, err := t.d.Maps.Get(ctx, projectID, slug+"x")
 
 ## project-915 usecase — cards: неразобранные правки не суммируются, берётся последняя карта
 internal/domain/project/usecase.go

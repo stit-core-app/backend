@@ -55,6 +55,13 @@ type editDB struct {
 	folders  project.MapFolderRepository
 }
 
+// noBuiltin — встроенных проектов на устройстве нет.
+type noBuiltin struct{}
+
+func (noBuiltin) Catalog() project.BuiltinCatalog { return project.BuiltinCatalog{} }
+
+func (noBuiltin) Place(context.Context, string, []string) error { return nil }
+
 func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	t.Helper()
 	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
@@ -79,14 +86,14 @@ func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	require.NoError(t, err)
 	require.NoError(t, users.Insert(context.Background(), analyst))
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	trusted := project.NewTrusted(project.TrustedDeps{Projects: projects, Folders: folders, Fork: fork, Tx: tx})
+	trusted := project.NewTrusted(project.TrustedDeps{Projects: projects, Folders: folders, Fork: fork, Builtin: noBuiltin{}, Tx: tx})
 	maps2 := newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: maps, Codec: mapfile.New()}))
 	journals2 := newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: journals, Codec: changesfile.New(), Tx: tx}))
 	comments := newCommentsAdapter(comment.NewTrusted(comment.TrustedDeps{
 		Threads: commentpg.NewRepository(db), Codec: commentsfile.New(), Tx: tx,
 	}))
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
-		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Maps: maps2, Journals: journals2,
+		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Builtin: newBuiltinAdapter(trusted), Maps: maps2, Journals: journals2,
 		MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2, Comments: comments, Threads: comments, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
 		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
@@ -97,8 +104,8 @@ func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 }
 
 // Правка на базе: карта, начатая файлами, получает перенос с отметкой загрузки и правку с именем учётной записи; повтор
-// ключа отдаёт ту же правку, устаревшая версия и удаление узла, на который ссылаются, — отказ без записей; следующая
-// правка ложится без переноса.
+// ключа отдаёт ту же правку, версия впереди журнала и удаление узла, на который ссылаются, — отказ без записей;
+// следующая правка ложится без переноса.
 func TestEditMap_Database(t *testing.T) {
 	t.Parallel()
 	db := newEditDB(t)
@@ -114,9 +121,11 @@ func TestEditMap_Database(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, got.Version, "the pull and the edit")
 	require.Equal(t, 2, got.N)
-	require.Equal(t, []exchange.ChangeItem{{
-		Ref: "xpm:point:clinic/18", Op: xpm.OpAdd, After: json.RawMessage(`{"id":"18","type":"point","lane":"patient","name":"Звонок в клинику"}`),
-	}}, got.Items)
+	point := json.RawMessage(`{"id":"18","type":"point","lane":"patient","name":"Звонок в клинику"}`)
+	require.Equal(t, []exchange.PlacedItem{{
+		ChangeItem: exchange.ChangeItem{Ref: "xpm:point:clinic/18", Op: xpm.OpAdd, After: point}, Current: point,
+		Behind: &exchange.ChangeStamp{N: 2, By: "Аналитик", At: "2026-01-01T12:00:00Z"},
+	}}, got.Items, "the edit is on the map: its place is what it put there")
 	j, err := journals.Get(context.Background(), acme.ID, "clinic")
 	require.NoError(t, err)
 	require.Len(t, j.Changes, 2)
@@ -147,10 +156,10 @@ func TestEditMap_Database(t *testing.T) {
 	require.Equal(t, []any{2, 2, true, 1}, []any{again.N, again.Version, again.Replayed, len(again.Items)})
 	require.JSONEq(t, string(got.Items[0].After), string(again.Items[0].After), "the same edit, keys in the order of the base")
 
-	stale := add
-	stale.RequestID = "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a02"
-	_, err = uc.EditMap(ctx, stale)
-	require.ErrorIs(t, err, exchange.ErrStaleVersion)
+	ahead := add
+	ahead.Expected, ahead.RequestID = 3, "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a02"
+	_, err = uc.EditMap(ctx, ahead)
+	require.ErrorIs(t, err, exchange.ErrVersionAhead)
 	remove := exchange.EditMapInput{
 		ProjectID: acme.ID, Slug: "clinic", Action: xpm.ActionRemove, Ref: "xpm:point:clinic/17", Expected: 2, Seen: &at,
 		RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a03",
@@ -168,9 +177,9 @@ func TestEditMap_Database(t *testing.T) {
 	next, err := uc.EditMap(ctx, rename)
 	require.NoError(t, err)
 	require.Equal(t, 3, next.Version, "the journal explains the map: no pull")
-	require.Equal(t, []exchange.ChangeItem{{
+	require.Equal(t, exchange.ChangeItem{
 		Ref: "xpm:point:clinic/18", Field: "name", Op: xpm.OpChange, Before: json.RawMessage(`"Звонок в клинику"`), After: json.RawMessage(`"Звонок"`),
-	}}, next.Items)
+	}, next.Items[0].ChangeItem)
 	late, err := uc.EditMap(ctx, add)
 	require.NoError(t, err)
 	require.Equal(t, []any{2, 2, true}, []any{late.N, late.Version, late.Replayed},

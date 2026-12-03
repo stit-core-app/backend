@@ -66,14 +66,21 @@ func changeParams(journalID pgtype.UUID, c journal.Change) (db.InsertJournalChan
 	p := db.InsertJournalChangeParams{
 		JournalID: journalID, N: int32(c.N), ChangedAt: c.At, Author: c.By, Action: c.Action, Refs: c.Refs, Items: items,
 	}
-	if c.State != "" {
-		p.State = &c.State
-	}
-	if c.Decided != nil {
-		n := int32(c.Decided.N)
-		p.DecidedN, p.DecidedBy, p.DecidedAt = &n, &c.Decided.By, &c.Decided.At
-	}
+	p.State, p.DecidedN, p.DecidedBy, p.DecidedAt = decision(c)
 	return p, err
+}
+
+// decision — статус правки c и её разбор (номер, автор, время) в колонках: нет — NULL.
+func decision(c journal.Change) (*string, *int32, *string, *string) {
+	var state *string
+	if c.State != "" {
+		state = &c.State
+	}
+	if c.Decided == nil {
+		return state, nil, nil, nil
+	}
+	n := int32(c.Decided.N)
+	return state, &n, &c.Decided.By, &c.Decided.At
 }
 
 func (r *Repository) Get(ctx context.Context, projectID, slug string) (*journal.Journal, error) {
@@ -161,6 +168,20 @@ func (r *Repository) Append(ctx context.Context, j *journal.Journal, changes []j
 		return fmt.Errorf("journal repo: append: %w", err)
 	}
 	j.UpdatedAt = updated.Time
+	return nil
+}
+
+// SetDecided пишет статус и разбор правки c журнала journalID.
+func (r *Repository) SetDecided(ctx context.Context, journalID string, c journal.Change) error {
+	id, err := pgkit.ParseUUID(journalID)
+	if err != nil {
+		return fmt.Errorf("journal repo: set decided: journal id: %w", err)
+	}
+	p := db.SetJournalChangeDecidedParams{JournalID: id, N: int32(c.N)}
+	p.State, p.DecidedN, p.DecidedBy, p.DecidedAt = decision(c)
+	if err := r.q.SetJournalChangeDecided(ctx, p); err != nil {
+		return fmt.Errorf("journal repo: set decided: %w", err)
+	}
 	return nil
 }
 

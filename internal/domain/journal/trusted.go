@@ -28,12 +28,18 @@ type Trusted struct {
 var TrustedErrors = map[string][]error{
 	"PrepareJournal": {ErrInvalidJournal, ErrFormatVersionMismatch},
 	"SaveJournal":    {ErrNotFound},
-	"Journal":        {ErrNotFound},
+	"Journal":        {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 	"Heads":          {ErrNotFound},
 	"Record": {
-		ErrNotFound, ErrStale, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch, ErrRequestReused,
+		ErrNotFound, ErrVersionAhead, ErrLocked, ErrInvalidChange, ErrInvalidJournal, ErrFormatVersionMismatch,
+		ErrRequestReused,
+	},
+	"Decide": {
+		ErrNotFound, ErrChangeNotFound, ErrAlreadyDecided, ErrNotPending, ErrLocked, ErrInvalidChange, ErrInvalidJournal,
+		ErrFormatVersionMismatch, ErrRequestReused,
 	},
 	"Replay":      {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
+	"Collides":    {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 	"Recorded":    {ErrNotFound, ErrRequestReused},
 	"ListChanges": {ErrNotFound, ErrInvalidJournal, ErrFormatVersionMismatch},
 }
@@ -59,9 +65,17 @@ func (t *Trusted) SaveJournal(ctx context.Context, j *Journal) error {
 	return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Journals.Save(txCtx, j) })
 }
 
-// Journal — журнал карты slug проекта: версия, неразобранные правки и занятые элементы.
+// Journal — журнал карты slug проекта: версия, неразобранные правки и занятые элементы; правки из базы без элементов
+// берут их из файла правок журнала.
 func (t *Trusted) Journal(ctx context.Context, projectID, slug string) (*Journal, error) {
-	return t.d.Journals.Get(ctx, projectID, slug)
+	j, err := t.d.Journals.Get(ctx, projectID, slug)
+	if err != nil {
+		return nil, err
+	}
+	if err := withItems(j, t.d.Codec); err != nil {
+		return nil, err
+	}
+	return j, nil
 }
 
 // ListChanges — правки журнала карты slug проекта по отбору s страницей, со счётчиками всего журнала; правки из базы без
@@ -85,16 +99,34 @@ func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) (
 }
 
 // Replay — журнал карты slug проекта для её правки: элементы действующих правок по порядку, адреса всех элементов
-// журнала и последняя правка автора by. Правки из базы без элементов берут их из файла правок журнала.
-func (t *Trusted) Replay(ctx context.Context, projectID, slug, by string) (*Replay, error) {
-	j, err := t.d.Journals.Get(ctx, projectID, slug)
+// журнала, последняя правка автора by и карта, какой автор видел её на версии at, — если журнал ушёл от неё вперёд.
+// Правки из базы без элементов берут их из файла правок журнала.
+func (t *Trusted) Replay(ctx context.Context, projectID, slug, by string, at int) (*Replay, error) {
+	j, err := t.Journal(ctx, projectID, slug)
 	if err != nil {
 		return nil, err
 	}
-	if err := withItems(j, t.d.Codec); err != nil {
-		return nil, err
+	out := &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}
+	if at >= 0 && at < j.Version() {
+		out.View = j.EffectiveAt(at)
+		for _, c := range j.Changes[at:] {
+			if c.Action == ActionPull {
+				// Загрузка после вида отказала бы сверкой с диском: перенос — той же загрузки, его значения в виде уже были.
+				out.View = append(out.View, c.Items...)
+			}
+		}
 	}
-	return &Replay{Items: j.Effective(), Refs: j.Refs(), Own: j.LastBy(by), Version: j.Version()}, nil
+	return out, nil
+}
+
+// Collides — элементы items, посчитанные на карте версии expected, пересекаются с правкой после неё: запись ляжет
+// столкновением (Journal.Collides).
+func (t *Trusted) Collides(ctx context.Context, projectID, slug string, expected int, items []Item) (bool, error) {
+	j, err := t.Journal(ctx, projectID, slug)
+	if err != nil {
+		return false, err
+	}
+	return j.Collides(items, expected), nil
 }
 
 // RecordInput — правки в журнал карты slug проекта по порядку: отложенный перенос, за ним правка. Expected — версия
@@ -117,8 +149,8 @@ type Recorded struct {
 }
 
 // Record дописывает правки в журнал карты в транзакции вызывающего: журнал — под замком строки до её конца, файл правок
-// — дозаписью в конец. Повтор ключа запроса отдаёт правку, записанную по нему; версия не та, что видел автор, —
-// ErrStale.
+// — дозаписью в конец. Повтор ключа запроса отдаёт правку, записанную по нему; правка, чьи элементы после версии
+// автора меняла другая, ложится столкновением; версия автора больше версии журнала — ErrVersionAhead.
 func (t *Trusted) Record(ctx context.Context, in RecordInput) (*Recorded, error) {
 	var out *Recorded
 	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
@@ -170,21 +202,18 @@ func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, erro
 	if err != nil {
 		return nil, err
 	}
-	if in.RequestID != "" {
-		n, stored, err := d.Journals.Request(ctx, j.ID, in.RequestID)
-		if err == nil {
-			return replayOf(j.Changes[n-1], stored, in.Hash)
-		}
-		if !errors.Is(err, ErrNotFound) {
-			return nil, err
-		}
+	if err := withItems(j, d.Codec); err != nil {
+		return nil, err
 	}
-	if in.Expected != j.Version() {
-		return nil, ErrStale
+	if done, err := requested(ctx, d, j, in.RequestID, in.Hash); err != nil || done != nil {
+		return done, err
+	}
+	if in.Expected > j.Version() {
+		return nil, ErrVersionAhead
 	}
 	changes := make([]Change, 0, len(in.Drafts))
 	for _, draft := range in.Drafts {
-		c, err := j.Record(draft)
+		c, err := j.Record(draft, in.Expected)
 		if err != nil {
 			return nil, err
 		}
@@ -194,6 +223,91 @@ func record(ctx context.Context, d TrustedDeps, in RecordInput) (*Recorded, erro
 		return nil, err
 	}
 	if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
+		return nil, err
+	}
+	return &Recorded{Changes: changes, Version: j.Version()}, nil
+}
+
+// requested — правка, записанная по ключу запроса requestID в журнал j под замком, для его повтора; nil — ключа нет
+// или он пуст.
+func requested(ctx context.Context, d TrustedDeps, j *Journal, requestID, hash string) (*Recorded, error) {
+	if requestID == "" {
+		return nil, nil
+	}
+	n, stored, err := d.Journals.Request(ctx, j.ID, requestID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	return replayOf(j.Changes[n-1], stored, hash)
+}
+
+// DecideInput — разбор столкновения N в журнале карты slug проекта: правки по порядку — перенос из файлов, если он
+// есть, и последней — правка разбора confirm или reject. RequestID — ключ запроса, пусто — без ключа.
+type DecideInput struct {
+	ProjectID string
+	Slug      string
+	N         int
+	RequestID string
+	Hash      string // отпечаток тела запроса: повтор ключа с другим — ErrRequestReused
+	Drafts    []Draft
+}
+
+// Decide записывает разбор столкновения в транзакции вызывающего: журнал — под замком строки до её конца, перенос —
+// первым, правка разбора — в конец, у столкновения — статус и разбор в базе и в файле правок. Повтор ключа запроса
+// отдаёт разбор, записанный по нему.
+func (t *Trusted) Decide(ctx context.Context, in DecideInput) (*Recorded, error) {
+	var out *Recorded
+	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		var err error
+		out, err = decide(txCtx, t.d, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// decide — разбор in под замком строки: повтор ключа, перенос, разбор, файл правок с разбором и статус столкновения.
+func decide(ctx context.Context, d TrustedDeps, in DecideInput) (*Recorded, error) {
+	if len(in.Drafts) == 0 {
+		return nil, ErrInvalidChange
+	}
+	j, err := d.Journals.GetForUpdate(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	if err := withItems(j, d.Codec); err != nil {
+		return nil, err
+	}
+	if done, err := requested(ctx, d, j, in.RequestID, in.Hash); err != nil || done != nil {
+		return done, err
+	}
+	last := len(in.Drafts) - 1
+	changes := make([]Change, 0, len(in.Drafts))
+	for _, draft := range in.Drafts[:last] {
+		c, err := j.Record(draft, j.Version())
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, c)
+	}
+	c, err := j.Decide(in.N, in.Drafts[last])
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, c)
+	decided := j.Changes[in.N-1]
+	if j.Source, err = d.Codec.Decide(j.Source, j.Ref(), decided, changes); err != nil {
+		return nil, err
+	}
+	if err := d.Journals.Append(ctx, j, changes, in.RequestID, in.Hash); err != nil {
+		return nil, err
+	}
+	if err := d.Journals.SetDecided(ctx, j.ID, decided); err != nil {
 		return nil, err
 	}
 	return &Recorded{Changes: changes, Version: j.Version()}, nil

@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -85,6 +86,8 @@ type MapReader interface {
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]MapHead, error)
 	// Refs — адреса элементов карты в базе; карты нет — ErrMapNotFound.
 	Refs(ctx context.Context, projectID, slug string) ([]string, error)
+	// Values — значения мест элементов items на карте slug проекта сейчас; nil — места на карте нет.
+	Values(ctx context.Context, projectID, slug string, items []ChangeItem) ([]json.RawMessage, error)
 }
 
 // CommentRestorer — ветки комментариев карты slug проекта из файла map.comments.yaml (nil — файла нет): разбор и
@@ -111,11 +114,17 @@ type JournalReader interface {
 	// неразобранных правок; файл не разобрать — ErrInvalidMapFiles.
 	FileJournal(ctx context.Context, projectID, slug string, source []byte) (*FileJournal, error)
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]JournalHead, error)
+	// Placed — элементы items с действующей правкой каждого места: последней из правок, с которых карта собирается
+	// сейчас, что его меняла; nil — не меняла ни одна.
+	Placed(ctx context.Context, projectID, slug string, items []ChangeItem) ([]PlacedItem, error)
 }
 
 // MapEditor — правка карты в базе: расчёт и проверки — сразу, запись карты — возвращённой Save.
 type MapEditor interface {
 	EditMap(ctx context.Context, in MapEditInput) (*MapEdit, error)
+	// PlanView — перенос из файлов и элементы правки на карте, какой её видел автор (in.View); карту в базе не меняет:
+	// Source и Save пусты.
+	PlanView(ctx context.Context, in MapEditInput) (*MapEdit, error)
 }
 
 // MapPlanner — что загрузка файла карты сделает с картой в базе.
@@ -129,7 +138,13 @@ type MapPlanner interface {
 type JournalWriter interface {
 	// Replay — элементы действующих правок журнала карты slug проекта по порядку, адреса всех элементов журнала и
 	// последняя правка с подписью by.
-	Replay(ctx context.Context, projectID, slug, by string) (*Replay, error)
+	Replay(ctx context.Context, projectID, slug, by string, at int) (*Replay, error)
+	// Collides — элементы items, посчитанные на версии expected, пересекаются с правкой после неё: правка ляжет
+	// столкновением.
+	Collides(ctx context.Context, projectID, slug string, expected int, items []ChangeItem) (bool, error)
+	// Decide записывает разбор столкновения в журнал карты под замком строки в транзакции вызывающего; повтор ключа
+	// запроса отдаёт разбор, записанный по нему.
+	Decide(ctx context.Context, in DecideInput) (*EditMapOutput, error)
 	// Recorded — правка, записанная по ключу запроса requestID в журнал карты slug проекта, и версия сразу после неё;
 	// nil — такой нет; тело с другим отпечатком hash — ErrRequestReused.
 	Recorded(ctx context.Context, projectID, slug, requestID, hash string) (*EditMapOutput, error)
@@ -342,6 +357,13 @@ func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapVi
 	}
 	m, err := uc.d.MapRead.Map(ctx, projectID, f.Slug)
 	if err != nil {
+		return nil, err
+	}
+	pending := make([][]PlacedItem, len(j.Pending))
+	for i, c := range j.Pending {
+		pending[i] = c.Items
+	}
+	if err := uc.current(ctx, projectID, f.Slug, pending...); err != nil {
 		return nil, err
 	}
 	return &MapView{

@@ -2,6 +2,7 @@ package xpm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -34,6 +35,11 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
 		ErrNothingChanged, ErrMapStable, ErrLinkExists, ErrElementChanged,
 	},
+	"PlanView": {
+		ErrNotFound, ErrInvalidMap, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken, ErrNothingChanged, ErrMapStable,
+		ErrLinkExists, ErrElementChanged,
+	},
+	"Values": {ErrNotFound, ErrInvalidMap},
 }
 
 func NewTrusted(d TrustedDeps) *Trusted { return &Trusted{d: d} }
@@ -166,4 +172,52 @@ func (t *Trusted) LoadDiff(_ context.Context, slug string, base, source []byte, 
 	}
 	losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove })
 	return &LoadDiff{Transfer: Transfer(slug, rebuilt.Elements, file), Losses: losses}, nil
+}
+
+// PlanView — перенос из файлов, если журнал in.Journal карту в базе не объясняет, и элементы правки in.Edit на карте,
+// какой её видел автор: собранной из элементов in.View и переноса — его значения в виде уже были. Карту в базе не
+// меняет: правка, которая столкнётся, на неё не встаёт; Map итога пуст.
+func (t *Trusted) PlanView(ctx context.Context, in EditMapInput) (*Edited, error) {
+	m, err := t.d.Maps.Get(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := t.d.Codec.Elements(m.Source, in.Slug)
+	if err != nil {
+		return nil, err
+	}
+	rebuilt, err := t.d.Codec.Rebuild(in.Slug, in.Journal)
+	if err != nil {
+		return nil, err
+	}
+	pull := Transfer(in.Slug, rebuilt.Elements, cur)
+	view, err := t.d.Codec.Rebuild(in.Slug, slices.Concat(in.View, pull))
+	if err != nil {
+		return nil, err
+	}
+	items, err := Plan(in.Slug, view.Elements, in.Taken, in.Edit)
+	if err != nil {
+		return nil, err
+	}
+	return &Edited{Pull: pull, Items: items}, nil
+}
+
+// Values — значения мест элементов items на карте slug проекта сейчас: элемент или его поле, у перестановки дорожки —
+// id соседа слева; nil — места на карте нет.
+func (t *Trusted) Values(ctx context.Context, projectID, slug string, items []Item) ([]json.RawMessage, error) {
+	m, err := t.d.Maps.Get(ctx, projectID, slug)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := t.d.Codec.Elements(m.Source, slug)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]json.RawMessage, len(items))
+	for i, it := range items {
+		if v, _, err := placeValue(slug, cur, it); err == nil {
+			out[i] = v
+		}
+	}
+	return out, nil
 }

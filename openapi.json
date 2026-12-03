@@ -172,6 +172,13 @@
           "before": {
             "description": "Значение до: нет — у добавления; у перестановки — сосед слева, null — первая"
           },
+          "change": {
+            "$ref": "#/components/schemas/ExchangeChangeStampView",
+            "description": "Действующая правка места — последняя, что его меняла, у переноса — его автор и время; нет — не меняла ни одна. Только в ответе правки, разбора и в pending"
+          },
+          "current": {
+            "description": "Значение места на карте сейчас; нет — места на карте нет. Только в ответе правки, разбора и в pending"
+          },
           "field": {
             "type": "string"
           },
@@ -198,7 +205,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "description": "Элементы правки по порядку: адрес, поле, вид и значения до и после",
+            "description": "Элементы правки по порядку: адрес, поле, вид, значения до и после и место на карте сейчас",
             "items": {
               "$ref": "#/components/schemas/ExchangeChangeItemView"
             },
@@ -213,7 +220,10 @@
             "type": "integer"
           },
           "state": {
-            "description": "Статус правки: у правки человека — null",
+            "description": "Статус правки: у правки человека — null; столкновение — правка на карту не встала, кабинет показывает выбор",
+            "enum": [
+              "столкновение"
+            ],
             "type": [
               "string",
               "null"
@@ -230,6 +240,27 @@
           "version",
           "state",
           "items"
+        ],
+        "type": "object"
+      },
+      "ExchangeChangeStampView": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "n": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n",
+          "by",
+          "at"
         ],
         "type": "object"
       },
@@ -265,6 +296,16 @@
           "by": {
             "type": "string"
           },
+          "items": {
+            "description": "Элементы правки по порядку с местами на карте: у столкновения before — что видел автор, after — пришедшее, current — действующее",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeChangeItemView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "n": {
             "format": "int64",
             "type": "integer"
@@ -292,7 +333,8 @@
           "by",
           "action",
           "state",
-          "refs"
+          "refs",
+          "items"
         ],
         "type": "object"
       },
@@ -408,6 +450,120 @@
           "posts",
           "replies",
           "element_removed"
+        ],
+        "type": "object"
+      },
+      "ExchangeDecideMapChangeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "description": "confirm — взять пришедшее, reject — оставить действующее",
+            "enum": [
+              "confirm",
+              "reject"
+            ],
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Ключ запроса — новый UUID на разбор: повтор с ним отдаёт записанный разбор",
+            "format": "uuid",
+            "type": "string"
+          },
+          "seen_load": {
+            "description": "Отметка загрузки, с которой открыт вид: folder.loaded.at из getMap, null — карту не загружали; сверяется до миллисекунды",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "decision",
+          "seen_load",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "ExchangeDecideMapChangeOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExchangeDecideView"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ExchangeDecideView": {
+        "additionalProperties": false,
+        "properties": {
+          "decided": {
+            "$ref": "#/components/schemas/ExchangeDecidedView",
+            "description": "Разобранное столкновение: номер и статус после разбора"
+          },
+          "items": {
+            "description": "Элементы правки по порядку: адрес, поле, вид, значения до и после и место на карте сейчас",
+            "items": {
+              "$ref": "#/components/schemas/ExchangeChangeItemView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "n": {
+            "description": "Номер правки в журнале карты",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Статус правки: у правки человека — null; столкновение — правка на карту не встала, кабинет показывает выбор",
+            "enum": [
+              "столкновение"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "Версия журнала сразу после правки — expected_version следующей; у повтора ключа — тоже после неё",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decided",
+          "n",
+          "version",
+          "state",
+          "items"
+        ],
+        "type": "object"
+      },
+      "ExchangeDecidedView": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "description": "Номер столкновения",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "Статус после разбора",
+            "enum": [
+              "подтверждено",
+              "отклонено"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "state"
         ],
         "type": "object"
       },
@@ -3443,7 +3599,7 @@
         ]
       },
       "post": {
-        "description": "Действие над элементом карты — одна правка журнала с подписью учётной записи. Адрес элемента — xpm:\u003cвид\u003e:\u003cкарта\u003e/\u003cid\u003e, паспорт, линии и легенда — поля xpm:map:\u003cкарта\u003e; поле — первого уровня, значение — по схеме слоя map.schema.json. add — новый элемент в конце своего списка: адрес вида без id — id даёт сервер (узлам — следующий номер вида: 1, Т1, С1; зонам и коридорам — z1, k1; дорожкам, этапам и каналам — имя латиницей), value — элемент без id. edit — новое значение поля, null — поле снимается. remove — элемент (узел — вместе с его линиями) или поле. connect — линия value {from, to, type, …} в конце поля links карты, адрес — карта. move — узел на место value {lane, row, at}: null снимает поле, на другой дорожке ряд без нового значения снимается; дорожка — за соседа слева по файлу, value — его id, null — первой. undo — отмена своей последней правки на карте, адрес — карта, value — её номер. Ответ — номер, статус и элементы правки и версия журнала после неё: у connect — поле links целиком, у узла в move — только изменённые поля места. Карту, начатую файлами, перед правкой переносит правка pull с отметкой загрузки. Итог проверяет утилита слоя образа на снимке форка с картой и журналом правки. Подпись правки — имя учётной записи. Повтор ключа request_id с тем же действием, адресом, полем и значением отдаёт записанную правку и версию сразу после неё, а не журнала сейчас; с другим телом — 422 EXCHANGE_REQUEST_ID_REUSED.",
+        "description": "Действие над элементом карты — одна правка журнала с подписью учётной записи. Адрес элемента — xpm:\u003cвид\u003e:\u003cкарта\u003e/\u003cid\u003e, паспорт, линии и легенда — поля xpm:map:\u003cкарта\u003e; поле — первого уровня, значение — по схеме слоя map.schema.json. add — новый элемент в конце своего списка: адрес вида без id — id даёт сервер (узлам — следующий номер вида: 1, Т1, С1; зонам и коридорам — z1, k1; дорожкам, этапам и каналам — имя латиницей), value — элемент без id. edit — новое значение поля, null — поле снимается. remove — элемент (узел — вместе с его линиями) или поле. connect — линия value {from, to, type, …} в конце поля links карты, адрес — карта. move — узел на место value {lane, row, at}: null снимает поле, на другой дорожке ряд без нового значения снимается; дорожка — за соседа слева по файлу, value — его id, null — первой. undo — отмена своей последней правки на карте, адрес — карта, value — её номер. Ответ — номер, статус и элементы правки и версия журнала после неё: у connect — поле links целиком, у узла в move — только изменённые поля места. Карту, начатую файлами, перед правкой переносит правка pull с отметкой загрузки. Итог проверяет утилита слоя образа на снимке форка с картой и журналом правки. Подпись правки — имя учётной записи. Повтор ключа request_id с тем же действием, адресом, полем и значением отдаёт записанную правку и версию сразу после неё, а не журнала сейчас; с другим телом — 422 EXCHANGE_REQUEST_ID_REUSED. expected_version — версия, которую видел кабинет: правку считают на той карте. Карту после неё меняли в тех же местах (адрес тот же, поле то же или у одной из правок поля нет) — правка ложится столкновением: state «столкновение», карта не меняется, версия растёт, у элементов current — что на карте сейчас, change — правка, которая это место поставила; разбирает его decideMapChange. Места не пересеклись — обычная правка. Отмену сверяют со всем журналом: она встаёт или отказывает, столкновением не ложится. expected_version больше версии журнала — 409 EXCHANGE_VERSION_AHEAD.",
         "operationId": "editMap",
         "parameters": [
           {
@@ -3538,7 +3694,7 @@
                 }
               }
             },
-            "description": "Conflict: EXCHANGE_NO_SIGNATURE, EXCHANGE_STALE_VERSION, EXCHANGE_ELEMENT_LOCKED, EXCHANGE_MAP_READ_ONLY, EXCHANGE_MAP_FILES_CHANGED, EXCHANGE_MAP_VIEW_STALE, EXCHANGE_ID_TAKEN, EXCHANGE_MAP_STABLE, EXCHANGE_ELEMENT_CHANGED, EXCHANGE_UNDO_UNAVAILABLE"
+            "description": "Conflict: EXCHANGE_NO_SIGNATURE, EXCHANGE_VERSION_AHEAD, EXCHANGE_ELEMENT_LOCKED, EXCHANGE_MAP_READ_ONLY, EXCHANGE_MAP_FILES_CHANGED, EXCHANGE_MAP_VIEW_STALE, EXCHANGE_ID_TAKEN, EXCHANGE_MAP_STABLE, EXCHANGE_ELEMENT_CHANGED, EXCHANGE_UNDO_UNAVAILABLE"
           },
           "413": {
             "content": {
@@ -3617,6 +3773,199 @@
           }
         ],
         "summary": "Правка карты человеком",
+        "tags": [
+          "maps"
+        ]
+      }
+    },
+    "/api/projects/{id}/maps/{map}/changes/{n}/decision": {
+      "post": {
+        "description": "Столкновение n разбирает человек: confirm — пришедшее встаёт на место действующего, reject — остаётся действующее. Разбор — одна правка журнала confirm или reject с подписью учётной записи: у confirm before — что на карте сейчас, after — пришедшее; у reject элементы столкновения как есть, карта не меняется. У столкновения — статус «подтверждено» или «отклонено» и разбор: номер, подпись и время. Итог confirm проверяет утилита слоя, как правку. Повтор ключа request_id с тем же решением отдаёт записанный разбор; столкновение уже разобрано другим ключом — 409 EXCHANGE_CHANGE_DECIDED. Правки с номером n нет — 404 EXCHANGE_CHANGE_NOT_FOUND, она не столкновение — 409 EXCHANGE_CHANGE_NOT_PENDING; агент столкновения не разбирает — 403 EXCHANGE_AGENT_CANNOT_DECIDE.",
+        "operationId": "decideMapChange",
+        "parameters": [
+          {
+            "description": "ID проекта",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "ID проекта",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Папка карты в docs/xpm",
+            "in": "path",
+            "name": "map",
+            "required": true,
+            "schema": {
+              "description": "Папка карты в docs/xpm",
+              "maxLength": 100,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Номер столкновения в журнале карты",
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "description": "Номер столкновения в журнале карты",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeDecideMapChangeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeDecideMapChangeOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized: AUTH_ACCESS_EXPIRED, UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Challenge of the operation's security schemes, sent with the 401 of the server authentication",
+                "example": "Cookie",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden: EXCHANGE_AGENT_CANNOT_DECIDE, FORBIDDEN, ORIGIN_NOT_ALLOWED"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found: EXCHANGE_PROJECT_NOT_FOUND, EXCHANGE_MAP_NOT_FOUND, EXCHANGE_CHANGE_NOT_FOUND, EXCHANGE_ELEMENT_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict: EXCHANGE_NO_SIGNATURE, EXCHANGE_CHANGE_DECIDED, EXCHANGE_CHANGE_NOT_PENDING, EXCHANGE_ELEMENT_LOCKED, EXCHANGE_MAP_READ_ONLY, EXCHANGE_MAP_FILES_CHANGED, EXCHANGE_MAP_VIEW_STALE, EXCHANGE_MAP_STABLE"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: BODY_TOO_LARGE"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: EXCHANGE_FORMAT_VERSION_MISMATCH, EXCHANGE_INVALID_MAP_FILES, EXCHANGE_INVALID_REQUEST_ID, EXCHANGE_REQUEST_ID_REUSED, EXCHANGE_CHANGE_INVALID, EXCHANGE_EDIT_CHECK_FAILED, EXCHANGE_INVALID_RESULT, EXCHANGE_REFERENCE_BROKEN"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before repeating the request",
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Gateway: EXCHANGE_LAYER_UTILITY_FAILED"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Service Unavailable: EXCHANGE_STRATEGY_UNAVAILABLE, REQUEST_TIMEOUT"
+          }
+        },
+        "security": [
+          {
+            "Cookie": []
+          }
+        ],
+        "summary": "Разбор столкновения человеком",
         "tags": [
           "maps"
         ]

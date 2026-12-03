@@ -221,7 +221,8 @@ type JournalHead struct {
 	Pending int
 }
 
-// Change — неразобранная правка: номер, время строкой как в файле, автор, действие, статус и адреса элементов.
+// Change — неразобранная правка: номер, время строкой как в файле, автор, действие, статус, адреса элементов и сами
+// элементы с их местами на карте.
 type Change struct {
 	N      int
 	At     string
@@ -229,6 +230,22 @@ type Change struct {
 	Action string
 	State  string
 	Refs   []string
+	Items  []PlacedItem
+}
+
+// PlacedItem — элемент правки и его место на карте сейчас: значение места (nil — места на карте нет) и действующая
+// правка — последняя, что его меняла (nil — не меняла ни одна).
+type PlacedItem struct {
+	ChangeItem
+	Current json.RawMessage
+	Behind  *ChangeStamp
+}
+
+// ChangeStamp — правка журнала: номер, подпись и время строкой как в файле.
+type ChangeStamp struct {
+	N  int
+	By string
+	At string
 }
 
 // ChangeFilter — отбор листа правок карты: статусы (пусто — все правки), адрес элемента (пусто — любой) и порядок — с
@@ -343,18 +360,21 @@ type EditMapInput struct {
 	RequestID string
 }
 
-// EditMapOutput — записанная правка: номер, статус (у правки человека пусто), элементы и версия журнала после неё;
-// Replayed — правка, записанная раньше по тому же ключу запроса.
+// EditMapOutput — записанная правка: номер, подпись, время, статус (у правки человека пусто — столкновение), элементы
+// с местами на карте и версия журнала после неё; Replayed — правка, записанная раньше по тому же ключу запроса.
 type EditMapOutput struct {
 	N        int
+	By       string
+	At       string
 	State    string
-	Items    []ChangeItem
+	Items    []PlacedItem
 	Version  int
 	Replayed bool
 }
 
 // MapEditInput — действие над картой из базы и журнал для сборки карты: элементы действующих правок по порядку и
-// адреса всех элементов журнала.
+// адреса всех элементов журнала; View — элементы карты, какой её видел автор; Incoming — элементы подтверждаемого
+// столкновения.
 type MapEditInput struct {
 	ProjectID string
 	Slug      string
@@ -365,6 +385,8 @@ type MapEditInput struct {
 	Undo      []ChangeItem
 	Journal   []ChangeItem
 	Taken     []string
+	View      []ChangeItem
+	Incoming  []ChangeItem
 }
 
 // MapEdit — правка карты: перенос из файлов перед ней (пусто — журнал объяснял карту), её элементы, файл карты после
@@ -377,12 +399,14 @@ type MapEdit struct {
 }
 
 // Replay — журнал карты для правки: элементы действующих правок по порядку, адреса всех элементов, какие в нём были,
-// последняя правка того, кто правит (nil — его правок нет), и версия журнала.
+// последняя правка того, кто правит (nil — его правок нет), версия журнала и элементы карты, какой её видел автор на
+// своей версии (nil — он видел последнюю).
 type Replay struct {
 	Items   []ChangeItem
 	Refs    []string
 	Own     *OwnChange
 	Version int
+	View    []ChangeItem
 }
 
 // OwnChange — своя правка: номер и элементы — их отменяет отмена.
@@ -537,4 +561,33 @@ type CommentPost struct {
 type CommentStamp struct {
 	By string
 	At string
+}
+
+// DecideMapInput — разбор столкновения n в карте slug проекта: confirm — взять пришедшее, reject — оставить
+// действующее; отметка загрузки, с которой видели карту (nil — загрузки не было), и ключ запроса — UUID.
+type DecideMapInput struct {
+	ProjectID string
+	Slug      string
+	N         int
+	Decision  string
+	Seen      *time.Time
+	RequestID string
+}
+
+// DecideMapOutput — правка разбора и разобранное столкновение: его номер и статус после разбора.
+type DecideMapOutput struct {
+	Change  EditMapOutput
+	Decided int
+	State   string
+}
+
+// DecideInput — разбор столкновения N в журнал карты: правки по порядку — перенос из файлов, если он есть, и последней
+// — правка разбора.
+type DecideInput struct {
+	ProjectID string
+	Slug      string
+	N         int
+	RequestID string
+	Hash      string // отпечаток тела запроса разбора
+	Drafts    []Draft
 }

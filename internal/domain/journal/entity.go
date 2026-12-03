@@ -44,11 +44,13 @@ type Item struct {
 	After  json.RawMessage
 }
 
-// Decision — разбор правки: кто, когда и номер правки confirm или reject, которой её разобрали.
+// Decision — разбор правки: кто, когда и номер правки confirm или reject, которой её разобрали; From — какой правка
+// была до разбора, допущением или столкновением, если файл правок это пишет (пусто — не пишет).
 type Decision struct {
-	N  int
-	By string
-	At string
+	N    int
+	By   string
+	At   string
+	From string
 }
 
 // Head — журнал карты без правок: версия — номер последней правки, время последней правки строкой как в файле и её

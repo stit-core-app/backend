@@ -199,3 +199,18 @@ WHO    проект (stit-core-app/frontend — кабинет)
 DECIDE —
 RISK   кабинет, который ждёт link, на новом бэкенде не покажет «Как работать» в перечне карт проекта заказчика
 ===
+
+=== INFRA HANDOFF · stit-core-app/backend ===
+WHAT   API: правка со старого вида ложится столкновением — editMap с expected_version меньше версии журнала, чьи
+       места после неё меняли, отвечает 200 со state «столкновение», карта не меняется, элементы заняты до
+       разбора; 409 EXCHANGE_STALE_VERSION снят, expected_version больше версии журнала — 409
+       EXCHANGE_VERSION_AHEAD. Новая операция decideMapChange (POST /api/projects/{id}/maps/{map}/changes/{n}/
+       decision): confirm или reject столкновения. У элементов правки в ответах editMap и decideMapChange и в
+       pending getMap — current (место на карте сейчас) и change (правка, что его поставила)
+WHY    столкновения правок и их разбор человеком
+ACTION выкатывать вместе с кабинетом, который показывает столкновение и разбор; инфре — ничего
+WHO    проект (stit-core-app/frontend — кабинет)
+DECIDE —
+RISK   кабинет без разбора на новом бэкенде покажет правку со старого вида принятой, а карта не изменится;
+       элементы столкновения заняты, пока его не разберут
+===

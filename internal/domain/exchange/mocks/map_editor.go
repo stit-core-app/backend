@@ -105,3 +105,71 @@ func (_c *MockMapEditor_EditMap_Call) RunAndReturn(run func(ctx context.Context,
 	_c.Call.Return(run)
 	return _c
 }
+
+// PlanView provides a mock function for the type MockMapEditor
+func (_mock *MockMapEditor) PlanView(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PlanView")
+	}
+
+	var r0 *exchange.MapEdit
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.MapEditInput) (*exchange.MapEdit, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.MapEditInput) *exchange.MapEdit); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.MapEdit)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.MapEditInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapEditor_PlanView_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PlanView'
+type MockMapEditor_PlanView_Call struct {
+	*mock.Call
+}
+
+// PlanView is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.MapEditInput
+func (_e *MockMapEditor_Expecter) PlanView(ctx interface{}, in interface{}) *MockMapEditor_PlanView_Call {
+	return &MockMapEditor_PlanView_Call{Call: _e.mock.On("PlanView", ctx, in)}
+}
+
+func (_c *MockMapEditor_PlanView_Call) Run(run func(ctx context.Context, in exchange.MapEditInput)) *MockMapEditor_PlanView_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.MapEditInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.MapEditInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapEditor_PlanView_Call) Return(mapEdit *exchange.MapEdit, err error) *MockMapEditor_PlanView_Call {
+	_c.Call.Return(mapEdit, err)
+	return _c
+}
+
+func (_c *MockMapEditor_PlanView_Call) RunAndReturn(run func(ctx context.Context, in exchange.MapEditInput) (*exchange.MapEdit, error)) *MockMapEditor_PlanView_Call {
+	_c.Call.Return(run)
+	return _c
+}

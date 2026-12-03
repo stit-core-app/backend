@@ -288,6 +288,33 @@ func (q *Queries) SaveJournal(ctx context.Context, arg SaveJournalParams) (SaveJ
 	return i, err
 }
 
+const setJournalChangeDecided = `-- name: SetJournalChangeDecided :exec
+UPDATE journal_changes
+SET state = $3, decided_n = $4, decided_by = $5, decided_at = $6
+WHERE journal_id = $1 AND n = $2
+`
+
+type SetJournalChangeDecidedParams struct {
+	JournalID pgtype.UUID
+	N         int32
+	State     *string
+	DecidedN  *int32
+	DecidedBy *string
+	DecidedAt *string
+}
+
+func (q *Queries) SetJournalChangeDecided(ctx context.Context, arg SetJournalChangeDecidedParams) error {
+	_, err := q.db.Exec(ctx, setJournalChangeDecided,
+		arg.JournalID,
+		arg.N,
+		arg.State,
+		arg.DecidedN,
+		arg.DecidedBy,
+		arg.DecidedAt,
+	)
+	return err
+}
+
 const updateJournalSource = `-- name: UpdateJournalSource :one
 UPDATE journals
 SET source = $2, updated_at = NOW()

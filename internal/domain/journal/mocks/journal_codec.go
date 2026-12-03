@@ -110,6 +110,86 @@ func (_c *MockJournalCodec_Append_Call) RunAndReturn(run func(source []byte, map
 	return _c
 }
 
+// Decide provides a mock function for the type MockJournalCodec
+func (_mock *MockJournalCodec) Decide(source []byte, mapRef string, decided journal.Change, changes []journal.Change) ([]byte, error) {
+	ret := _mock.Called(source, mapRef, decided, changes)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Decide")
+	}
+
+	var r0 []byte
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func([]byte, string, journal.Change, []journal.Change) ([]byte, error)); ok {
+		return returnFunc(source, mapRef, decided, changes)
+	}
+	if returnFunc, ok := ret.Get(0).(func([]byte, string, journal.Change, []journal.Change) []byte); ok {
+		r0 = returnFunc(source, mapRef, decided, changes)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func([]byte, string, journal.Change, []journal.Change) error); ok {
+		r1 = returnFunc(source, mapRef, decided, changes)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockJournalCodec_Decide_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Decide'
+type MockJournalCodec_Decide_Call struct {
+	*mock.Call
+}
+
+// Decide is a helper method to define mock.On call
+//   - source []byte
+//   - mapRef string
+//   - decided journal.Change
+//   - changes []journal.Change
+func (_e *MockJournalCodec_Expecter) Decide(source interface{}, mapRef interface{}, decided interface{}, changes interface{}) *MockJournalCodec_Decide_Call {
+	return &MockJournalCodec_Decide_Call{Call: _e.mock.On("Decide", source, mapRef, decided, changes)}
+}
+
+func (_c *MockJournalCodec_Decide_Call) Run(run func(source []byte, mapRef string, decided journal.Change, changes []journal.Change)) *MockJournalCodec_Decide_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 []byte
+		if args[0] != nil {
+			arg0 = args[0].([]byte)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 journal.Change
+		if args[2] != nil {
+			arg2 = args[2].(journal.Change)
+		}
+		var arg3 []journal.Change
+		if args[3] != nil {
+			arg3 = args[3].([]journal.Change)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalCodec_Decide_Call) Return(bytes []byte, err error) *MockJournalCodec_Decide_Call {
+	_c.Call.Return(bytes, err)
+	return _c
+}
+
+func (_c *MockJournalCodec_Decide_Call) RunAndReturn(run func(source []byte, mapRef string, decided journal.Change, changes []journal.Change) ([]byte, error)) *MockJournalCodec_Decide_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Parse provides a mock function for the type MockJournalCodec
 func (_mock *MockJournalCodec) Parse(data []byte) (journal.Document, error) {
 	ret := _mock.Called(data)

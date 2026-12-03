@@ -39,6 +39,74 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
 }
 
+// DecideMapChange provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) DecideMapChange(ctx context.Context, in exchange.DecideMapInput) (*exchange.DecideMapOutput, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DecideMapChange")
+	}
+
+	var r0 *exchange.DecideMapOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.DecideMapInput) (*exchange.DecideMapOutput, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, exchange.DecideMapInput) *exchange.DecideMapOutput); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.DecideMapOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, exchange.DecideMapInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_DecideMapChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DecideMapChange'
+type MockUsecase_DecideMapChange_Call struct {
+	*mock.Call
+}
+
+// DecideMapChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in exchange.DecideMapInput
+func (_e *MockUsecase_Expecter) DecideMapChange(ctx interface{}, in interface{}) *MockUsecase_DecideMapChange_Call {
+	return &MockUsecase_DecideMapChange_Call{Call: _e.mock.On("DecideMapChange", ctx, in)}
+}
+
+func (_c *MockUsecase_DecideMapChange_Call) Run(run func(ctx context.Context, in exchange.DecideMapInput)) *MockUsecase_DecideMapChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 exchange.DecideMapInput
+		if args[1] != nil {
+			arg1 = args[1].(exchange.DecideMapInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_DecideMapChange_Call) Return(decideMapOutput *exchange.DecideMapOutput, err error) *MockUsecase_DecideMapChange_Call {
+	_c.Call.Return(decideMapOutput, err)
+	return _c
+}
+
+func (_c *MockUsecase_DecideMapChange_Call) RunAndReturn(run func(ctx context.Context, in exchange.DecideMapInput) (*exchange.DecideMapOutput, error)) *MockUsecase_DecideMapChange_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // EditMap provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) EditMap(ctx context.Context, in exchange.EditMapInput) (*exchange.EditMapOutput, error) {
 	ret := _mock.Called(ctx, in)

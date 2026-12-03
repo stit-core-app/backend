@@ -138,6 +138,30 @@ func TestRepository(t *testing.T) {
 		clinic = got
 	})
 
+	t.Run("set decided writes the state and the decision of one change", func(t *testing.T) {
+		decided := clinic.Changes[3]
+		decided.State, decided.Decided = journal.StateRejected, &journal.Decision{N: 5, By: "Аналитик", At: "2026-12-02T12:00:00Z"}
+		require.NoError(t, tx.WithTx(ctx, func(txCtx context.Context) error { return repo.SetDecided(txCtx, clinic.ID, decided) }))
+		got, err := repo.Get(ctx, projectID, "clinic")
+		require.NoError(t, err)
+		require.Equal(t, decided, got.Changes[3])
+		require.Equal(t, clinic.Changes[:3], got.Changes[:3], "other changes stay")
+		undecided := decided
+		undecided.State, undecided.Decided = "", nil
+		require.NoError(t, repo.SetDecided(ctx, clinic.ID, undecided))
+		got, err = repo.Get(ctx, projectID, "clinic")
+		require.NoError(t, err)
+		require.Equal(t, undecided, got.Changes[3], "no state and no decision clear them")
+		require.ErrorContains(t, repo.SetDecided(ctx, "not-a-uuid", decided), "journal id")
+		broken := decided
+		broken.Decided = nil
+		require.ErrorContains(t, repo.SetDecided(ctx, clinic.ID, broken), "journal_changes_decided", "a decided state needs its decision")
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		require.ErrorIs(t, repo.SetDecided(canceled, clinic.ID, decided), context.Canceled)
+		require.NoError(t, repo.SetDecided(ctx, clinic.ID, clinic.Changes[3]))
+	})
+
 	t.Run("items the column cannot give back fail the read", func(t *testing.T) {
 		_, err := pg.DB(t).Exec(ctx, `UPDATE journal_changes SET items = '{"ref": 1}' WHERE n = 3`)
 		require.NoError(t, err)

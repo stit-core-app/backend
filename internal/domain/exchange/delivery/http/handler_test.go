@@ -161,9 +161,15 @@ func TestGetMap_OK(t *testing.T) {
 	uc := mocks.NewMockUsecase(t)
 	uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(&exchange.MapView{
 		Summary: clinic, Source: []byte("xpm: 4\n"), Tree: map[string]any{"xpm": 4, "map": map[string]any{"name": "Запись к врачу"}},
-		Order:   exchange.Order{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{}, Corridors: []string{}},
-		Pending: []exchange.Change{{N: 4, At: "2026-11-29T15:10:00+03:00", By: "агент", Action: "rename", State: "допущение", Refs: []string{"xpm:point:clinic/1"}}},
-		Locked:  []string{"xpm:point:clinic/1"},
+		Order: exchange.Order{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{}, Corridors: []string{}},
+		Pending: []exchange.Change{{
+			N: 4, At: "2026-11-29T15:10:00+03:00", By: "Врач", Action: "rename", State: "столкновение", Refs: []string{"xpm:point:clinic/1"},
+			Items: []exchange.PlacedItem{{
+				ChangeItem: exchange.ChangeItem{Ref: "xpm:point:clinic/1", Field: "name", Op: "изменение", Before: json.RawMessage(`"Хочу"`), After: json.RawMessage(`"Записаться"`)},
+				Current:    json.RawMessage(`"Записаться к врачу"`), Behind: &exchange.ChangeStamp{N: 3, By: "Аналитик", At: "2026-11-29T15:00:00+03:00"},
+			}},
+		}},
+		Locked: []string{"xpm:point:clinic/1"},
 	}, nil).Once()
 
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic")
@@ -171,7 +177,9 @@ func TestGetMap_OK(t *testing.T) {
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":`+clinicJS+`,"source":"xpm: 4\n","content":{"xpm":4,"map":{"name":"Запись к врачу"}},`+
 		`"order":{"stages":["appeal"],"channels":["web"],"nodes":["1"],"zones":[],"corridors":[]},`+
-		`"pending":[{"n":4,"at":"2026-11-29T15:10:00+03:00","by":"агент","action":"rename","state":"допущение","refs":["xpm:point:clinic/1"]}],`+
+		`"pending":[{"n":4,"at":"2026-11-29T15:10:00+03:00","by":"Врач","action":"rename","state":"столкновение","refs":["xpm:point:clinic/1"],`+
+		`"items":[{"ref":"xpm:point:clinic/1","field":"name","op":"изменение","before":"Хочу","after":"Записаться","current":"Записаться к врачу",`+
+		`"change":{"n":3,"by":"Аналитик","at":"2026-11-29T15:00:00+03:00"}}]}],`+
 		`"locked":["xpm:point:clinic/1"]}}`, resp.Body.String())
 }
 
@@ -220,16 +228,20 @@ func TestEditMap_OK(t *testing.T) {
 	uc.EXPECT().EditMap(mock.Anything, exchange.EditMapInput{
 		ProjectID: "p1", Slug: "clinic", Action: "add", Ref: "xpm:point:clinic", Value: json.RawMessage(`{"lane":"patient","name":"Звонок"}`),
 		Expected: 4, Seen: &seen, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b",
-	}).Return(&exchange.EditMapOutput{N: 5, Version: 7, Items: []exchange.ChangeItem{
-		{Ref: "xpm:lane:clinic/lab", Op: "перестановка", Before: json.RawMessage(`"doctor"`), After: json.RawMessage(`null`)},
-		{Ref: "xpm:point:clinic/18", Field: "note", Op: "удаление", Before: json.RawMessage(`"со слов"`)},
+	}).Return(&exchange.EditMapOutput{N: 5, Version: 7, Items: []exchange.PlacedItem{
+		{
+			ChangeItem: exchange.ChangeItem{Ref: "xpm:lane:clinic/lab", Op: "перестановка", Before: json.RawMessage(`"doctor"`), After: json.RawMessage(`null`)},
+			Current:    json.RawMessage(`null`), Behind: &exchange.ChangeStamp{N: 5, By: "Аналитик", At: "2026-12-01T09:31:00Z"},
+		},
+		{ChangeItem: exchange.ChangeItem{Ref: "xpm:point:clinic/18", Field: "note", Op: "удаление", Before: json.RawMessage(`"со слов"`)}},
 	}}, nil).Once()
 
 	resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes", strings.NewReader(editBody))
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
 	require.JSONEq(t, `{"data":{"n":5,"version":7,"state":null,"items":[`+
-		`{"ref":"xpm:lane:clinic/lab","op":"перестановка","before":"doctor","after":null},`+
+		`{"ref":"xpm:lane:clinic/lab","op":"перестановка","before":"doctor","after":null,"current":null,`+
+		`"change":{"n":5,"by":"Аналитик","at":"2026-12-01T09:31:00Z"}},`+
 		`{"ref":"xpm:point:clinic/18","field":"note","op":"удаление","before":"со слов"}]}}`, resp.Body.String())
 }
 
@@ -240,7 +252,7 @@ func TestEditMap_NoLoadNoValue(t *testing.T) {
 	uc.EXPECT().EditMap(mock.Anything, exchange.EditMapInput{
 		ProjectID: "p1", Slug: "clinic", Action: "remove", Ref: "xpm:point:clinic/18", Field: "note",
 		RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b",
-	}).Return(&exchange.EditMapOutput{N: 1, Version: 1, State: "допущение", Items: []exchange.ChangeItem{}}, nil).Once()
+	}).Return(&exchange.EditMapOutput{N: 1, Version: 1, State: "допущение", Items: []exchange.PlacedItem{}}, nil).Once()
 	body := `{"action":"remove","target":{"ref":"xpm:point:clinic/18","field":"note"},"expected_version":0,"seen_load":null,` +
 		`"request_id":"0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b"}`
 
@@ -262,7 +274,7 @@ func TestEditMap_Errors(t *testing.T) {
 		{exchange.ErrInvalidRequestID, http.StatusUnprocessableEntity, "EXCHANGE_INVALID_REQUEST_ID"},
 		{exchange.ErrRequestReused, http.StatusUnprocessableEntity, "EXCHANGE_REQUEST_ID_REUSED"},
 		{exchange.ErrElementNotFound, http.StatusNotFound, "EXCHANGE_ELEMENT_NOT_FOUND"},
-		{exchange.ErrStaleVersion, http.StatusConflict, "EXCHANGE_STALE_VERSION"},
+		{exchange.ErrVersionAhead, http.StatusConflict, "EXCHANGE_VERSION_AHEAD"},
 		{exchange.ErrElementLocked, http.StatusConflict, "EXCHANGE_ELEMENT_LOCKED"},
 		{exchange.ErrReadOnly, http.StatusConflict, "EXCHANGE_MAP_READ_ONLY"},
 		{exchange.ErrFilesDiverged, http.StatusConflict, "EXCHANGE_MAP_FILES_CHANGED"},
@@ -304,6 +316,76 @@ func TestEditMap_SchemaRefuses(t *testing.T) {
 		strings.Replace(editBody, `"expected_version":4`, `"expected_version":-1`, 1),
 	} {
 		resp := setup(t, mocks.NewMockUsecase(t)).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes", strings.NewReader(body))
+
+		handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
+	}
+}
+
+const decideBody = `{"decision":"confirm","seen_load":"2026-12-01T09:30:00.123456Z","request_id":"0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0c"}`
+
+// Разбор: номер из пути и тело — вход usecase как есть; ответ — правка разбора с местами на карте и разобранное
+// столкновение.
+func TestDecideMapChange_OK(t *testing.T) {
+	t.Parallel()
+	uc := mocks.NewMockUsecase(t)
+	seen := time.Date(2026, 12, 1, 9, 30, 0, 123456000, time.UTC)
+	uc.EXPECT().DecideMapChange(mock.Anything, exchange.DecideMapInput{
+		ProjectID: "p1", Slug: "clinic", N: 3, Decision: "confirm", Seen: &seen, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0c",
+	}).Return(&exchange.DecideMapOutput{Change: exchange.EditMapOutput{N: 4, Version: 4, Items: []exchange.PlacedItem{{
+		ChangeItem: exchange.ChangeItem{Ref: "xpm:point:clinic/1", Field: "name", Op: "изменение", Before: json.RawMessage(`"Записаться"`), After: json.RawMessage(`"Записаться к врачу"`)},
+		Current:    json.RawMessage(`"Записаться к врачу"`), Behind: &exchange.ChangeStamp{N: 4, By: "Аналитик", At: "2026-12-01T09:31:00Z"},
+	}}}, Decided: 3, State: "подтверждено"}, nil).Once()
+
+	resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes/3/decision", strings.NewReader(decideBody))
+
+	handlertest.AssertStatus(t, resp, http.StatusOK)
+	require.JSONEq(t, `{"data":{"n":4,"version":4,"state":null,"items":[{"ref":"xpm:point:clinic/1","field":"name","op":"изменение",`+
+		`"before":"Записаться","after":"Записаться к врачу","current":"Записаться к врачу","change":{"n":4,"by":"Аналитик","at":"2026-12-01T09:31:00Z"}}],`+
+		`"decided":{"n":3,"state":"подтверждено"}}}`, resp.Body.String())
+}
+
+// Отказы разбора — коды контракта со статусами.
+func TestDecideMapChange_Errors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{exchange.ErrAgentCannotDecide, http.StatusForbidden, "EXCHANGE_AGENT_CANNOT_DECIDE"},
+		{exchange.ErrChangeNotFound, http.StatusNotFound, "EXCHANGE_CHANGE_NOT_FOUND"},
+		{exchange.ErrChangeDecided, http.StatusConflict, "EXCHANGE_CHANGE_DECIDED"},
+		{exchange.ErrChangeNotPending, http.StatusConflict, "EXCHANGE_CHANGE_NOT_PENDING"},
+		{exchange.ErrElementLocked, http.StatusConflict, "EXCHANGE_ELEMENT_LOCKED"},
+		{exchange.ErrRequestReused, http.StatusUnprocessableEntity, "EXCHANGE_REQUEST_ID_REUSED"},
+		{exchange.ErrStaleView, http.StatusConflict, "EXCHANGE_MAP_VIEW_STALE"},
+		{exchange.ErrEditCheckFailed, http.StatusUnprocessableEntity, "EXCHANGE_EDIT_CHECK_FAILED"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.code, func(t *testing.T) {
+			t.Parallel()
+			uc := mocks.NewMockUsecase(t)
+			uc.EXPECT().DecideMapChange(mock.Anything, mock.Anything).Return(nil, tc.err).Once()
+
+			resp := setup(t, uc).PostCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic/changes/3/decision", strings.NewReader(decideBody))
+
+			handlertest.AssertAPIError(t, resp, tc.status, tc.code)
+		})
+	}
+}
+
+// Тело или путь не по схеме — 422 до usecase: решения нет в словаре, ключ запроса не UUID, нет отметки загрузки,
+// номер не больше нуля.
+func TestDecideMapChange_SchemaRefuses(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ path, body string }{
+		{"/api/projects/p1/maps/clinic/changes/3/decision", strings.Replace(decideBody, `"confirm"`, `"undo"`, 1)},
+		{"/api/projects/p1/maps/clinic/changes/3/decision", strings.Replace(decideBody, `"0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0c"`, `"r1"`, 1)},
+		{"/api/projects/p1/maps/clinic/changes/3/decision", strings.Replace(decideBody, `"seen_load":"2026-12-01T09:30:00.123456Z",`, ``, 1)},
+		{"/api/projects/p1/maps/clinic/changes/0/decision", decideBody},
+	}
+	for _, tc := range tests {
+		resp := setup(t, mocks.NewMockUsecase(t)).PostCtx(identitytest.Admin("a1"), tc.path, strings.NewReader(tc.body))
 
 		handlertest.AssertStatus(t, resp, http.StatusUnprocessableEntity)
 	}

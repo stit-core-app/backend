@@ -86,12 +86,14 @@ func (s Selection) matches(c Change) bool {
 	return (len(s.States) == 0 || slices.Contains(s.States, c.State)) && (s.Ref == "" || slices.Contains(c.Refs, s.Ref))
 }
 
-// priorState — какой правка была до разбора: правку агента разбирают из допущения, правку человека — из столкновения
-// (файл правок этого пока не пишет); у неразобранной — пусто.
+// priorState — какой правка была до разбора: по decided.from, если файл правок его пишет; без него — по автору: правку
+// агента разбирают из допущения, правку человека — из столкновения; у неразобранной — пусто.
 func priorState(c Change) string {
 	switch {
 	case c.Decided == nil:
 		return ""
+	case c.Decided.From != "":
+		return c.Decided.From
 	case c.By == agentAuthor:
 		return StateAssumed
 	}

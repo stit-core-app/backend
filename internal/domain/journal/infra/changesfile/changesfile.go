@@ -52,7 +52,7 @@ func (Codec) Parse(data []byte) (journal.Document, error) {
 		}
 		ch := journal.Change{N: c.N, At: c.At, By: c.By, Action: c.Action, Refs: refs, Items: items, State: c.State}
 		if c.Decided != nil {
-			ch.Decided = &journal.Decision{N: c.Decided.N, By: c.Decided.By, At: c.Decided.At}
+			ch.Decided = &journal.Decision{N: c.Decided.N, By: c.Decided.By, At: c.Decided.At, From: c.Decided.From}
 		}
 		doc.Changes = append(doc.Changes, ch)
 	}
@@ -90,9 +90,10 @@ type change struct {
 }
 
 type decision struct {
-	By string `yaml:"by"`
-	At string `yaml:"at"`
-	N  int    `yaml:"n"`
+	By   string `yaml:"by"`
+	At   string `yaml:"at"`
+	N    int    `yaml:"n"`
+	From string `yaml:"from"`
 }
 
 // item — элемент правки: before и after — любое значение схемы слоя, узел нужен, чтобы отличить null от отсутствия.

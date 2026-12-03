@@ -6,6 +6,7 @@ package mocks
 
 import (
 	"context"
+	"encoding/json"
 
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	mock "github.com/stretchr/testify/mock"
@@ -256,6 +257,86 @@ func (_c *MockMapReader_Refs_Call) Return(strings []string, err error) *MockMapR
 }
 
 func (_c *MockMapReader_Refs_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) ([]string, error)) *MockMapReader_Refs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Values provides a mock function for the type MockMapReader
+func (_mock *MockMapReader) Values(ctx context.Context, projectID string, slug string, items []exchange.ChangeItem) ([]json.RawMessage, error) {
+	ret := _mock.Called(ctx, projectID, slug, items)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Values")
+	}
+
+	var r0 []json.RawMessage
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []exchange.ChangeItem) ([]json.RawMessage, error)); ok {
+		return returnFunc(ctx, projectID, slug, items)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []exchange.ChangeItem) []json.RawMessage); ok {
+		r0 = returnFunc(ctx, projectID, slug, items)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]json.RawMessage)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []exchange.ChangeItem) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, items)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMapReader_Values_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Values'
+type MockMapReader_Values_Call struct {
+	*mock.Call
+}
+
+// Values is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - items []exchange.ChangeItem
+func (_e *MockMapReader_Expecter) Values(ctx interface{}, projectID interface{}, slug interface{}, items interface{}) *MockMapReader_Values_Call {
+	return &MockMapReader_Values_Call{Call: _e.mock.On("Values", ctx, projectID, slug, items)}
+}
+
+func (_c *MockMapReader_Values_Call) Run(run func(ctx context.Context, projectID string, slug string, items []exchange.ChangeItem)) *MockMapReader_Values_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []exchange.ChangeItem
+		if args[3] != nil {
+			arg3 = args[3].([]exchange.ChangeItem)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMapReader_Values_Call) Return(rawMessages []json.RawMessage, err error) *MockMapReader_Values_Call {
+	_c.Call.Return(rawMessages, err)
+	return _c
+}
+
+func (_c *MockMapReader_Values_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, items []exchange.ChangeItem) ([]json.RawMessage, error)) *MockMapReader_Values_Call {
 	_c.Call.Return(run)
 	return _c
 }

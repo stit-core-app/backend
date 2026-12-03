@@ -112,9 +112,6 @@ def test_edit_map(admin: Api) -> None:
     again = admin.expect("POST", f"{path}/changes", json=change, expected=200).json()["data"]
     assert again == done
 
-    stale = {**change, "request_id": str(uuid.uuid4())}
-    refused = admin.expect("POST", f"{path}/changes", json=stale, expected=409).json()
-    assert refused["code"] == "EXCHANGE_STALE_VERSION"
     blind = {
         **change,
         "expected_version": done["version"],
@@ -155,6 +152,31 @@ def test_edit_map(admin: Api) -> None:
     assert after["folder"]["sync"] == "ok"
     written = [datetime.fromisoformat(f["written_at"]) for f in (edited["folder"], after["folder"])]
     assert written[1] >= written[0]
+
+    # Правка с вида до переименования в том же поле — столкновение: карта не меняется до разбора.
+    late = {**rename, "value": "Звонок врачу", "request_id": str(uuid.uuid4())}
+    collided = admin.expect("POST", f"{path}/changes", json=late, expected=200).json()["data"]
+    assert collided["state"] == "столкновение"
+    assert collided["version"] == renamed["version"] + 1
+    [seen] = collided["items"]
+    assert (seen["after"], seen["current"]) == ("Звонок врачу", "Звонок в клинику")
+    assert seen["change"]["n"] == renamed["n"]
+    held = admin.expect("GET", path, expected=200).json()["data"]
+    assert [c["n"] for c in held["pending"]] == [collided["n"]]
+    assert "Звонок в клинику" in held["source"]
+    decision = {
+        "decision": "confirm",
+        "seen_load": view["folder"]["loaded"]["at"],
+        "request_id": str(uuid.uuid4()),
+    }
+    decided = admin.expect(
+        "POST", f"{path}/changes/{collided['n']}/decision", json=decision, expected=200
+    ).json()["data"]
+    assert decided["decided"] == {"n": collided["n"], "state": "подтверждено"}
+    assert decided["version"] == collided["version"] + 1
+    final = admin.expect("GET", path, expected=200).json()["data"]
+    assert "Звонок врачу" in final["source"]
+    assert final["pending"] == []
 
 
 @pytest.mark.e2e
@@ -244,7 +266,9 @@ def test_map_changes(admin: Api) -> None:
     [own] = data["changes"]
     signed = admin.me().name
     assert (own["n"], own["by"], own["action"], own["state"]) == (done["n"], signed, "add", None)
-    assert own["items"] == done["items"]
+    placed = ("current", "change")
+    stored = [{k: v for k, v in it.items() if k not in placed} for it in done["items"]]
+    assert own["items"] == stored, "the list keeps what the change wrote, the answer adds the place"
     assert own["decides"] == [] and "decided" not in own
     assert (listed["page"], listed["size"]) == (1, 20)
 

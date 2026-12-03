@@ -15,6 +15,8 @@ type JournalRepository interface {
 	// Append дописывает правки changes и файл правок журнала в транзакции вызывающего; requestID — ключ запроса
 	// последней из них, пусто — без ключа, hash — отпечаток тела запроса.
 	Append(ctx context.Context, j *Journal, changes []Change, requestID, hash string) error
+	// SetDecided пишет статус и разбор правки c журнала journalID в транзакции вызывающего.
+	SetDecided(ctx context.Context, journalID string, c Change) error
 	// Heads — журналы карт slugs проекта без правок по slug; неразобранные — правки в состояниях pending. Журналов,
 	// которых нет в базе, в ответе нет.
 	Heads(ctx context.Context, projectID string, slugs, pending []string) (map[string]Head, error)
@@ -29,4 +31,7 @@ type JournalCodec interface {
 	// правок — последний ключ файла, иначе файл переписывается в виде писателя файлов слоя; source nil — файла нет.
 	// Файл не по схеме — ошибки Parse.
 	Append(source []byte, mapRef string, changes []Change) ([]byte, error)
+	// Decide — файл правок карты mapRef после разбора: у правки decided — её статус и разбор, правки changes — в конце.
+	// Файл не по схеме — ошибки Parse.
+	Decide(source []byte, mapRef string, decided Change, changes []Change) ([]byte, error)
 }

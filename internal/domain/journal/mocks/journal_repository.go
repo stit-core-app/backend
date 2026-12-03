@@ -475,3 +475,66 @@ func (_c *MockJournalRepository_Save_Call) RunAndReturn(run func(ctx context.Con
 	_c.Call.Return(run)
 	return _c
 }
+
+// SetDecided provides a mock function for the type MockJournalRepository
+func (_mock *MockJournalRepository) SetDecided(ctx context.Context, journalID string, c journal.Change) error {
+	ret := _mock.Called(ctx, journalID, c)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetDecided")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, journal.Change) error); ok {
+		r0 = returnFunc(ctx, journalID, c)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockJournalRepository_SetDecided_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetDecided'
+type MockJournalRepository_SetDecided_Call struct {
+	*mock.Call
+}
+
+// SetDecided is a helper method to define mock.On call
+//   - ctx context.Context
+//   - journalID string
+//   - c journal.Change
+func (_e *MockJournalRepository_Expecter) SetDecided(ctx interface{}, journalID interface{}, c interface{}) *MockJournalRepository_SetDecided_Call {
+	return &MockJournalRepository_SetDecided_Call{Call: _e.mock.On("SetDecided", ctx, journalID, c)}
+}
+
+func (_c *MockJournalRepository_SetDecided_Call) Run(run func(ctx context.Context, journalID string, c journal.Change)) *MockJournalRepository_SetDecided_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 journal.Change
+		if args[2] != nil {
+			arg2 = args[2].(journal.Change)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJournalRepository_SetDecided_Call) Return(err error) *MockJournalRepository_SetDecided_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockJournalRepository_SetDecided_Call) RunAndReturn(run func(ctx context.Context, journalID string, c journal.Change) error) *MockJournalRepository_SetDecided_Call {
+	_c.Call.Return(run)
+	return _c
+}
