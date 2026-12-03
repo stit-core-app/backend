@@ -158,7 +158,7 @@ func TestLoadProject_Database(t *testing.T) {
 	tx := pg.Transactor(t)
 	projects, folders := projectpg.NewRepository(pg.DB(t)), projectpg.NewMapFolderRepository(pg.DB(t))
 	maps, journals := xpmpg.NewRepository(pg.DB(t)), journalpg.NewRepository(pg.DB(t))
-	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 	fork := &memoryFork{files: map[string][]byte{
 		"docs/xpm/clinic/map.yaml":         append(append([]byte{}, clinic...), "colors: []\n"...),

@@ -699,7 +699,7 @@ def _pattern_hint(pattern: str, inst) -> str:
         return (f"«{inst}» — не адрес: сущность карты — <код>:<вид>:<карта>/<id>, карта целиком — <код>:map:<карта>, "
                 "запись слоя — <слой>:<вид>:<slug>")
     if pattern == d["mapAddress"]["pattern"]:
-        return f"«{inst}» — не адрес карты: <код>:map:<карта>, например xpm:map:clinic"
+        return f"«{inst}» — не адрес карты: <код>:map:<карта>, например xpm:map:zapis-k-vrachu"
     if pattern == d["at"]["pattern"]:
         return f"«{inst}» — не дата и время: ГГГГ-ММ-ДДTчч:мм:сс с поясом (Z или +03:00), строкой в кавычках"
     if pattern == d["field"]["pattern"]:
@@ -845,7 +845,7 @@ def as_element(v) -> Element:
 @dataclass
 class Index:
     """Индекс слоя одной карты или разбора — то, что утилита метода передаёт проверке."""
-    map: str = None               # адрес карты: xpm:map:clinic; None — имя карты утилите неизвестно
+    map: str = None               # адрес карты: xpm:map:zapis-k-vrachu; None — имя карты утилите неизвестно
     status: str = None            # статус карты или разбора целиком: draft · stable
     elements: dict = None         # адрес элемента → Element; None — элементы не сверяются
     links: frozenset = None       # записи других слоёв и методов, на которые карта ссылается; None — из файла слоя

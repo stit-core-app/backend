@@ -303,6 +303,7 @@ type table struct {
 type tableRow struct {
 	Cells   []string `yaml:"cells"`
 	To      *string  `yaml:"to"`
+	Label   *string  `yaml:"label"`
 	Verdict *string  `yaml:"verdict"`
 }
 

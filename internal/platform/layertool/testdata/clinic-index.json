@@ -1,10 +1,10 @@
 {
- "docs/xpm/clinic": {
+ "docs/xpm/zapis-k-vrachu": {
   "map.yaml": {
-   "map": "xpm:map:clinic",
+   "map": "xpm:map:zapis-k-vrachu",
    "status": "draft",
    "elements": {
-    "xpm:map:clinic": {
+    "xpm:map:zapis-k-vrachu": {
      "kind": "map",
      "fields": [
       "name",
@@ -24,7 +24,7 @@
      ],
      "status": "draft"
     },
-    "xpm:lane:clinic/patient": {
+    "xpm:lane:zapis-k-vrachu/patient": {
      "kind": "lane",
      "fields": [
       "id",
@@ -37,7 +37,7 @@
       "rows"
      ]
     },
-    "xpm:lane:clinic/admin": {
+    "xpm:lane:zapis-k-vrachu/admin": {
      "kind": "lane",
      "fields": [
       "id",
@@ -50,7 +50,7 @@
       "rows"
      ]
     },
-    "xpm:lane:clinic/doctor": {
+    "xpm:lane:zapis-k-vrachu/doctor": {
      "kind": "lane",
      "fields": [
       "id",
@@ -63,7 +63,7 @@
       "rows"
      ]
     },
-    "xpm:lane:clinic/lab": {
+    "xpm:lane:zapis-k-vrachu/lab": {
      "kind": "lane",
      "fields": [
       "id",
@@ -76,7 +76,7 @@
       "rows"
      ]
     },
-    "xpm:stage:clinic/appeal": {
+    "xpm:stage:zapis-k-vrachu/appeal": {
      "kind": "stage",
      "fields": [
       "id",
@@ -84,7 +84,7 @@
       "from"
      ]
     },
-    "xpm:stage:clinic/booking": {
+    "xpm:stage:zapis-k-vrachu/booking": {
      "kind": "stage",
      "fields": [
       "id",
@@ -92,7 +92,7 @@
       "from"
      ]
     },
-    "xpm:stage:clinic/waiting": {
+    "xpm:stage:zapis-k-vrachu/waiting": {
      "kind": "stage",
      "fields": [
       "id",
@@ -100,7 +100,7 @@
       "from"
      ]
     },
-    "xpm:stage:clinic/visit": {
+    "xpm:stage:zapis-k-vrachu/visit": {
      "kind": "stage",
      "fields": [
       "id",
@@ -108,7 +108,7 @@
       "from"
      ]
     },
-    "xpm:stage:clinic/tests": {
+    "xpm:stage:zapis-k-vrachu/tests": {
      "kind": "stage",
      "fields": [
       "id",
@@ -116,7 +116,7 @@
       "from"
      ]
     },
-    "xpm:channel:clinic/site": {
+    "xpm:channel:zapis-k-vrachu/site": {
      "kind": "channel",
      "fields": [
       "id",
@@ -125,7 +125,7 @@
       "note"
      ]
     },
-    "xpm:channel:clinic/phone": {
+    "xpm:channel:zapis-k-vrachu/phone": {
      "kind": "channel",
      "fields": [
       "id",
@@ -134,7 +134,7 @@
       "note"
      ]
     },
-    "xpm:channel:clinic/office": {
+    "xpm:channel:zapis-k-vrachu/office": {
      "kind": "channel",
      "fields": [
       "id",
@@ -143,7 +143,7 @@
       "note"
      ]
     },
-    "xpm:channel:clinic/sms": {
+    "xpm:channel:zapis-k-vrachu/sms": {
      "kind": "channel",
      "fields": [
       "id",
@@ -152,7 +152,7 @@
       "note"
      ]
     },
-    "xpm:channel:clinic/courier": {
+    "xpm:channel:zapis-k-vrachu/courier": {
      "kind": "channel",
      "fields": [
       "id",
@@ -161,7 +161,7 @@
       "note"
      ]
     },
-    "xpm:channel:clinic/email": {
+    "xpm:channel:zapis-k-vrachu/email": {
      "kind": "channel",
      "fields": [
       "id",
@@ -170,7 +170,34 @@
       "note"
      ]
     },
-    "xpm:event:clinic/С1": {
+    "xpm:channel:zapis-k-vrachu/mis": {
+     "kind": "channel",
+     "fields": [
+      "id",
+      "name",
+      "refs",
+      "note"
+     ]
+    },
+    "xpm:channel:zapis-k-vrachu/lis": {
+     "kind": "channel",
+     "fields": [
+      "id",
+      "name",
+      "refs",
+      "note"
+     ]
+    },
+    "xpm:channel:zapis-k-vrachu/inperson": {
+     "kind": "channel",
+     "fields": [
+      "id",
+      "name",
+      "refs",
+      "note"
+     ]
+    },
+    "xpm:event:zapis-k-vrachu/С1": {
      "kind": "event",
      "fields": [
       "id",
@@ -208,7 +235,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/1": {
+    "xpm:point:zapis-k-vrachu/1": {
      "kind": "point",
      "fields": [
       "id",
@@ -246,7 +273,7 @@
       "attach"
      ]
     },
-    "xpm:trigger:clinic/Т1": {
+    "xpm:trigger:zapis-k-vrachu/Т1": {
      "kind": "trigger",
      "fields": [
       "id",
@@ -284,7 +311,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/2": {
+    "xpm:point:zapis-k-vrachu/2": {
      "kind": "point",
      "fields": [
       "id",
@@ -322,7 +349,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/3": {
+    "xpm:point:zapis-k-vrachu/3": {
      "kind": "point",
      "fields": [
       "id",
@@ -360,7 +387,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/4": {
+    "xpm:point:zapis-k-vrachu/4": {
      "kind": "point",
      "fields": [
       "id",
@@ -398,7 +425,7 @@
       "attach"
      ]
     },
-    "xpm:trigger:clinic/Т2": {
+    "xpm:trigger:zapis-k-vrachu/Т2": {
      "kind": "trigger",
      "fields": [
       "id",
@@ -436,7 +463,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/5": {
+    "xpm:point:zapis-k-vrachu/5": {
      "kind": "point",
      "fields": [
       "id",
@@ -474,7 +501,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/6": {
+    "xpm:point:zapis-k-vrachu/6": {
      "kind": "point",
      "fields": [
       "id",
@@ -512,7 +539,7 @@
       "attach"
      ]
     },
-    "xpm:event:clinic/С2": {
+    "xpm:event:zapis-k-vrachu/С2": {
      "kind": "event",
      "fields": [
       "id",
@@ -550,7 +577,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/7": {
+    "xpm:point:zapis-k-vrachu/7": {
      "kind": "point",
      "fields": [
       "id",
@@ -588,7 +615,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/7.1": {
+    "xpm:point:zapis-k-vrachu/7.1": {
      "kind": "point",
      "fields": [
       "id",
@@ -626,7 +653,7 @@
       "attach"
      ]
     },
-    "xpm:event:clinic/С3": {
+    "xpm:event:zapis-k-vrachu/С3": {
      "kind": "event",
      "fields": [
       "id",
@@ -664,7 +691,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/8": {
+    "xpm:point:zapis-k-vrachu/8": {
      "kind": "point",
      "fields": [
       "id",
@@ -702,7 +729,7 @@
       "attach"
      ]
     },
-    "xpm:event:clinic/С4": {
+    "xpm:event:zapis-k-vrachu/С4": {
      "kind": "event",
      "fields": [
       "id",
@@ -740,7 +767,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/9": {
+    "xpm:point:zapis-k-vrachu/9": {
      "kind": "point",
      "fields": [
       "id",
@@ -778,7 +805,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/9.1": {
+    "xpm:point:zapis-k-vrachu/9.1": {
      "kind": "point",
      "fields": [
       "id",
@@ -816,7 +843,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/10": {
+    "xpm:point:zapis-k-vrachu/10": {
      "kind": "point",
      "fields": [
       "id",
@@ -854,7 +881,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/10.1": {
+    "xpm:point:zapis-k-vrachu/10.1": {
      "kind": "point",
      "fields": [
       "id",
@@ -892,7 +919,7 @@
       "attach"
      ]
     },
-    "xpm:trigger:clinic/Т3": {
+    "xpm:trigger:zapis-k-vrachu/Т3": {
      "kind": "trigger",
      "fields": [
       "id",
@@ -930,7 +957,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/11": {
+    "xpm:point:zapis-k-vrachu/11": {
      "kind": "point",
      "fields": [
       "id",
@@ -968,7 +995,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/11.1": {
+    "xpm:point:zapis-k-vrachu/11.1": {
      "kind": "point",
      "fields": [
       "id",
@@ -1006,7 +1033,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/12.1": {
+    "xpm:point:zapis-k-vrachu/12.1": {
      "kind": "point",
      "fields": [
       "id",
@@ -1044,7 +1071,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/12": {
+    "xpm:point:zapis-k-vrachu/12": {
      "kind": "point",
      "fields": [
       "id",
@@ -1082,7 +1109,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/13": {
+    "xpm:point:zapis-k-vrachu/13": {
      "kind": "point",
      "fields": [
       "id",
@@ -1120,7 +1147,7 @@
       "attach"
      ]
     },
-    "xpm:event:clinic/С5": {
+    "xpm:event:zapis-k-vrachu/С5": {
      "kind": "event",
      "fields": [
       "id",
@@ -1158,7 +1185,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/13.1": {
+    "xpm:point:zapis-k-vrachu/13.1": {
      "kind": "point",
      "fields": [
       "id",
@@ -1196,7 +1223,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/14": {
+    "xpm:point:zapis-k-vrachu/14": {
      "kind": "point",
      "fields": [
       "id",
@@ -1234,7 +1261,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/15": {
+    "xpm:point:zapis-k-vrachu/15": {
      "kind": "point",
      "fields": [
       "id",
@@ -1272,7 +1299,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/16": {
+    "xpm:point:zapis-k-vrachu/16": {
      "kind": "point",
      "fields": [
       "id",
@@ -1310,7 +1337,7 @@
       "attach"
      ]
     },
-    "xpm:point:clinic/17": {
+    "xpm:point:zapis-k-vrachu/17": {
      "kind": "point",
      "fields": [
       "id",
@@ -1348,7 +1375,7 @@
       "attach"
      ]
     },
-    "xpm:event:clinic/С6": {
+    "xpm:event:zapis-k-vrachu/С6": {
      "kind": "event",
      "fields": [
       "id",
@@ -1386,7 +1413,7 @@
       "attach"
      ]
     },
-    "xpm:zone:clinic/z1": {
+    "xpm:zone:zapis-k-vrachu/z1": {
      "kind": "zone",
      "fields": [
       "id",
@@ -1397,7 +1424,7 @@
       "note"
      ]
     },
-    "xpm:zone:clinic/z2": {
+    "xpm:zone:zapis-k-vrachu/z2": {
      "kind": "zone",
      "fields": [
       "id",
@@ -1408,7 +1435,7 @@
       "note"
      ]
     },
-    "xpm:corridor:clinic/k1": {
+    "xpm:corridor:zapis-k-vrachu/k1": {
      "kind": "corridor",
      "fields": [
       "id",
@@ -1418,7 +1445,7 @@
       "note"
      ]
     },
-    "xpm:prep:clinic": {
+    "xpm:prep:zapis-k-vrachu": {
      "kind": "prep",
      "fields": [
       "xpm-prep",

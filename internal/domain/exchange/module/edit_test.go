@@ -83,7 +83,7 @@ func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	db, tx := pgkit.NewDB(pool), pgkit.NewPoolTransactor(pool)
 	projects, folders := projectpg.NewRepository(db), projectpg.NewMapFolderRepository(db)
 	maps, journals, users := xpmpg.NewRepository(db), journalpg.NewRepository(db), userpg.NewRepository(db)
-	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 	fork := &memoryFork{files: map[string][]byte{"docs/xpm/clinic/map.yaml": clinic}}
 	for _, f := range extra {
@@ -111,6 +111,48 @@ func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	_, err = uc.LoadProject(ctx, acme.ID)
 	require.NoError(t, err)
 	return &editDB{pool: pool, uc: uc, fork: fork, acme: acme, analyst: analyst.ID, at: at, maps: maps, journals: journals, folders: folders}
+}
+
+// Правка таблицы решений из кабинета, который подписей веток не знает, их не стирает: та же таблица без label и с
+// другой ячейкой встаёт с подписями карты — в карте базы и в файле форка.
+func TestEditMap_TableKeepsLabels(t *testing.T) {
+	t.Parallel()
+	db := newEditDB(t)
+	table := `{"columns":["Анализы","Оплата"],"rows":[{"cells":["не нужны","—"],"to":"17"},` +
+		`{"cells":["нужны","по полису ОМС"],"to":"12.1"},{"cells":["нужны","за деньги"],"to":"11"}]}`
+
+	_, err := db.uc.EditMap(identitytest.Admin(db.analyst), exchange.EditMapInput{
+		ProjectID: db.acme.ID, Slug: "clinic", Action: xpm.ActionEdit, Ref: "xpm:trigger:clinic/Т3", Field: "table",
+		Value: json.RawMessage(table), Seen: &db.at, RequestID: "0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9b01",
+	})
+
+	require.NoError(t, err)
+	want := []any{
+		map[string]any{"cells": []any{"не нужны", "—"}, "to": "17", "label": "Нет"},
+		map[string]any{"cells": []any{"нужны", "по полису ОМС"}, "to": "12.1", "label": "По ОМС"},
+		map[string]any{"cells": []any{"нужны", "за деньги"}, "to": "11", "label": "Платно"},
+	}
+	m, err := db.maps.Get(context.Background(), db.acme.ID, "clinic")
+	require.NoError(t, err)
+	require.Equal(t, want, decisionRows(t, m.Source, "Т3"))
+	db.fork.mu.Lock()
+	file := db.fork.files["docs/xpm/clinic/map.yaml"]
+	db.fork.mu.Unlock()
+	require.Equal(t, want, decisionRows(t, file, "Т3"), "the file of the fork")
+}
+
+// decisionRows — строки таблицы решений узла id в файле карты.
+func decisionRows(t *testing.T, source []byte, id string) []any {
+	t.Helper()
+	tree, err := mapfile.New().Tree(source)
+	require.NoError(t, err)
+	for _, n := range tree["nodes"].([]any) {
+		if node := n.(map[string]any); node["id"] == id {
+			return node["table"].(map[string]any)["rows"].([]any)
+		}
+	}
+	require.Failf(t, "no node", "%s", id)
+	return nil
 }
 
 // Правка на базе: карта, начатая файлами, получает перенос с отметкой загрузки и правку с именем учётной записи; повтор

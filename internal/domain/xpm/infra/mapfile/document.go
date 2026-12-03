@@ -14,7 +14,8 @@ var notFor = map[string][]string{
 }
 
 // misplaced — поля узлов не своего вида, как их запрещает схема: у ключевой точки нет роли вехи и пристыковки, у
-// триггера — условия и контроля, у события — таблицы; строка таблицы точки — без перехода, триггера — без вердикта.
+// триггера — условия и контроля, у события — таблицы; строка таблицы точки — без перехода и подписи ветки, триггера —
+// без вердикта.
 func (f *file) misplaced() []string {
 	var out []string
 	for _, n := range f.Nodes {
@@ -29,8 +30,8 @@ func (f *file) misplaced() []string {
 			}
 		}
 		for _, r := range tableRows(n) {
-			if n.Type == "point" && r.To != nil || n.Type == "trigger" && r.Verdict != nil {
-				out = append(out, fmt.Sprintf("%s %s: table row with to or verdict", n.Type, n.ID))
+			if n.Type == "point" && (r.To != nil || r.Label != nil) || n.Type == "trigger" && r.Verdict != nil {
+				out = append(out, fmt.Sprintf("%s %s: table row with to, label or verdict", n.Type, n.ID))
 			}
 		}
 	}

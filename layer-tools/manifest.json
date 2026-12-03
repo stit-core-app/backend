@@ -1,7 +1,7 @@
 {
   "template": "business-strategy-template",
-  "tag": "v2.1.3",
-  "commit": "5725b65f7ffa4aafbf531f2ef9fd110881b0c04d",
+  "tag": "v2.6.0",
+  "commit": "8d108c0bba679e16b232dd1b5f40cd70329432ff",
   "formats": {
     "xpm": {
       "version": 4,
@@ -14,7 +14,13 @@
         "v2.1.0": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
         "v2.1.1": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
         "v2.1.2": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
-        "v2.1.3": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272"
+        "v2.1.3": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+        "v2.2.0": "1a110b7712f611bca2f41237b7763a680a5eb0514c0fc5858fd11dd5c9d25137",
+        "v2.3.0": "a38e12176fb169551ff54ddfcb1c72d2b21076dea5ce11785aee1e630ed0db7c",
+        "v2.4.0": "a38e12176fb169551ff54ddfcb1c72d2b21076dea5ce11785aee1e630ed0db7c",
+        "v2.5.0": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997",
+        "v2.5.1": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997",
+        "v2.6.0": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997"
       }
     },
     "xpm-prep": {
@@ -28,7 +34,13 @@
         "v2.1.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
         "v2.1.1": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
         "v2.1.2": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
-        "v2.1.3": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39"
+        "v2.1.3": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.2.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.3.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.4.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.5.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.5.1": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.6.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39"
       }
     },
     "context": {
@@ -42,27 +54,39 @@
         "v2.1.0": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
         "v2.1.1": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
         "v2.1.2": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
-        "v2.1.3": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97"
+        "v2.1.3": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.2.0": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.3.0": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.4.0": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
+        "v2.5.0": "275e1a356558f585ea8d9a14e4e0fac2a062d616355401f82f72d48e79a43838",
+        "v2.5.1": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047",
+        "v2.6.0": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047"
       }
     }
   },
   "files": {
-    "method-context/schemas/context.schema.json": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
-    "method-context/scripts/context.py": "56cd58c7b315c13708b873bc10e134c898e14625f5a51ae876f50165d1a86d80",
-    "xpm-deep-dive/examples/clinic/map.md": "4e650b2bd2272159d72ccca1a3e31b2b7215f115a4df395a72e15d83315675ee",
-    "xpm-deep-dive/examples/clinic/map.yaml": "bdb859e60c258e2c9854763ede7459d2770faa5ca0e2f65140599d7e40ef2235",
-    "xpm-deep-dive/examples/clinic/prep.yaml": "c2d67ae6e8084dbb9f9619f2541fc20970fffaf09887ce0179f0792260ed22c5",
-    "xpm-deep-dive/schemas/map.schema.json": "128ef2d43550616ba56eef82d7d35f18bef049d9b36065a02556d5952d872272",
+    "method-context/schemas/context.schema.json": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047",
+    "method-context/scripts/context.py": "c8b69dacd01b49e07d7ba8aa65b6ba525e1d244e2bf043e3ca7cedbc6c1ebff6",
+    "xpm-deep-dive/examples/clinic/dozvon-v-kliniku/map.md": "711b7906465fc8306a5d08b2424cb4278ed06741c93a7cff9c6105ccc0b33d5a",
+    "xpm-deep-dive/examples/clinic/dozvon-v-kliniku/map.yaml": "0de9047e22a70cce7dbe810403e5910e6c6002bf3d9634b7a38bed662fd042b3",
+    "xpm-deep-dive/examples/clinic/zabor-biomateriala/map.md": "95e91a047988635c2d868a43fad2a58d8cff6dc8a7cce65be4a6875b244a6b82",
+    "xpm-deep-dive/examples/clinic/zabor-biomateriala/map.yaml": "ed0b7504da42726f4a6c6454987da634a2edb0db1c9e3b5ddf3db460614d95f4",
+    "xpm-deep-dive/examples/clinic/zapis-k-vrachu/map.md": "66225926a078853a4e8727f1228edf4fc60da3f00428fdcde0475d6813338cd3",
+    "xpm-deep-dive/examples/clinic/zapis-k-vrachu/map.yaml": "4e26e93120b02680771cbcd3a6a2dbb722393a40bfd624e510841c3dd0b063b5",
+    "xpm-deep-dive/examples/clinic/zapis-k-vrachu/prep.yaml": "7354bfa0daa6ef128fde2dca13037c06336004e282d4cd76e614d77ba4999702",
+    "xpm-deep-dive/schemas/map.schema.json": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997",
     "xpm-deep-dive/schemas/prep.schema.json": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
-    "xpm-deep-dive/scripts/fixtures/broken/map.yaml": "b9223b362088b60a260ec9cfb5d236c062af2c1b22d16ddeaa03ad624caccf07",
-    "xpm-deep-dive/scripts/fixtures/clean-detail/map.yaml": "3d90a7fa442f3f44b6fa782c8a6c5e07a4269558c5335ead534d7f1523a18bc9",
-    "xpm-deep-dive/scripts/fixtures/clean-to-be/map.yaml": "224c9839964462197159a4304d3279eb34009e061454ccd83169444b5945347f",
-    "xpm-deep-dive/scripts/fixtures/clean/map.yaml": "c58be1e1614c37285f4a08be9bc7b92e0b81adb6051450b723e537f37b415a4d",
-    "xpm-deep-dive/scripts/fixtures/expected.yaml": "dce4d53cdcdcd389c56efb08aeec19a9ed81d04cfd29c5be2f9b9393df23c107",
-    "xpm-deep-dive/scripts/fixtures/seeded/map.yaml": "e2b79cd6e00519e6aa52af08bf0313088dc41ff5021a71fad1bb6a1d72253bae",
-    "xpm-deep-dive/scripts/prep/prep.css": "42a4ef3cfcbafdfff45517950dce030bb12fc027e24e55105a01d098fc1126b1",
+    "xpm-deep-dive/schemas/view.schema.json": "15d9c27dbcacb6ba11e880cc87cbecac2e3f8b568287d2ab7f728cf40aa35464",
+    "xpm-deep-dive/scripts/fixtures/broken/map.yaml": "ca9accf304ec9ffe6b5fab402a25c242014849c4034753137223f7e0f7740e65",
+    "xpm-deep-dive/scripts/fixtures/clean-detail/map.yaml": "f7d731d6ad5161f128d2d1d31612177a27425e91b2f96dc59e5ae31bbb3286fb",
+    "xpm-deep-dive/scripts/fixtures/clean-to-be/map.yaml": "e521e423d65cd37533f3baeebb2b55361e443304f44faa17b22b8c837b986cb7",
+    "xpm-deep-dive/scripts/fixtures/clean/map.yaml": "9d8d4ba8495516227f75e04773b9ccafa62b0c13414518355771a3f5fa1ddf99",
+    "xpm-deep-dive/scripts/fixtures/expected.yaml": "e8b5216026465139474fb291bfcbec4ccd9a55d3be1c73cd14393a30e8d7092d",
+    "xpm-deep-dive/scripts/fixtures/seeded/map.view.yaml": "c49316165ba2e43b2ae11adb1c73eee702e4a1130c2e7f9ef0ffaeff01a83cb7",
+    "xpm-deep-dive/scripts/fixtures/seeded/map.yaml": "26dcbc5bb9eeb2080e0150deefc8adfc76ea67a814bcd03cef516d4c28242e43",
+    "xpm-deep-dive/scripts/prep/prep.css": "d1cca8f405885289bd02d25af53c4aebc051bdf29d16964f618421d94a61ba2b",
     "xpm-deep-dive/scripts/prep/prep.html": "b32ec3e1b43e53fb337ced924f27a80743e1b598e785a855ad77dfa6c2280d0d",
     "xpm-deep-dive/scripts/requirements.txt": "8ae6e0190eb69bc25106fa98b93b5e0c61a83f949439f0739d877cb5696947f1",
-    "xpm-deep-dive/scripts/xpm.py": "519ae72d532cbeea17b9f59afd648c08c643c384b90edcaabbde6546829d1ff0"
+    "xpm-deep-dive/scripts/xpm.py": "0d734aa9d67b6198602c03eaa3835cb237b6a73144b42265b814f5dba5d37199"
   }
 }

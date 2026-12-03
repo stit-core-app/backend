@@ -47,12 +47,12 @@ func image(t *testing.T, manifest string) string {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600))
 	for _, m := range []string{"stit-core/kak-rabotat", "clinic/zapis-k-vrachu", "clinic/dozvon-v-kliniku"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "maps", m), 0o750))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", m, "map.yaml"), fixture(t, "docs/xpm/clinic/map.yaml"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", m, "map.yaml"), fixture(t, "docs/xpm/zapis-k-vrachu/map.yaml"), 0o600))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "maps", "clinic", "zapis-k-vrachu", "map.findings.yaml"), imageFindings, 0o600))
 	guide := filepath.Join(dir, "maps", "stit-core", "kak-rabotat")
-	require.NoError(t, os.WriteFile(filepath.Join(guide, "prep.yaml"), fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(guide, "map.md"), fixture(t, "docs/xpm/clinic/map.md"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(guide, "prep.yaml"), fixture(t, ".claude/skills/entrypoint/state/xpm/zapis-k-vrachu/prep.yaml"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(guide, "map.md"), fixture(t, "docs/xpm/zapis-k-vrachu/map.md"), 0o600))
 	return dir
 }
 
@@ -94,15 +94,15 @@ func TestForks_Builtin(t *testing.T) {
 		}},
 	}}, f.Catalog())
 	guide := []project.MapFile{
-		{Name: "docs/xpm/kak-rabotat/map.yaml", Data: fixture(t, "docs/xpm/clinic/map.yaml")},
-		{Name: "docs/xpm/kak-rabotat/map.md", Data: fixture(t, "docs/xpm/clinic/map.md")},
-		{Name: ".claude/skills/entrypoint/state/xpm/kak-rabotat/prep.yaml", Data: fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml")},
+		{Name: "docs/xpm/kak-rabotat/map.yaml", Data: fixture(t, "docs/xpm/zapis-k-vrachu/map.yaml")},
+		{Name: "docs/xpm/kak-rabotat/map.md", Data: fixture(t, "docs/xpm/zapis-k-vrachu/map.md")},
+		{Name: ".claude/skills/entrypoint/state/xpm/kak-rabotat/prep.yaml", Data: fixture(t, ".claude/skills/entrypoint/state/xpm/zapis-k-vrachu/prep.yaml")},
 	}
 	require.Equal(t, guide, f.Image("stit-core", "kak-rabotat"))
 	f.Image("stit-core", "kak-rabotat")[0].Name = "changed"
 	require.Equal(t, guide, f.Image("stit-core", "kak-rabotat"), "the image is a copy")
 	require.Equal(t, []project.MapFile{
-		{Name: "docs/xpm/zapis-k-vrachu/map.yaml", Data: fixture(t, "docs/xpm/clinic/map.yaml")},
+		{Name: "docs/xpm/zapis-k-vrachu/map.yaml", Data: fixture(t, "docs/xpm/zapis-k-vrachu/map.yaml")},
 		{Name: "docs/xpm/zapis-k-vrachu/map.findings.yaml", Data: imageFindings},
 	}, f.Image("clinic", "zapis-k-vrachu"), "only the files the image has")
 	require.Nil(t, f.Image("clinic", "old-map"), "a map out of the manifest has no image")
@@ -111,18 +111,18 @@ func TestForks_Builtin(t *testing.T) {
 	require.NoError(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}))
 	files, err := f.ReadMap(ctx, root, "kak-rabotat")
 	require.NoError(t, err)
-	require.Equal(t, fixture(t, "docs/xpm/clinic/map.yaml"), files[0].Data)
+	require.Equal(t, fixture(t, "docs/xpm/zapis-k-vrachu/map.yaml"), files[0].Data)
 	folder, err := f.ReadFolder(ctx, root, "kak-rabotat")
 	require.NoError(t, err)
-	require.Equal(t, fixture(t, "docs/xpm/clinic/map.md"), folder[1].Data)
-	require.Equal(t, fixture(t, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml"), files[5].Data)
-	require.Equal(t, fixture(t, "docs/xpm/clinic/map.md"), read(t, filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.md")))
+	require.Equal(t, fixture(t, "docs/xpm/zapis-k-vrachu/map.md"), folder[1].Data)
+	require.Equal(t, fixture(t, ".claude/skills/entrypoint/state/xpm/zapis-k-vrachu/prep.yaml"), files[5].Data)
+	require.Equal(t, fixture(t, "docs/xpm/zapis-k-vrachu/map.md"), read(t, filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.md")))
 	schema := filepath.Join(root, ".claude", "skills", "xpm-deep-dive", "schemas", "map.schema.json")
 	require.Equal(t, fixture(t, ".claude/skills/xpm-deep-dive/schemas/map.schema.json"), read(t, schema))
 	_, err = os.Stat(filepath.Join(clinic, "docs"))
 	require.ErrorIs(t, err, os.ErrNotExist, "the maps of a project go to its own folder")
 
-	edited := append(fixture(t, "docs/xpm/clinic/map.yaml"), "# правка человека\n"...)
+	edited := append(fixture(t, "docs/xpm/zapis-k-vrachu/map.yaml"), "# правка человека\n"...)
 	require.NoError(t, os.WriteFile(filepath.Join(root, "docs", "xpm", "kak-rabotat", "map.yaml"), edited, 0o600))
 	require.NoError(t, os.WriteFile(schema, []byte("{}"), 0o600))
 	require.NoError(t, f.Place(ctx, "stit-core", []string{"kak-rabotat"}))
@@ -299,7 +299,7 @@ func TestForks_Projects(t *testing.T) {
 	with := newForks(t, projects, t.TempDir(), image(t, guideManifest))
 	slugs, err := with.Maps(ctx, filepath.Join(projects, "strategy"))
 	require.NoError(t, err)
-	require.Equal(t, []string{"clinic"}, slugs)
+	require.Equal(t, []string{"zapis-k-vrachu"}, slugs)
 }
 
 // Опись репо — по форме: образ с ней стартует и кладёт карты каждого встроенного проекта в его папку; первым идёт

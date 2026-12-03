@@ -13,10 +13,15 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/domain/xpm/infra/mapfile"
 )
 
-// examples — карта клиники и примеры утилиты слоя: эталоны круга — testdata/format/<имя>.yaml.
+// examples — карты примера клиники и фикстуры утилиты слоя, а карта клиники прежнего шаблона, v2.1.3, — из
+// testdata: эталоны круга — testdata/format/<имя>.yaml. MAPFILE_GOLDEN=write — тест пишет эталоны заново: после
+// новой копии утилиты (layer-tools/sync.sh).
 func examples() map[string]string {
 	root := filepath.Join("..", "..", "..", "..", "..", "layer-tools", "xpm-deep-dive")
-	out := map[string]string{"clinic": filepath.Join(root, "examples", "clinic", "map.yaml")}
+	out := map[string]string{"clinic": filepath.Join("testdata", "v2.1.3", "clinic", "map.yaml")}
+	for _, name := range []string{"zapis-k-vrachu", "dozvon-v-kliniku", "zabor-biomateriala"} {
+		out[name] = filepath.Join(root, "examples", "clinic", name, "map.yaml")
+	}
 	for _, name := range []string{"clean", "clean-detail", "clean-to-be", "seeded"} {
 		out[name] = filepath.Join(root, "scripts", "fixtures", name, "map.yaml")
 	}
@@ -31,11 +36,15 @@ func TestFormat_Golden(t *testing.T) {
 			t.Parallel()
 			src, err := os.ReadFile(path)
 			require.NoError(t, err)
-			golden, err := os.ReadFile(filepath.Join("testdata", "format", name+".yaml"))
-			require.NoError(t, err)
+			goldenPath := filepath.Join("testdata", "format", name+".yaml")
 
 			got, err := mapfile.New().Format(src)
 
+			require.NoError(t, err)
+			if os.Getenv("MAPFILE_GOLDEN") == "write" {
+				require.NoError(t, os.WriteFile(goldenPath, got, 0o600))
+			}
+			golden, err := os.ReadFile(goldenPath)
 			require.NoError(t, err)
 			require.Equal(t, string(golden), string(got))
 			again, err := mapfile.New().Format(got)
@@ -47,6 +56,19 @@ func TestFormat_Golden(t *testing.T) {
 			require.Equal(t, before, after, "the data of the map stays")
 		})
 	}
+}
+
+// Подпись ветки в строке таблицы решений писатель ставит за переход, как в схеме: cells, to, label.
+func TestFormat_TableRowLabel(t *testing.T) {
+	t.Parallel()
+	row := "        - cells: [Да]\n          to: \"1\"\n          label: Да\n"
+	require.Contains(t, base, row)
+
+	got, err := mapfile.New().Format([]byte(strings.Replace(base, row,
+		"        - label: Да\n          to: \"1\"\n          cells: [Да]\n", 1)))
+
+	require.NoError(t, err)
+	require.Contains(t, string(got), row)
 }
 
 // Скаляр в поле-строке — строкой; карта не по схеме — ошибки разбора; карта, которой не уместиться в предел текста

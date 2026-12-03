@@ -111,6 +111,58 @@ func TestPlan_EditField(t *testing.T) {
 	}
 }
 
+// Таблица решений без подписей веток — правка клиента, который их не знает, — берёт подписи с карты: у строки с теми же
+// ячейками и переходом, затем у первой с тем же переходом, а строка карты отдаёт подпись одной строке; подпись встаёт
+// за переход. Своя подпись, переход, которого на карте нет, строка без перехода и строка не объект остаются как есть, а
+// таблица, которой не досталось ни одной подписи, — как пришла, байт в байт. Те же строки без подписей — то же значение.
+func TestPlan_EditTableKeepsLabels(t *testing.T) {
+	t.Parallel()
+	cur := xpm.Elements{Values: map[string]json.RawMessage{
+		"xpm:map:s": raw(`{"name":"Карта","status":"draft"}`),
+		"xpm:trigger:s/Т1": raw(`{"id":"Т1","type":"trigger","table":{"columns":["Окно"],"rows":[` +
+			`{"cells":["есть"],"to":"2","label":"Да"},{"cells":["нет"],"to":"3","label":"Нет"},` +
+			`{"cells":["позже"],"to":"3","label":"Потом"}]}}`),
+	}}
+	tests := []struct{ name, value, after string }{
+		{
+			"the same cells first",
+			`{"columns":["Окно"],"rows":[{"cells":["позже"],"to":"3"},{"cells":["нет"],"to":"3"}]}`,
+			`{"columns":["Окно"],"rows":[{"cells":["позже"],"to":"3","label":"Потом"},{"cells":["нет"],"to":"3","label":"Нет"}]}`,
+		},
+		{
+			"a label goes once",
+			`{"columns":["Окно"],"rows":[{"cells":["нет"],"to":"3"},{"cells":["никогда"],"to":"3"}]}`,
+			`{"columns":["Окно"],"rows":[{"cells":["нет"],"to":"3","label":"Нет"},{"cells":["никогда"],"to":"3","label":"Потом"}]}`,
+		},
+		{
+			"after the branch, the rest as it came",
+			`{ "rows": [ {"to": "2" , "cells": ["есть"]} ], "columns": ["Окно"] }`,
+			`{ "rows":[{"to": "2","label":"Да" , "cells": ["есть"]}], "columns": ["Окно"] }`,
+		},
+		{
+			"nothing to carry",
+			`{"columns":["Окно"],"rows":[{"cells":["есть"],"to":"2","label":"Есть окно"},{"cells":["нет"],"to":"9"},{"cells":["нет"]},"строка"]}`,
+			`{"columns":["Окно"],"rows":[{"cells":["есть"],"to":"2","label":"Есть окно"},{"cells":["нет"],"to":"9"},{"cells":["нет"]},"строка"]}`,
+		},
+		{"not a table", `"таблица"`, `"таблица"`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := xpm.Plan("s", cur, nil, xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:trigger:s/Т1", Field: "table", Value: raw(tc.value)})
+
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			require.Equal(t, xpm.OpChange, got[0].Op)
+			require.Equal(t, tc.after, string(got[0].After))
+		})
+	}
+	same := `{"columns":["Окно"],"rows":[{"cells":["есть"],"to":"2"},{"cells":["нет"],"to":"3"},{"cells":["позже"],"to":"3"}]}`
+	_, err := xpm.Plan("s", cur, nil, xpm.Edit{Action: xpm.ActionEdit, Ref: "xpm:trigger:s/Т1", Field: "table", Value: raw(same)})
+	require.ErrorIs(t, err, xpm.ErrNothingChanged, "the labels of the map stay")
+}
+
 // Узел уходит вместе со своими линиями: поле links карты — список без них; узел без линий и не узел — одной записью;
 // удаление поля — правка поля пустым значением.
 func TestPlan_Remove(t *testing.T) {

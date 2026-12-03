@@ -495,7 +495,6 @@ ul.list li::before { content: "–"; position: absolute; left: 0; color: var(--x
 .sv-opt { fill: none; stroke: var(--xp-ink-2); stroke-width: 0.43; }
 .sv-wip { fill: none; stroke: var(--xp-ink-3); stroke-width: 0.22; }
 .sv-diamond { fill: var(--xp-paper); stroke: var(--xp-ink); stroke-width: 0.43; }
-.sv-id { fill: var(--xp-ink-3); font-family: var(--xp-font); }
 /* имя узла — точки, вопрос триггера, имя события — одним кеглем и жирностью; подложка цвета бумаги: линии под
    текстом не мешают читать */
 .sv-name {

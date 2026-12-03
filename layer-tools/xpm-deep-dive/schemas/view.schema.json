@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stit.tech/schemas/xpm/view.schema.json",
+  "title": "Вид Карты процесса-опыта (XPM)",
+  "description": "Необязательный файл docs/xpm/<map>/map.view.yaml рядом с картой: закрепления раскладки, которые агент ставит там, где раскладка по умолчанию ложится плохо. Сама раскладка — места узлов, пути линий, места подписей — в git не идёт: её считают из карты и закреплений одним расчётом, а кабинет помнит её на каждую версию карты. Файл задаёт только места: знаки, цвета, легенду и размеры он не меняет (references/notation.md). Без файла — раскладка по умолчанию; xpm.py check проверяет файл вместе с картой. Ключи — английские, тексты — по-русски; значения закрытых списков — по-русски, латиницей — версия формата и адреса.",
+  "type": "object",
+  "required": ["xpm-view", "map", "pins"],
+  "additionalProperties": false,
+  "properties": {
+    "xpm-view": { "const": 1, "description": "Версия формата файла." },
+    "map": {
+      "type": "string",
+      "pattern": "^xpm:map:[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Адрес карты, к которой вид: xpm:map:<map>, где map — папка docs/xpm/<map>/."
+    },
+    "pins": {
+      "type": "array",
+      "description": "Закрепления — точечно, у каждого причина. Чем их меньше, тем легче карте жить дальше: закрепление на удалённый узел или линию снимают.",
+      "items": { "$ref": "#/$defs/pin" }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*$",
+      "description": "Постоянный идентификатор карты: у дорожки и ряда — короткое латинское имя."
+    },
+    "at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+      "description": "Дата и время по RFC 3339 с часовым поясом, строкой в кавычках: \"2026-11-29T14:05:00+03:00\". Образец — тот же, что у at файлов общего контекста (.claude/skills/method-context/schemas/context.schema.json); дата — настоящая (2026-02-30 не бывает: календарь сверяет утилита)."
+    },
+    "pin": {
+      "type": "object",
+      "description": "Закрепление: элемент карты (ref), что ему задать (set), почему, кто и когда.",
+      "required": ["ref", "set", "why", "by", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^xpm:(?:(?:point|trigger|event):[a-z0-9]+(?:-[a-z0-9]+)*/[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*|link:[a-z0-9]+(?:-[a-z0-9]+)*/[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*>[0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё._-]*)$",
+          "description": "Узел — его адрес xpm:<вид>:<map>/<id>, вид — type узла (point · trigger · event); линия — xpm:link:<map>/<from>><to> по from и to линии, у ветки строки таблицы решений — триггер и to строки. Адрес линии живёт только в файле вида; подпись линии закрепляют у её линии."
+        },
+        "set": { "type": "object", "minProperties": 1, "description": "Что задать элементу: у узла — col, row, gap; у линии — out, in, via, over, label." },
+        "why": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Обязательно: что было плохо — подпись легла на имя, линия обходит полкарты, ветки сошлись в одну."
+        },
+        "by": { "$ref": "#/$defs/text", "description": "Кто закрепил: «агент» или подпись человека (.claude/rules/method-layers.md §4)." },
+        "at": { "$ref": "#/$defs/at", "description": "Когда закрепили." }
+      },
+      "if": { "required": ["ref"], "properties": { "ref": { "type": "string", "pattern": "^xpm:link:" } } },
+      "then": { "properties": { "set": { "$ref": "#/$defs/link-set" } } },
+      "else": { "properties": { "set": { "$ref": "#/$defs/node-set" } } }
+    },
+    "node-set": {
+      "type": "object",
+      "description": "Что задать узлу: столбец, ряд, запас места справа.",
+      "additionalProperties": false,
+      "properties": {
+        "col": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Столбец узла, с нуля слева, как at узла в map.yaml: раскладка ставит узел в него, если ток слева направо это допускает, иначе ослабляет закрепление и пишет об этом в отчёт вида."
+        },
+        "row": {
+          "$ref": "#/$defs/id",
+          "description": "Ряд дорожки узла (lanes[].rows[].id), на горизонтали которого узел стоит в раскладке. Дорожку узла вид не меняет, а ряд, записанный у узла в map.yaml (row), — часть карты: закрепление с ним не спорит."
+        },
+        "gap": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "description": "Запас места справа от столбца узла до следующего столбца, в d, до 20: столбцы раздвигаются, и подписям линий из узла есть где встать."
+        }
+      }
+    },
+    "link-set": {
+      "type": "object",
+      "description": "Что задать линии: стороны выхода и входа, точки излома, ход поверх чужих линий, место подписей.",
+      "additionalProperties": false,
+      "properties": {
+        "out": { "$ref": "#/$defs/side", "description": "Сторона знака, из которой линия выходит." },
+        "in": { "$ref": "#/$defs/side", "description": "Сторона знака, в которую линия входит." },
+        "via": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Точки излома по порядку хода линии: столбец и дорожка, у дорожки с рядами — ряд.",
+          "items": {
+            "type": "object",
+            "required": ["col", "lane"],
+            "additionalProperties": false,
+            "properties": {
+              "col": {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.5,
+                "description": "Столбец, с нуля слева; половина — просвет между столбцами: 2.5 — между столбцами 2 и 3."
+              },
+              "lane": { "$ref": "#/$defs/id", "description": "Дорожка (lanes[].id)." },
+              "row": { "$ref": "#/$defs/id", "description": "Ряд этой дорожки (lanes[].rows[].id); без него — первый ряд." }
+            }
+          }
+        },
+        "over": { "type": "boolean", "description": "true — линии можно идти поверх чужих линий, где обход хуже." },
+        "label": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Где на линии искать место её подписям — тексту и каналу — в каждом виде. В «Подробностях» подписи видны всегда; скрыть подпись можно только в виде без подробностей.",
+          "additionalProperties": false,
+          "properties": {
+            "overview": { "enum": ["начало", "середина", "конец", "скрыть"], "description": "Вид без подробностей." },
+            "details": { "enum": ["начало", "середина", "конец"], "description": "Вид «Подробности»." }
+          }
+        }
+      }
+    },
+    "side": { "enum": ["верх", "низ", "право", "лево"] }
+  }
+}

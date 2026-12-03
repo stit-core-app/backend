@@ -13,9 +13,12 @@ map:
   authors: [Аналитик]
 lanes:
   - {id: buyer, name: Покупатель, kind: актор}
+channels:
+  - {id: web, name: Сайт}
 nodes:
-  - {id: "1", type: point, lane: buyer, name: Выбор заказа, edge: начало, in: [список заказов покупателя],
-     out: [заказ для возврата]}
-  - {id: "2", type: point, lane: buyer, name: Причина возврата, out: [заявка]}
+  - {id: "1", type: point, lane: buyer, name: Выбор заказа, edge: начало, basis: решение, channels: [web],
+     in: [список заказов покупателя], out: [заказ для возврата]}
+  - {id: "2", type: point, lane: buyer, name: Причина возврата, basis: решение, channels: [web],
+     out: [заявка]}
 links:
   - {from: "1", to: "2", type: ток}

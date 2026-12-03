@@ -16,7 +16,7 @@ import (
 // Разбор любых байт не падает: ошибка — ErrInvalidMap или ErrFormatVersionMismatch, а разобранная карта — с
 // паспортом, узлами известного вида и тем же итогом при повторе.
 func FuzzParse(f *testing.F) {
-	clinic, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	clinic, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(f, err)
 	for _, seed := range [][]byte{[]byte(base), clinic, nil, []byte("xpm: 5\nmap: {name: a, status: draft}\n"), []byte("- [")} {
 		f.Add(seed)

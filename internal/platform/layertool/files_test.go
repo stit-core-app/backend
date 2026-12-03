@@ -95,7 +95,7 @@ func TestMaps_NoLayer(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t, fake{})
 	bare := filepath.Join(s.projects, "bare")
-	writeSchemas(t, bare, false)
+	writeSchemas(t, bare, "")
 
 	slugs, err := s.tool(t).Maps(bare)
 

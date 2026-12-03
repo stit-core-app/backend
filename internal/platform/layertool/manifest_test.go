@@ -14,20 +14,20 @@ import (
 	"git.stit.tech/stit-core-app/backend/internal/platform/layertool"
 )
 
-// schemaPaths — схемы слоя в форке стратегии и их копии: утилиты в репо и тега v2.0.0 в testdata.
+// schemaPaths — схемы слоя в форке стратегии и их копии: утилиты в репо и прежних тегов в testdata/<тег>/.
 var schemaPaths = []struct{ fork, copy, old string }{
 	{".claude/skills/xpm-deep-dive/schemas/map.schema.json", "xpm-deep-dive/schemas/map.schema.json", "map.schema.json"},
 	{".claude/skills/xpm-deep-dive/schemas/prep.schema.json", "xpm-deep-dive/schemas/prep.schema.json", "prep.schema.json"},
 	{".claude/skills/method-context/schemas/context.schema.json", "method-context/schemas/context.schema.json", "context.schema.json"},
 }
 
-// writeSchemas — схемы слоя в форк: утилиты в репо или, old, тега v2.0.0.
-func writeSchemas(t *testing.T, fork string, old bool) {
+// writeSchemas — схемы слоя в форк: утилиты в репо или, tag, прежнего тега из testdata.
+func writeSchemas(t *testing.T, fork, tag string) {
 	t.Helper()
 	for _, p := range schemaPaths {
 		src := filepath.Join("..", "..", "..", "layer-tools", p.copy)
-		if old {
-			src = filepath.Join("testdata", "v2.0.0", p.old)
+		if tag != "" {
+			src = filepath.Join("testdata", tag, p.old)
 		}
 		data, err := os.ReadFile(src)
 		require.NoError(t, err)
@@ -35,14 +35,19 @@ func writeSchemas(t *testing.T, fork string, old bool) {
 	}
 }
 
-// VerifyFork пускает форк, чьи схемы — тега утилиты или прежнего тега шаблона с тем же номером формата.
+// VerifyFork пускает форк, чьи схемы — тега утилиты или прежнего тега шаблона с тем же номером формата: v2.0.0 —
+// первого в описи, v2.1.3 — последнего без вида карты. Схему вида карты (view.schema.json) VerifyFork не сверяет:
+// форку она не нужна и не мешает.
 func TestVerifyFork_Known(t *testing.T) {
 	t.Parallel()
-	for _, old := range []bool{false, true} {
+	for _, tag := range []string{"", "v2.0.0", "v2.1.3"} {
 		s := newSandbox(t, fake{})
-		writeSchemas(t, s.fork, old)
-		require.NoError(t, s.tool(t).VerifyFork(t.Context(), s.fork), "schemas of v2.0.0: %v", old)
+		writeSchemas(t, s.fork, tag)
+		require.NoError(t, s.tool(t).VerifyFork(t.Context(), s.fork), "schemas of %q", tag)
 	}
+	s := newSandbox(t, fake{})
+	writeFile(t, filepath.Join(s.fork, ".claude", "skills", "xpm-deep-dive", "schemas", "view.schema.json"), "{")
+	require.NoError(t, s.tool(t).VerifyFork(t.Context(), s.fork), "a view schema of any kind")
 }
 
 // Схемы нет, она другого номера формата, правленая, без номера или не JSON — ErrFormatVersionMismatch; ссылка, папка
@@ -132,6 +137,6 @@ func TestVerifyFork_Refused(t *testing.T) {
 
 	s := newSandbox(t, fake{})
 	outside := t.TempDir()
-	writeSchemas(t, outside, false)
+	writeSchemas(t, outside, "")
 	require.ErrorIs(t, s.tool(t).VerifyFork(t.Context(), outside), layertool.ErrOutsideProjects)
 }

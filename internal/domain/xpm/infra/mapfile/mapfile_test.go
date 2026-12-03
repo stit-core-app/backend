@@ -17,7 +17,8 @@ import (
 )
 
 // base — карта со всеми полями, на которых держатся ссылки: ряд с каналом, вход-объект и средство с каналом,
-// совместная точка, таблицы решений точки и триггера, веха, линия, зона, коридор и легенда.
+// совместная точка, таблицы решений точки и триггера (у строки триггера — подпись ветки), веха, линия, зона,
+// коридор и легенда.
 const base = `xpm: 4
 map:
   name: Карта
@@ -74,6 +75,7 @@ nodes:
       rows:
         - cells: [Да]
           to: "1"
+          label: Да
 links:
   - from: "1"
     to: С1
@@ -116,11 +118,11 @@ func TestParse(t *testing.T) {
 	require.NoError(t, doc.Validate())
 }
 
-// Пример клиники разобран, его ссылки целы, а адреса частей — те же, что у утилиты слоя (index --json; подготовка
-// — не часть файла карты).
+// Карта примера клиники разобрана, её ссылки целы, а адреса частей — те же, что у утилиты слоя (index --json;
+// подготовка — не часть файла карты).
 func TestParse_Clinic(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 
 	doc, err := mapfile.New().Parse(data)
@@ -128,13 +130,13 @@ func TestParse_Clinic(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, doc.Validate())
 	got := map[string]string{}
-	for _, p := range doc.Parts("clinic") {
+	for _, p := range doc.Parts("zapis-k-vrachu") {
 		got[p.Ref] = p.Kind
 	}
 	require.Equal(t, referenceParts(t), got)
 }
 
-// referenceParts — адреса и виды частей карты клиники по index --json утилиты слоя, без подготовки.
+// referenceParts — адреса и виды частей карты примера клиники по index --json утилиты слоя, без подготовки.
 func referenceParts(t *testing.T) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "platform", "layertool", "testdata", "clinic-index.json"))
@@ -146,12 +148,12 @@ func referenceParts(t *testing.T) map[string]string {
 	}
 	require.NoError(t, json.Unmarshal(data, &index))
 	out := map[string]string{}
-	for ref, e := range index["docs/xpm/clinic"]["map.yaml"].Elements {
+	for ref, e := range index["docs/xpm/zapis-k-vrachu"]["map.yaml"].Elements {
 		if e.Kind != "prep" {
 			out[ref] = e.Kind
 		}
 	}
-	require.Len(t, out, 51)
+	require.Len(t, out, 54)
 	return out
 }
 
@@ -175,6 +177,8 @@ func TestParse_Invalid(t *testing.T) {
 		{"optional trigger", "    name: Звонок\n", "    name: Звонок\n    optional: true\n"},
 		{"event with a table", "    attach: \"1\"\n", "    attach: \"1\"\n    table: {columns: [], rows: []}\n"},
 		{"point row with to", "          verdict: подходит\n", "          verdict: подходит\n          to: С1\n"},
+		{"point row with a label", "          verdict: подходит\n", "          verdict: подходит\n          label: Да\n"},
+		{"unknown row key", "          label: Да\n", "          label: Да\n          color: red\n"},
 		{"trigger row with verdict", "          to: \"1\"\n", "          to: \"1\"\n          verdict: да\n"},
 	}
 	for _, tc := range tests {
@@ -277,6 +281,10 @@ func TestTree(t *testing.T) {
 	require.Equal(t, map[string]any{"name": "Карта", "modality": "как есть", "status": "draft"}, tree["map"])
 	point := tree["nodes"].([]any)[0].(map[string]any)
 	require.Equal(t, "1", point["id"])
+	trigger := tree["nodes"].([]any)[2].(map[string]any)
+	require.Equal(t, map[string]any{"columns": []any{"Условие"}, "rows": []any{
+		map[string]any{"cells": []any{"Да"}, "to": "1", "label": "Да"},
+	}}, trigger["table"], "the label of a branch is in the tree")
 	require.Equal(t, []any{
 		"Желание попасть к врачу",
 		map[string]any{"text": "Номер полиса", "nature": "данные", "channel": "web"},
@@ -291,7 +299,7 @@ func TestTree(t *testing.T) {
 // или паспорта нет — пусто; не YAML или паспорт не объект — ошибка.
 func TestPassport(t *testing.T) {
 	t.Parallel()
-	clinic, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	clinic, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 	codec := mapfile.New()
 	for data, want := range map[string]xpm.Passport{
@@ -316,10 +324,10 @@ func TestPassport(t *testing.T) {
 	}
 }
 
-// Пример клиники деревом JSON принимает, а части карты на месте.
+// Карту примера клиники дерево JSON принимает, а части карты на месте.
 func TestTree_Clinic(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 
 	tree, err := mapfile.New().Tree(data)

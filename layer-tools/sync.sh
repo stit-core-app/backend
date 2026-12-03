@@ -3,9 +3,9 @@
 #
 # Использование:
 #   sync.sh <клон шаблона> <тег>   файлы тега (git show), manifest.json, учебный форк стека e2e test/fixtures/strategy/
-#                                  (пример клиники и схемы слоя) и эталоны check --json и index --json по нему в
-#                                  internal/platform/layertool/testdata/; утилите нужен Python с PyYAML и jsonschema —
-#                                  python3, окружение скилла или PYTHON=<путь>
+#                                  (карта примера клиники с подготовкой и схемы слоя) и эталоны check --json и
+#                                  index --json по нему в internal/platform/layertool/testdata/; утилите нужен Python
+#                                  с PyYAML и jsonschema — python3, окружение скилла или PYTHON=<путь>
 #   sync.sh --lock                 requirements.lock по requirements.txt утилиты: хэши колёс PyPI (сеть) — cp313
 #                                  manylinux x86_64 и aarch64 и чистые колёса
 #   sync.sh --check [<клон>]       без сети: файлы копии — те, что в manifest.json, номера форматов — в её схемах,
@@ -57,7 +57,9 @@ LOCK = HERE / "requirements.lock"
 MANIFEST = HERE / "manifest.json"
 TESTDATA = REPO / "internal" / "platform" / "layertool" / "testdata"
 FIXTURE = REPO / "test" / "fixtures" / "strategy"
-EXAMPLE = "clinic"
+# Набор примеров шаблона и его карта для учебного форка: подготовка примера — у неё.
+EXAMPLES = "clinic"
+EXAMPLE = "zapis-k-vrachu"
 WHEEL_ARCHES = ("x86_64", "aarch64")
 
 
@@ -134,8 +136,9 @@ def fingerprints(clone, tag) -> dict:
 
 
 def fixture_files() -> dict:
-    """Учебный форк стека e2e: путь в форке → файл копии — пример клиники в docs/xpm, его подготовка в state и схемы."""
-    example = f"xpm-deep-dive/examples/{EXAMPLE}"
+    """Учебный форк стека e2e: путь в форке → файл копии — карта примера клиники в docs/xpm, её подготовка в state и
+    схемы."""
+    example = f"xpm-deep-dive/examples/{EXAMPLES}/{EXAMPLE}"
     files = {f"docs/xpm/{EXAMPLE}/map.yaml": f"{example}/map.yaml", f"docs/xpm/{EXAMPLE}/map.md": f"{example}/map.md",
              f".claude/skills/entrypoint/state/xpm/{EXAMPLE}/prep.yaml": f"{example}/prep.yaml"}
     files.update({SKILLS + rel: rel for rel in FORMATS.values()})
@@ -173,7 +176,7 @@ def snap_examples():
             die(f"xpm.py {cmd} примера: не JSON: {r.stdout[:200]!r}")
         if str(fork).encode() in r.stdout:
             die(f"xpm.py {cmd} примера: в выводе путь учебного форка — эталон зависел бы от машины")
-        out = TESTDATA / f"{EXAMPLE}-{cmd}.json"
+        out = TESTDATA / f"{EXAMPLES}-{cmd}.json"
         out.write_bytes(r.stdout)
         print(f"эталон {out.relative_to(REPO)}: код {r.returncode}")
 

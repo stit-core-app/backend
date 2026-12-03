@@ -182,23 +182,25 @@ func common(cur, file []string, fresh func(id string) bool) map[string]bool {
 type object struct {
 	keys   []string
 	values map[string]json.RawMessage
+	spans  map[string][2]int64 // место значения в тексте объекта: от конца ключа до конца значения
 }
 
-// fields — ключи объекта JSON в порядке текста и их значения; не объект — false.
+// fields — ключи объекта JSON в порядке текста, их значения и места значений в тексте; не объект — false.
 func fields(data json.RawMessage) (object, bool) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return object{}, false
 	}
-	o := object{values: map[string]json.RawMessage{}}
+	o := object{values: map[string]json.RawMessage{}, spans: map[string][2]int64{}}
 	for dec.More() {
 		t, err := dec.Token()
+		start := dec.InputOffset()
 		var v json.RawMessage
 		if err != nil || dec.Decode(&v) != nil {
 			return object{}, false
 		}
 		k, _ := t.(string)
-		o.keys, o.values[k] = append(o.keys, k), v
+		o.keys, o.values[k], o.spans[k] = append(o.keys, k), v, [2]int64{start, dec.InputOffset()}
 	}
 	return o, true
 }

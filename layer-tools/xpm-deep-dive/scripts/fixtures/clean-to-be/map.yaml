@@ -23,15 +23,24 @@ map:
 lanes:
   - {id: buyer, name: Покупатель, kind: актор}
   - {id: support, name: Оператор поддержки, kind: агент}
+channels:
+  - {id: web, name: Сайт}
+  - {id: bank, name: Банк}
 nodes:
-  - {id: "1", type: point, lane: buyer, name: Хочу вернуть, edge: начало, in: ["товар, который не подошёл"],
-     out: [заявка в один клик]}
+  - {id: "1", type: point, lane: buyer, name: Хочу вернуть, edge: начало, basis: решение, channels: [web],
+     in: ["товар, который не подошёл"], out: [заявка в один клик]}
   - id: "2"
     type: point
     lane: support
     name: Одобрение возврата
+    basis: изменение
+    channels: [web]
     in: [заявка в один клик]
     out: [одобренная заявка]
+    barriers:
+      - text: «Заявку без номера заказа автоматически не проверить»
+        remedies:
+          - {text: поиск заказа по телефону покупателя, status: строим}
     means:
       - {text: автоматическая проверка заявки по заказу, status: строим}
     refs:
@@ -42,6 +51,8 @@ nodes:
     type: point
     lane: buyer
     name: Получение денег
+    basis: изменение
+    channels: [bank]
     in: [возврат от магазина]
     out: [деньги на карте]
     refs:
@@ -51,5 +62,5 @@ nodes:
           Срок зачисления денег задаёт внешний платёжный шлюз: заявка в один клик его не сокращает, и гипотеза о
           быстром возврате на этой точке упирается в шлюз
 links:
-  - {from: "1", to: "2", type: ток}
-  - {from: "2", to: "3", type: ток}
+  - {from: "1", to: "2", type: ток, channel: web}
+  - {from: "2", to: "3", type: ток, channel: bank}

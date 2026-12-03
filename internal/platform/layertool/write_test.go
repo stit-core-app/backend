@@ -64,7 +64,7 @@ func TestBuild_Fails(t *testing.T) {
 		{name: "slug", fake: fake{Build: "x"}, slug: "Clinic!", err: layertool.ErrInvalidSlug},
 		{name: "outside", fake: fake{Build: "x"}, fork: func(t *testing.T, _ sandbox) string { return t.TempDir() }, err: layertool.ErrOutsideProjects},
 		{name: "schemas", fake: fake{Build: "x"}, fork: func(t *testing.T, s sandbox) string {
-			writeSchemas(t, s.fork, false)
+			writeSchemas(t, s.fork, "")
 			prep := filepath.Join(s.fork, filepath.FromSlash(schemaPaths[1].fork))
 			data, err := os.ReadFile(prep)
 			require.NoError(t, err)

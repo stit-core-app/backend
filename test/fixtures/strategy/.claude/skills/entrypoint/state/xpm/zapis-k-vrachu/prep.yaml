@@ -1,8 +1,8 @@
 # Пример подготовки к сессии картирования для карты «Запись к врачу» (map.yaml рядом), вымышленная сеть клиник.
-# Форма — ../../schemas/prep.schema.json. В проекте файл лежит в .claude/skills/entrypoint/state/xpm/<map>/prep.yaml;
-# PDF к звонку собирает xpm.py prep-pdf.
+# Форма — ../../../schemas/prep.schema.json. В проекте файл лежит в
+# .claude/skills/entrypoint/state/xpm/<map>/prep.yaml; PDF к звонку собирает xpm.py prep-pdf.
 xpm-prep: 3
-map: clinic
+map: zapis-k-vrachu
 title: Запись к врачу — как пациент попадает на приём и получает результат
 status: {state: проведена, at: "2026-11-24T11:30:00+03:00"}
 

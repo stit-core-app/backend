@@ -161,7 +161,9 @@ func TestGetMap_OK(t *testing.T) {
 	uc := mocks.NewMockUsecase(t)
 	changed := time.Date(2026, 12, 3, 5, 0, 0, 500000000, time.UTC)
 	uc.EXPECT().GetMap(mock.Anything, "p1", "clinic").Return(&exchange.MapView{
-		Summary: clinic, Source: []byte("xpm: 4\n"), Tree: map[string]any{"xpm": 4, "map": map[string]any{"name": "Запись к врачу"}},
+		Summary: clinic, Source: []byte("xpm: 4\n"), Tree: map[string]any{"xpm": 4, "map": map[string]any{"name": "Запись к врачу"}, "nodes": []any{
+			map[string]any{"id": "Т1", "table": map[string]any{"rows": []any{map[string]any{"cells": []any{"да"}, "to": "1", "label": "Да"}}}},
+		}},
 		Order: exchange.Order{Stages: []string{"appeal"}, Channels: []string{"web"}, Nodes: []string{"1"}, Zones: []string{}, Corridors: []string{}},
 		Pending: []exchange.Change{{
 			N: 4, At: "2026-11-29T15:10:00+03:00", By: "Врач", Action: "rename", State: "столкновение", Refs: []string{"xpm:point:clinic/1"},
@@ -177,7 +179,8 @@ func TestGetMap_OK(t *testing.T) {
 	resp := setup(t, uc).GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/clinic")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
-	require.JSONEq(t, `{"data":`+clinicJS+`,"source":"xpm: 4\n","content":{"xpm":4,"map":{"name":"Запись к врачу"}},`+
+	require.JSONEq(t, `{"data":`+clinicJS+`,"source":"xpm: 4\n","content":{"xpm":4,"map":{"name":"Запись к врачу"},`+
+		`"nodes":[{"id":"Т1","table":{"rows":[{"cells":["да"],"to":"1","label":"Да"}]}}]},`+
 		`"order":{"stages":["appeal"],"channels":["web"],"nodes":["1"],"zones":[],"corridors":[]},`+
 		`"pending":[{"n":4,"at":"2026-11-29T15:10:00+03:00","by":"Врач","action":"rename","state":"столкновение","refs":["xpm:point:clinic/1"],`+
 		`"items":[{"ref":"xpm:point:clinic/1","field":"name","op":"изменение","before":"Хочу","after":"Записаться","current":"Записаться к врачу",`+

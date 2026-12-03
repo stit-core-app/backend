@@ -79,7 +79,8 @@ func planAdd(slug string, cur Elements, used []string, kind, id string, e Edit) 
 }
 
 // planEdit — поле первого уровня элемента: поля не было — добавление, пустое значение — удаление поля, иначе —
-// изменение. Id, вид узла и статус карты правкой поля не меняют: от них зависят адрес и правила карты.
+// изменение. Id, вид узла и статус карты правкой поля не меняют: от них зависят адрес и правила карты. Таблица
+// решений без подписей веток берёт их с карты (keepLabels).
 func planEdit(cur Elements, kind string, e Edit) ([]Item, error) {
 	switch {
 	case e.Field == "" || e.Field == "id":
@@ -93,6 +94,9 @@ func planEdit(cur Elements, kind string, e Edit) ([]Item, error) {
 	}
 	obj, _ := fields(value)
 	before, had := obj.values[e.Field]
+	if e.Field == "table" {
+		e.Value = keepLabels(before, e.Value)
+	}
 	empty := isEmpty(e.Value)
 	switch {
 	case empty && !had:
@@ -282,6 +286,58 @@ func planRestore(slug string, cur, target Elements) ([]Item, error) {
 		return nil, ErrMapStable
 	}
 	return items, nil
+}
+
+// keepLabels — таблица решений after, где строке без подписи ветки (label) досталась подпись строки таблицы before с
+// тем же переходом (to): сначала строки с теми же ячейками, затем первой по порядку; строка before отдаёт подпись
+// одной строке. Так правка клиента, который подписей не знает, их не стирает. Подпись встаёт за переход, как в
+// схеме; ни одной не досталось — after как есть.
+func keepLabels(before, after json.RawMessage) json.RawMessage {
+	cur, next := decisionRows(before), decisionRows(after)
+	used, matched := make([]bool, len(cur.rows)), make([]bool, len(next.rows))
+	carried := false
+	for _, exact := range []bool{true, false} {
+		for i, row := range next.rows {
+			_, own := row.values["label"]
+			for j, c := range cur.rows {
+				if own || matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
+					exact && !sameJSON(c.values["cells"], row.values["cells"]) {
+					continue
+				}
+				used[j], matched[i] = true, true
+				if label, ok := c.values["label"]; ok {
+					at := row.spans["to"][1]
+					next.raw[i] = slices.Concat(next.raw[i][:at], []byte(`,"label":`), label, next.raw[i][at:])
+					carried = true
+				}
+			}
+		}
+	}
+	if !carried {
+		return after
+	}
+	at := next.table.spans["rows"]
+	return slices.Concat(after[:at[0]], []byte(":"), list(next.raw), after[at[1]:])
+}
+
+// rows — таблица решений объектом и её строки текстом и объектами: строка не объект — объект без полей; таблица не
+// объект или строки не список — строк нет.
+type rows struct {
+	table object
+	raw   []json.RawMessage
+	rows  []object
+}
+
+func decisionRows(table json.RawMessage) rows {
+	out := rows{}
+	out.table, _ = fields(table)
+	if json.Unmarshal(out.table.values["rows"], &out.raw) == nil {
+		for _, r := range out.raw {
+			row, _ := fields(r)
+			out.rows = append(out.rows, row)
+		}
+	}
+	return out
 }
 
 // list — список JSON из значений.

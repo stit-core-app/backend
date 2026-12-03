@@ -18,6 +18,9 @@ import pytest
 
 from client.http import Api
 
+# MAP — карта учебного форка: «Запись к врачу» из примера клиники шаблона стратегии.
+MAP = "zapis-k-vrachu"
+
 
 def clinic_project(admin: Api) -> str:
     """ID проекта учебного форка: у форка один проект — его подключил соседний тест или этот."""
@@ -66,27 +69,30 @@ def test_connect_load_read_maps(admin: Api) -> None:
     pid = project["id"]
 
     first = admin.expect("POST", f"/api/projects/{pid}/load", expected=200).json()["data"]
-    assert [m["map"] for m in first["maps"]] == ["clinic"]
+    assert [m["map"] for m in first["maps"]] == ["zapis-k-vrachu"]
     assert first["maps"][0]["outcome"] in {"loaded", "in-base"}
 
     again = admin.expect("POST", f"/api/projects/{pid}/load", expected=200).json()["data"]
-    assert again["maps"] == [{"map": "clinic", "outcome": "in-base", "findings": []}]
+    assert again["maps"] == [{"map": "zapis-k-vrachu", "outcome": "in-base", "findings": []}]
 
     maps = admin.expect("GET", f"/api/projects/{pid}/maps", expected=200).json()["data"]
-    assert [m["map"] for m in maps] == ["clinic"]
+    assert [m["map"] for m in maps] == ["zapis-k-vrachu"]
     clinic = maps[0]
-    assert clinic["ref"] == "xpm:map:clinic"
+    assert clinic["ref"] == "xpm:map:zapis-k-vrachu"
     assert clinic["folder"]["loaded"]["by"] == "агент"
     assert clinic["folder"]["files_write"] == "open", "the service writes into the fork volume"
     assert clinic["modality"] == "как есть"
 
-    one = admin.expect("GET", f"/api/projects/{pid}/maps/clinic", expected=200).json()["data"]
+    one = admin.expect("GET", f"/api/projects/{pid}/maps/{MAP}", expected=200).json()["data"]
     assert one["name"] == clinic["name"]
     assert one["version"] == clinic["version"]
     assert one["content"]["map"]["modality"] == clinic["modality"]
     assert one["content"]["map"]["purpose"] == clinic["purpose"]
     assert one["folder"]["files_write"] == "open"
     assert "xpm: 4" in one["source"]
+    [trigger] = [n for n in one["content"]["nodes"] if n["id"] == "Т3"]
+    labels = [row.get("label") for row in trigger["table"]["rows"]]
+    assert labels == ["Нет", "По ОМС", "Платно"], "the labels of the branches are in the content"
     assert one["order"]["nodes"]
     assert admin.status("GET", f"/api/projects/{pid}/maps/absent") == 404
 
@@ -95,11 +101,11 @@ def test_connect_load_read_maps(admin: Api) -> None:
 def test_edit_map(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     view = admin.expect("GET", path, expected=200).json()["data"]
     change = {
         "action": "add",
-        "target": {"ref": "xpm:point:clinic"},
+        "target": {"ref": "xpm:point:zapis-k-vrachu"},
         "value": {"lane": "patient", "name": "Звонок пациента"},
         "expected_version": view["version"],
         "seen_load": view["folder"]["loaded"]["at"],
@@ -112,7 +118,7 @@ def test_edit_map(admin: Api) -> None:
     [item] = done["items"]
     assert item["op"] == "добавление"
     assert item["after"]["name"] == "Звонок пациента"
-    assert item["ref"] == f"xpm:point:clinic/{item['after']['id']}"
+    assert item["ref"] == f"xpm:point:zapis-k-vrachu/{item['after']['id']}"
 
     again = admin.expect("POST", f"{path}/changes", json=change, expected=200).json()["data"]
     assert again == done
@@ -188,12 +194,12 @@ def test_edit_map(admin: Api) -> None:
 def test_overwrite_map(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic/overwrite"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu/overwrite"
 
     shown = admin.expect("POST", path, json={"mode": "preview"}, expected=200).json()["data"]
     assert shown["written"] is False
     states = {f["name"]: f["state"] for f in shown["files"]}
-    assert states["docs/xpm/clinic/map.yaml"] == "same", "the files are the ones of the base"
+    assert states[f"docs/xpm/{MAP}/map.yaml"] == "same", "the files are the ones of the base"
     seen = [{"name": f["name"], "sha256": f["sha256"]} for f in shown["files"]]
 
     stale = {"mode": "confirm", "seen_files": seen[:1]}
@@ -202,7 +208,7 @@ def test_overwrite_map(admin: Api) -> None:
     confirm = {"mode": "confirm", "seen_files": seen}
     done = admin.expect("POST", path, json=confirm, expected=200).json()["data"]
     assert done["written"] is True
-    view = admin.expect("GET", f"/api/projects/{pid}/maps/clinic", expected=200).json()["data"]
+    view = admin.expect("GET", f"/api/projects/{pid}/maps/{MAP}", expected=200).json()["data"]
     assert view["folder"]["sync"] == "ok"
     assert view["folder"]["written_at"]
 
@@ -211,7 +217,7 @@ def test_overwrite_map(admin: Api) -> None:
 def test_map_files(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic/files"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu/files"
 
     tree = admin.expect("GET", path, expected=200).json()["data"]
     assert tree["root"] == "/projects/strategy"
@@ -219,12 +225,12 @@ def test_map_files(admin: Api) -> None:
     assert [g["id"] for g in tree["groups"]] == ["map", "prep"]
     files = {f["name"]: f for g in tree["groups"] for f in g["files"]}
     layer = files["map.yaml"]
-    assert layer["path"] == "docs/xpm/clinic/map.yaml"
+    assert layer["path"] == "docs/xpm/zapis-k-vrachu/map.yaml"
     assert layer["writer"] == "app" and layer["state"] == "written"
     assert files["map.md"]["writer"] == "app-build"
     assert files["map.findings.yaml"] == {
         "name": "map.findings.yaml",
-        "path": "docs/xpm/clinic/map.findings.yaml",
+        "path": "docs/xpm/zapis-k-vrachu/map.findings.yaml",
         "role": "findings",
         "writer": "findings",
         "exists": False,
@@ -250,11 +256,11 @@ def test_map_files(admin: Api) -> None:
 def test_map_changes(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     view = admin.expect("GET", path, expected=200).json()["data"]
     change = {
         "action": "add",
-        "target": {"ref": "xpm:point:clinic"},
+        "target": {"ref": "xpm:point:zapis-k-vrachu"},
         "value": {"lane": "patient", "name": "Правка в листе"},
         "expected_version": view["version"],
         "seen_load": view["folder"]["loaded"]["at"],
@@ -267,7 +273,7 @@ def test_map_changes(admin: Api) -> None:
     listed = admin.expect("GET", f"{path}/changes?{query}", expected=200).json()
     data = listed["data"]
     summary = (data["map"], data["version"], data["counts"]["matched"])
-    assert summary == ("clinic", done["version"], 1)
+    assert summary == ("zapis-k-vrachu", done["version"], 1)
     [own] = data["changes"]
     signed = admin.me().name
     assert (own["n"], own["by"], own["action"], own["state"]) == (done["n"], signed, "add", None)
@@ -291,15 +297,16 @@ def test_map_changes(admin: Api) -> None:
 def test_map_comments(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic/comments"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu/comments"
 
     listed = admin.expect("GET", path, expected=200).json()["data"]
-    assert listed["map"] == "clinic"
+    assert listed["map"] == "zapis-k-vrachu"
     assert set(listed["counts"]) == {"open", "resolved"}
     assert len(listed["threads"]) <= listed["counts"]["open"] + listed["counts"]["resolved"]
-    one = urlencode({"ref": "xpm:point:clinic/1", "state": "открыт"})
+    first = f"xpm:point:{MAP}/1"
+    one = urlencode({"ref": first, "state": "открыт"})
     own = admin.expect("GET", f"{path}?{one}", expected=200).json()["data"]
-    assert all(t["ref"] == "xpm:point:clinic/1" and t["state"] == "открыт" for t in own["threads"])
+    assert all(t["ref"] == first and t["state"] == "открыт" for t in own["threads"])
     assert own["counts"] == listed["counts"], "the counts are of the whole map"
     refused = urlencode({"state": "закрыт"})
     admin.expect("GET", f"{path}?{refused}", expected=422)
@@ -310,11 +317,11 @@ def test_map_comments(admin: Api) -> None:
 def test_map_comment_writes(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     view = admin.expect("GET", path, expected=200).json()["data"]
     seen = view["folder"]["loaded"]["at"]
     post = {
-        "ref": "xpm:point:clinic/1",
+        "ref": "xpm:point:zapis-k-vrachu/1",
         "field": "name",
         "text": "Кто звонит пациенту?",
         "seen_load": seen,
@@ -335,7 +342,7 @@ def test_map_comment_writes(admin: Api) -> None:
     twice = admin.expect("POST", f"{path}/comments/{n}/state", json=resolve, expected=409).json()
     assert twice["code"] == "COMMENT_ALREADY_RESOLVED"
 
-    absent = {**post, "ref": "xpm:point:clinic/zz", "request_id": str(uuid.uuid4())}
+    absent = {**post, "ref": "xpm:point:zapis-k-vrachu/zz", "request_id": str(uuid.uuid4())}
     refused = admin.expect("POST", f"{path}/comments", json=absent, expected=422).json()
     assert refused["code"] == "COMMENT_INVALID_POST"
     other = {**reply, "request_id": str(uuid.uuid4())}
@@ -374,7 +381,7 @@ def test_map_comment_writes(admin: Api) -> None:
 def test_load_map_folder(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    view = f"/api/projects/{pid}/maps/clinic"
+    view = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     path = f"{view}/load"
     before = admin.expect("GET", view, expected=200).json()["data"]["folder"]
 
@@ -397,10 +404,10 @@ def test_load_map_folder(admin: Api) -> None:
 def test_map_findings(admin: Api, agent: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
-    point = {"code": "XPM-E01", "ref": "xpm:point:clinic/1", "field": "name"}
-    gone = {"code": "XPM-E02", "ref": "xpm:point:clinic/999"}
+    point = {"code": "XPM-E01", "ref": "xpm:point:zapis-k-vrachu/1", "field": "name"}
+    gone = {"code": "XPM-E02", "ref": "xpm:point:zapis-k-vrachu/999"}
     text = {
         "lens": "point-cut",
         "severity": "подсказка",
@@ -451,17 +458,18 @@ def test_map_findings(admin: Api, agent: Api) -> None:
 @pytest.mark.e2e
 def test_map_check(admin: Api) -> None:
     """После находок аудита: список проверяет файлы карты утилитой слоя и запоминает итог — время
-    и счётчик записей. Находки проверки учебной карты — правила с признаком act: их закрывает
-    действие, ответ на них — 409."""
+    и счётчик записей. Находку проверки учебной карты по правилу с признаком act закрывает
+    действие, ответ на неё — 409; по правилу без признака — ответ."""
     pid = clinic_project(admin)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
     listed = admin.expect("GET", f"{path}/findings", expected=200).json()["data"]
     check = listed["check"]
     assert check["revision"] >= 0 and check["checked_at"]
     machine = [f for f in listed["findings"] if f["kind"] == "check"]
-    assert {"XPM-C05", "XPM-C06", "XPM-L03"} <= {f["code"] for f in machine}
-    assert all((f["audit"], f["lens"], f["closing"]) == ("xpm.py", "check", "act") for f in machine)
+    closing = {f["code"]: f["closing"] for f in machine}
+    assert {"XPM-C06": "act", "XPM-L03": "act", "XPM-F14": "answer"}.items() <= closing.items()
+    assert all((f["audit"], f["lens"]) == ("xpm.py", "check") for f in machine)
     assert all(f["state"] == "открыта" and "risk" not in f for f in machine)
 
     barrier = next(f for f in machine if f["code"] == "XPM-C06")
@@ -478,7 +486,7 @@ def test_map_check(admin: Api) -> None:
 @pytest.mark.e2e
 def test_create_map(admin: Api) -> None:
     """В конце файла: новые карты ложатся в том форка, а перечень карт форка в начале файла —
-    ровно clinic."""
+    ровно zapis-k-vrachu."""
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
     maps = f"/api/projects/{pid}/maps"
@@ -541,7 +549,7 @@ def test_archive_project(admin: Api) -> None:
     карта читается, вкладки перечня считают проекты; из архива проект возвращается в работу."""
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
     seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
     state = f"/api/projects/{pid}/state"
 
@@ -557,7 +565,7 @@ def test_archive_project(admin: Api) -> None:
     assert active["counts"] == archived["counts"]
 
     post = {
-        "ref": "xpm:point:clinic/1",
+        "ref": "xpm:point:zapis-k-vrachu/1",
         "field": "name",
         "text": "Кто звонит пациенту?",
         "seen_load": seen,
@@ -611,7 +619,7 @@ def agent_rename(admin: Api, path: str, name: str) -> int:
         "  by: агент",
         "  action: edit",
         "  items:",
-        "    - ref: xpm:point:clinic/1",
+        "    - ref: xpm:point:zapis-k-vrachu/1",
         "      field: name",
         "      op: изменение",
         f"      before: {json.dumps(point['name'], ensure_ascii=False)}",
@@ -619,8 +627,8 @@ def agent_rename(admin: Api, path: str, name: str) -> int:
         "  state: допущение",
     ]
     tail = "".join(found.group(1) + e + "\n" for e in entry)
-    fork_write("docs/xpm/clinic/map.changes.yaml", changes + tail)
-    fork_write("docs/xpm/clinic/map.yaml", source.replace(line, f"name: {name}\n"))
+    fork_write("docs/xpm/zapis-k-vrachu/map.changes.yaml", changes + tail)
+    fork_write("docs/xpm/zapis-k-vrachu/map.yaml", source.replace(line, f"name: {name}\n"))
     load = f"{path}/load"
     shown = admin.expect("POST", load, json={"mode": "preview"}, expected=200).json()["data"]
     seen = [{"name": f["name"], "sha256": f["sha256"]} for f in shown["files"]]
@@ -634,7 +642,7 @@ def test_decide_assumption(admin: Api) -> None:
     возвращает прежнее обратной правкой; повтор ключа — тот же разбор."""
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
 
     n = agent_rename(admin, path, "Записаться онлайн")
     view = admin.expect("GET", path, expected=200).json()["data"]
@@ -671,7 +679,7 @@ def test_undo_decision(admin: Api) -> None:
     отмену ответа не отменяют."""
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
-    path = f"/api/projects/{pid}/maps/clinic"
+    path = f"/api/projects/{pid}/maps/zapis-k-vrachu"
 
     def decide(n: int, decision: str) -> int:
         seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
@@ -683,7 +691,7 @@ def test_undo_decision(admin: Api) -> None:
         view = admin.expect("GET", path, expected=200).json()["data"]
         body = {
             "action": "undo",
-            "target": {"ref": "xpm:map:clinic"},
+            "target": {"ref": "xpm:map:zapis-k-vrachu"},
             "value": n,
             "expected_version": view["version"],
             "seen_load": view["folder"]["loaded"]["at"],

@@ -150,7 +150,7 @@ func newSandbox(t *testing.T, f fake) sandbox {
 	t.Helper()
 	projects := t.TempDir()
 	fork := filepath.Join(projects, "strategy")
-	writeSchemas(t, fork, false)
+	writeSchemas(t, fork, "")
 	writeFile(t, filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"), "xpm: 4\n")
 	tools := t.TempDir()
 	writeFile(t, filepath.Join(tools, "manifest.json"), string(realManifest(t)))
@@ -214,11 +214,11 @@ func reference(t *testing.T, name string) string {
 
 // Check зовёт утилиту без shell: Python -I -B, скрипт копии, check --json по карте снимка, рабочая папка — снимок,
 // окружение — только своё. В снимке — файлы папки карты без вложенных папок, map.yaml соседних карт и подготовка карты;
-// после проверки снимка нет. Вывод — находки эталона check --json примера.
+// после проверки снимка нет. Вывод — находки эталона check --json примера с адресами карты песочницы.
 func TestCheck_RunsUtility(t *testing.T) {
 	t.Parallel()
 	record := filepath.Join(t.TempDir(), "call.json")
-	s := newSandbox(t, fake{Stdout: reference(t, "clinic-check.json"), Record: record})
+	s := newSandbox(t, fake{Stdout: strings.ReplaceAll(reference(t, "clinic-check.json"), "zapis-k-vrachu", "clinic"), Record: record})
 	for _, name := range []string{
 		"docs/xpm/clinic/map.md", "docs/xpm/clinic/map.comments.yaml", "docs/xpm/clinic/drafts/old.yaml",
 		"docs/xpm/other/map.yaml", "docs/xpm/other/map.md", "docs/xpm/README.md", "docs/xpm/empty/notes.md",
@@ -376,13 +376,13 @@ func TestCheck_Refused(t *testing.T) {
 	}{
 		{name: "fork outside", arrange: func(t *testing.T, s sandbox) (string, string) {
 			outside := filepath.Join(t.TempDir(), "strategy")
-			writeSchemas(t, outside, false)
+			writeSchemas(t, outside, "")
 			writeFile(t, filepath.Join(outside, "docs", "xpm", "clinic", "map.yaml"), "xpm: 4\n")
 			return outside, "clinic"
 		}, err: layertool.ErrOutsideProjects},
 		{name: "fork link outside", arrange: func(t *testing.T, s sandbox) (string, string) {
 			outside := t.TempDir()
-			writeSchemas(t, outside, false)
+			writeSchemas(t, outside, "")
 			writeFile(t, filepath.Join(outside, "docs", "xpm", "clinic", "map.yaml"), "xpm: 4\n")
 			symlink(t, outside, filepath.Join(s.projects, "link"))
 			return filepath.Join(s.projects, "link"), "clinic"
@@ -448,7 +448,7 @@ func TestCheck_Refused(t *testing.T) {
 		}, err: fs.ErrNotExist},
 		{name: "no maps folder", arrange: func(t *testing.T, s sandbox) (string, string) {
 			bare := filepath.Join(s.projects, "bare")
-			writeSchemas(t, bare, false)
+			writeSchemas(t, bare, "")
 			return bare, "clinic"
 		}, err: fs.ErrNotExist},
 		{name: "file over the limit", cfg: func(c *layertool.Config) { c.MaxFile = 4 }, err: layertool.ErrForkFile},

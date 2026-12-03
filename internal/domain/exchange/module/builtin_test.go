@@ -134,7 +134,7 @@ func TestLoadBuiltinProject_NewImage(t *testing.T) {
 	maps, journals, users := xpmpg.NewRepository(pg.DB(t)), journalpg.NewRepository(pg.DB(t)), userpg.NewRepository(pg.DB(t))
 	threads := commentpg.NewRepository(pg.DB(t))
 	repo := filepath.Dir(repopath.Migrations())
-	layer, err := os.ReadFile(filepath.Join(repo, "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	layer, err := os.ReadFile(filepath.Join(repo, "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 	tools, python := fakeTools(t, repo)
 	analyst, err := user.NewUser("analyst@example.com", "hash", "Аналитик", identity.RoleAdmin)

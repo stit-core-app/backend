@@ -1,6 +1,7 @@
 # Фикстура самопроверки xpm.py: чистая карта — после build ни одной находки. Имена, трудные для эвристики глагола:
 # «Печать накладной» — существительное, «Хочу вернуть» — мысль покупателя на дорожке актора. Связи — на каждом месте
-# таблицы связей слоя: карта, дорожки, канал, ключевая точка актора, участник совместной точки, узел с материалом.
+# таблицы связей слоя: карта, дорожки, канал, ключевая точка актора, участник совместной точки, узел с материалом. У
+# каждой точки — основание, у каждой передачи между дорожками — канал, у дорожек одной точки — барьер в ней.
 xpm: 4
 map:
   name: Возврат товара
@@ -68,22 +69,28 @@ channels:
     refs:
       - {ref: business:channel:sayt-magazina, rel: соответствует, why: Сайт карты — сайт магазина из каналов бизнеса}
   - {id: chat, name: Чат}
+  - {id: delivery, name: Доставка}
+  - {id: erp, name: Учётная система}
+  - {id: bank, name: Банк}
 
 nodes:
-  - {id: С1, type: event, lane: buyer, name: Товар не подошёл, role: старт}
+  - {id: С1, type: event, lane: buyer, name: Товар не подошёл, channels: [delivery], role: старт}
   - id: "1"
     type: point
     lane: buyer
     name: Хочу вернуть
     edge: начало
+    basis: решение
+    channels: [web]
     in: ["товар, который не подошёл"]
     out: [решение вернуть]
-  - {id: Т1, type: trigger, lane: buyer, name: "Через сайт?"}
+  - {id: Т1, type: trigger, lane: buyer, name: "Через сайт?", channels: [web]}
   - id: "2"
     type: point
     lane: buyer
     row: web
     name: Оформление заявки
+    basis: изменение
     channels: [web]
     in: [номер заказа]
     out: [заявка на возврат]
@@ -109,37 +116,48 @@ nodes:
     type: point
     lane: buyer
     name: Обращение в поддержку
+    basis: контакт
     channels: [chat]
     out: [вопрос в чате]
   - id: "3"
     type: point
     lane: support
     name: Проверка заявки
+    basis: изменение
     channels: [chat]
     in: [заявка или вопрос]
     out:
       - одобренная заявка
       - {text: акт возврата, nature: данные}
+    barriers:
+      - text: «Фото товара в заявке нет — переспрашиваю в чате»
+        remedies: [поле для фото в форме заявки]
     means:
       - {text: учётная система магазина, status: есть}
   - id: Т2
     type: trigger
     lane: support
     name: Заявка верна?
+    channels: [erp]
     table:
       columns: [Документы, Товар]
       rows:
-        - {cells: [в порядке, цел], to: "4"}
-        - {cells: [нет чека, —], to: "3"}
-  - {id: С2, type: event, lane: buyer, name: Заявка одобрена, role: веха, attach: "3"}
+        - {cells: [в порядке, цел], to: "4", label: Да}
+        - {cells: [нет чека, —], to: "3", label: Нет}
+  - {id: С2, type: event, lane: buyer, name: Заявка одобрена, channels: [chat], role: веха, attach: "3"}
   - id: "4"
     type: point
     lane: courier
     name: Печать накладной
     control: вне контроля
     control_reason: Служба доставки внешняя — её процесс не меняем
+    basis: изменение
+    channels: [delivery]
     in: [одобренная заявка]
     out: [накладная]
+    barriers:
+      - text: «Накладную печатают только в пункте выдачи»
+        remedies: [накладная в письме о возврате]
   - id: "5"
     type: point
     lane: stock
@@ -152,14 +170,25 @@ nodes:
           - ref: business:stakeholder:nachalnik-sklada
             rel: соответствует
             why: Приёмку проверяет начальник склада — он и стоит за ролью контролёра
+    basis: изменение
+    channels: [erp]
     in:
       - {text: товар от курьера, nature: вещь}
     out: [товар на складе]
+    barriers:
+      - text: «Коробка без номера заявки — не понять, чей возврат»
+        remedies: [номер заявки на наклейке]
   - id: "6"
     type: point
     lane: pay
     name: Возврат денег
+    basis: изменение
+    channels: [bank]
     in: [подтверждение приёмки]
+    barriers:
+      - text: Наличные курьеру на карту не вернуть
+        remedies:
+          - {text: перевод по реквизитам покупателя, status: есть}
     table:
       columns: [Как платил покупатель]
       rows:
@@ -169,6 +198,8 @@ nodes:
     type: point
     lane: buyer
     name: Получение денег
+    basis: изменение
+    channels: [bank]
     in: [перевод от магазина]
     out: [деньги на карте]
 
@@ -177,18 +208,19 @@ links:
   - {from: "1", to: Т1, type: ток}
   - {from: Т1, to: "2", type: ток, label: Да}
   - {from: Т1, to: "7", type: ток, style: штриховая, label: Нет}
-  - {from: "2", to: "3", type: ток}
+  - {from: "2", to: "3", type: ток, channel: web}
   - {from: "7", to: "3", type: взаимодействие, direction: синхронное, channel: chat}
   - {from: "3", to: Т2, type: ток}
   - {from: Т2, to: "4", type: ток, label: Да}
   - {from: Т2, to: "3", type: ток, back: true, label: Нет}
-  - {from: "4", to: "5", type: ток, style: штриховая, label: курьер везёт до трёх дней}
+  - {from: "4", to: "5", type: ток, style: штриховая, label: курьер везёт до трёх дней, channel: delivery}
   - from: "5"
     to: "3"
     type: взаимодействие
+    channel: erp
     delay: {time: до суток, reason: склад отмечает приёмку вечером}
-  - {from: "5", to: "6", type: ток}
-  - {from: "6", to: "8", type: ток}
+  - {from: "5", to: "6", type: ток, channel: erp}
+  - {from: "6", to: "8", type: ток, channel: bank}
 
 legend:
   - {sign: ↩, meaning: возврат товара на склад}

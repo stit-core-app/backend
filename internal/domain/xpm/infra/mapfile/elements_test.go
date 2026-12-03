@@ -396,25 +396,26 @@ func TestElements_SchemaTypes(t *testing.T) {
 func TestElements_UtilityIndex(t *testing.T) {
 	t.Parallel()
 	root := filepath.Dir(repopath.Migrations())
-	source, err := os.ReadFile(filepath.Join(root, "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
+	source, err := os.ReadFile(filepath.Join(root, "test", "fixtures", "strategy", "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
 	index, err := os.ReadFile(filepath.Join(root, "internal", "platform", "layertool", "testdata", "clinic-index.json"))
 	require.NoError(t, err)
 
-	got, err := mapfile.New().Elements(source, "clinic")
+	got, err := mapfile.New().Elements(source, "zapis-k-vrachu")
 
 	require.NoError(t, err)
 	require.Equal(t, indexRefs(t, index), got.Refs)
 }
 
-// indexRefs — адреса элементов map.yaml карты clinic в выводе index утилиты, в порядке вывода, без подготовки.
+// indexRefs — адреса элементов map.yaml карты примера клиники в выводе index утилиты, в порядке вывода, без
+// подготовки.
 func indexRefs(t *testing.T, data []byte) []string {
 	t.Helper()
 	var index map[string]map[string]struct {
 		Elements json.RawMessage `json:"elements"`
 	}
 	require.NoError(t, json.Unmarshal(data, &index))
-	dec := json.NewDecoder(bytes.NewReader(index["docs/xpm/clinic"]["map.yaml"].Elements))
+	dec := json.NewDecoder(bytes.NewReader(index["docs/xpm/zapis-k-vrachu"]["map.yaml"].Elements))
 	_, err := dec.Token()
 	require.NoError(t, err)
 	refs := []string{}

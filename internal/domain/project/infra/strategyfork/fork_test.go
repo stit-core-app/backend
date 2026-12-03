@@ -144,16 +144,16 @@ func TestMapsAndReadMap(t *testing.T) {
 
 	slugs, err := f.Maps(t.Context(), fork)
 	require.NoError(t, err)
-	require.Equal(t, []string{"clinic"}, slugs)
+	require.Equal(t, []string{"zapis-k-vrachu"}, slugs)
 
-	files, err := f.ReadMap(t.Context(), fork, "clinic")
+	files, err := f.ReadMap(t.Context(), fork, "zapis-k-vrachu")
 	require.NoError(t, err)
-	want, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"))
+	want, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "zapis-k-vrachu", "map.yaml"))
 	require.NoError(t, err)
-	present := map[string]bool{"docs/xpm/clinic/map.yaml": true, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml": true}
-	require.Len(t, files, len(project.MapFiles("clinic")))
+	present := map[string]bool{"docs/xpm/zapis-k-vrachu/map.yaml": true, ".claude/skills/entrypoint/state/xpm/zapis-k-vrachu/prep.yaml": true}
+	require.Len(t, files, len(project.MapFiles("zapis-k-vrachu")))
 	for i, file := range files {
-		require.Equal(t, project.MapFiles("clinic")[i], file.Name)
+		require.Equal(t, project.MapFiles("zapis-k-vrachu")[i], file.Name)
 		require.Equal(t, !present[file.Name], file.Absent, file.Name)
 	}
 	require.Equal(t, want, files[0].Data)
@@ -166,22 +166,22 @@ func TestReadFolder(t *testing.T) {
 	projects := projectsDir(t)
 	fork := filepath.Join(projects, "strategy")
 	at := time.Date(2026, 11, 29, 14, 5, 0, 0, time.UTC)
-	require.NoError(t, os.Chtimes(filepath.Join(fork, "docs", "xpm", "clinic", "map.md"), at, at))
+	require.NoError(t, os.Chtimes(filepath.Join(fork, "docs", "xpm", "zapis-k-vrachu", "map.md"), at, at))
 	f := newFork(t, projects)
 
-	files, err := f.ReadFolder(t.Context(), fork, "clinic")
+	files, err := f.ReadFolder(t.Context(), fork, "zapis-k-vrachu")
 
 	require.NoError(t, err)
 	present := map[string]bool{
-		"docs/xpm/clinic/map.yaml": true, "docs/xpm/clinic/map.md": true, ".claude/skills/entrypoint/state/xpm/clinic/prep.yaml": true,
+		"docs/xpm/zapis-k-vrachu/map.yaml": true, "docs/xpm/zapis-k-vrachu/map.md": true, ".claude/skills/entrypoint/state/xpm/zapis-k-vrachu/prep.yaml": true,
 	}
-	require.Len(t, files, len(project.FolderFiles("clinic")))
+	require.Len(t, files, len(project.FolderFiles("zapis-k-vrachu")))
 	for i, file := range files {
-		require.Equal(t, project.FolderFiles("clinic")[i], file.Name)
+		require.Equal(t, project.FolderFiles("zapis-k-vrachu")[i], file.Name)
 		require.Equal(t, !present[file.Name], file.Absent, file.Name)
 		require.Equal(t, file.Absent, file.ModTime.IsZero(), file.Name)
 	}
-	want, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "clinic", "map.md"))
+	want, err := os.ReadFile(filepath.Join(fork, "docs", "xpm", "zapis-k-vrachu", "map.md"))
 	require.NoError(t, err)
 	require.Equal(t, want, files[1].Data)
 	require.True(t, files[1].ModTime.Equal(at), "map.md: %v", files[1].ModTime)
@@ -202,15 +202,15 @@ func TestWriteAccess(t *testing.T) {
 	f := newFork(t, projects)
 	ctx := t.Context()
 
-	require.Equal(t, project.FilesWriteOpen, f.WriteAccess(ctx, fork, "clinic"))
+	require.Equal(t, project.FilesWriteOpen, f.WriteAccess(ctx, fork, "zapis-k-vrachu"))
 	require.Equal(t, project.FilesWriteOpen, f.WriteAccess(ctx, fork, "atlas"), "no map folder yet")
 	require.Equal(t, project.FilesWriteClosed, f.WriteAccess(ctx, fork, "shut"))
 	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, fork, "locked"))
-	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, filepath.Join(projects, "missing"), "clinic"))
-	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, t.TempDir(), "clinic"))
+	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, filepath.Join(projects, "missing"), "zapis-k-vrachu"))
+	require.Equal(t, project.FilesWriteUnavailable, f.WriteAccess(ctx, t.TempDir(), "zapis-k-vrachu"))
 	none, err := strategyfork.New(layertool.Config{})
 	require.NoError(t, err)
-	require.Equal(t, project.FilesWriteUnavailable, none.WriteAccess(ctx, fork, "clinic"))
+	require.Equal(t, project.FilesWriteUnavailable, none.WriteAccess(ctx, fork, "zapis-k-vrachu"))
 }
 
 // Отказы чтения файлов форка — свои sentinel домена; без папки проектов — «недоступна».
@@ -218,11 +218,11 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 	t.Parallel()
 	projects := projectsDir(t)
 	fork := filepath.Join(projects, "strategy")
-	link := filepath.Join(fork, "docs", "xpm", "clinic", "map.comments.yaml")
-	require.NoError(t, os.Symlink(filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"), link))
+	link := filepath.Join(fork, "docs", "xpm", "zapis-k-vrachu", "map.comments.yaml")
+	require.NoError(t, os.Symlink(filepath.Join(fork, "docs", "xpm", "zapis-k-vrachu", "map.yaml"), link))
 	other := filepath.Join(fork, "docs", "xpm", "other")
 	require.NoError(t, os.Mkdir(other, 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(fork, "docs", "xpm", "clinic", "map.yaml"), filepath.Join(other, "map.yaml")))
+	require.NoError(t, os.Symlink(filepath.Join(fork, "docs", "xpm", "zapis-k-vrachu", "map.yaml"), filepath.Join(other, "map.yaml")))
 	locked := filepath.Join(projects, "locked")
 	require.NoError(t, os.Mkdir(locked, 0o000))
 	t.Cleanup(func() { require.NoError(t, os.Chmod(locked, 0o755)) })
@@ -241,11 +241,11 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := f.ReadMap(t.Context(), tc.path, "clinic")
+			_, err := f.ReadMap(t.Context(), tc.path, "zapis-k-vrachu")
 			require.ErrorIs(t, err, tc.want)
 			_, err = f.Maps(t.Context(), tc.path)
 			require.ErrorIs(t, err, tc.want)
-			folder, err := f.ReadFolder(t.Context(), tc.path, "clinic")
+			folder, err := f.ReadFolder(t.Context(), tc.path, "zapis-k-vrachu")
 			if errors.Is(tc.want, project.ErrUnreadableMapFile) {
 				require.NoError(t, err, "a file that is not read stays in the folder")
 				require.True(t, folder[2].Unreadable, folder[2].Name)
@@ -260,9 +260,9 @@ func TestMapsAndReadMap_Refused(t *testing.T) {
 	require.NoError(t, err)
 	_, err = none.Maps(t.Context(), fork)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
-	_, err = none.ReadMap(t.Context(), fork, "clinic")
+	_, err = none.ReadMap(t.Context(), fork, "zapis-k-vrachu")
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
-	_, err = none.ReadFolder(t.Context(), fork, "clinic")
+	_, err = none.ReadFolder(t.Context(), fork, "zapis-k-vrachu")
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }
 

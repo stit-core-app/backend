@@ -60,7 +60,7 @@
     "mapAddress": {
       "type": "string",
       "pattern": "^[a-z]+:map:\\S+$",
-      "description": "Адрес карты или разбора, к которым относятся записи файла: <код>:map:<карта> (xpm:map:clinic, sim:map:clinic.web)."
+      "description": "Адрес карты или разбора, к которым относятся записи файла: <код>:map:<карта> (xpm:map:zapis-k-vrachu, sim:map:clinic.web)."
     },
     "field": {
       "type": "string",
@@ -197,13 +197,17 @@
     },
     "changeDecision": {
       "type": "object",
-      "description": "Разбор правки — только у разобранной: кто и когда разобрал и n — номер правки confirm или reject, которой человек её разобрал.",
+      "description": "Разбор правки — только у разобранной: кто и когда разобрал, n — номер правки confirm или reject, которой человек её разобрал, и from — какой правка была до разбора.",
       "required": ["by", "at", "n"],
       "additionalProperties": false,
       "properties": {
         "by": { "$ref": "#/$defs/by" },
         "at": { "$ref": "#/$defs/at" },
-        "n": { "type": "integer", "minimum": 1, "description": "Номер правки confirm или reject в журнале этой карты." }
+        "n": { "type": "integer", "minimum": 1, "description": "Номер правки confirm или reject в журнале этой карты." },
+        "from": {
+          "enum": ["допущение", "столкновение"],
+          "description": "Какой правка была до разбора: допущение агента или столкновение. Нет поля — допущение у правки агента, столкновение у правки человека."
+        }
       }
     },
     "mark": {

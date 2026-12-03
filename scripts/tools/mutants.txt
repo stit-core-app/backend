@@ -3681,13 +3681,13 @@ internal/domain/xpm/infra/mapfile/document.go
 
 ## xpm-57 mapfile — misplaced: вердикт в строке триггера принят
 internal/domain/xpm/infra/mapfile/document.go
-- if n.Type == "point" && r.To != nil || n.Type == "trigger" && r.Verdict != nil {
-+ if n.Type == "point" && r.To != nil {
+- if n.Type == "point" && (r.To != nil || r.Label != nil) || n.Type == "trigger" && r.Verdict != nil {
++ if n.Type == "point" && (r.To != nil || r.Label != nil) {
 
 ## xpm-58 mapfile — misplaced: переход в строке точки принят
 internal/domain/xpm/infra/mapfile/document.go
-- if n.Type == "point" && r.To != nil || n.Type == "trigger" && r.Verdict != nil {
-+ if n.Type == "trigger" && r.Verdict != nil {
+- if n.Type == "point" && (r.To != nil || r.Label != nil) || n.Type == "trigger" && r.Verdict != nil {
++ if n.Type == "point" && r.Label != nil || n.Type == "trigger" && r.Verdict != nil {
 
 ## xpm-59 mapfile — document: пристыковка теряется
 internal/domain/xpm/infra/mapfile/document.go
@@ -13409,3 +13409,73 @@ internal/domain/exchange/usecase_findings.go
 - return nil
 + if c == nil && false {
 + return nil
+
+## xpm-4037 mapfile — misplaced: подпись ветки в строке точки принята
+internal/domain/xpm/infra/mapfile/document.go
+- if n.Type == "point" && (r.To != nil || r.Label != nil) || n.Type == "trigger" && r.Verdict != nil {
++ if n.Type == "point" && r.To != nil || n.Type == "trigger" && r.Verdict != nil {
+
+## xpm-4038 edit — planEdit: таблица без подписей стирает подписи карты
+internal/domain/xpm/edit.go
+- if e.Field == "table" {
++ if e.Field == "table" && false {
+
+## xpm-4039 edit — keepLabels: строка со своей подписью берёт ещё одну
+internal/domain/xpm/edit.go
+- if own || matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
++ if own && false || matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
+
+## xpm-4040 edit — keepLabels: строка с подписью берёт вторую
+internal/domain/xpm/edit.go
+- if own || matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
++ if own || false && matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
+
+## xpm-4041 edit — keepLabels: подпись строки карты — двум строкам
+internal/domain/xpm/edit.go
+- if own || matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
++ if own || matched[i] || false && used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
+
+## xpm-4042 edit — keepLabels: подпись чужой ветки
+internal/domain/xpm/edit.go
+- if own || matched[i] || used[j] || !sameJSON(c.values["to"], row.values["to"]) ||
++ if own || matched[i] || used[j] || false && !sameJSON(c.values["to"], row.values["to"]) ||
+
+## xpm-4043 edit — keepLabels: ячейки строки не сверяются
+internal/domain/xpm/edit.go
+- exact && !sameJSON(c.values["cells"], row.values["cells"]) {
++ exact && false && !sameJSON(c.values["cells"], row.values["cells"]) {
+
+## xpm-4044 edit — keepLabels: сначала первая с переходом, потом те же ячейки
+internal/domain/xpm/edit.go
+- for _, exact := range []bool{true, false} {
++ for _, exact := range []bool{false, true} {
+
+## xpm-4045 edit — keepLabels: подпись не переносится
+internal/domain/xpm/edit.go
+- if label, ok := c.values["label"]; ok {
++ if label, ok := c.values["label"]; ok && false {
+
+## xpm-4046 edit — keepLabels: подпись встаёт перед значением перехода
+internal/domain/xpm/edit.go
+- at := row.spans["to"][1]
++ at := row.spans["to"][0]
+
+## xpm-4047 edit — keepLabels: таблица без перенесённых подписей пересобрана
+internal/domain/xpm/edit.go
+- if !carried {
++ if carried {
+
+## xpm-4048 edit — keepLabels: строки таблицы теряются
+internal/domain/xpm/edit.go
+- return slices.Concat(after[:at[0]], []byte(":"), list(next.raw), after[at[1]:])
++ return slices.Concat(after[:at[0]], []byte(":"), list(next.raw[:0]), after[at[1]:])
+
+## xpm-4049 edit — decisionRows: строки таблицы не читаются
+internal/domain/xpm/edit.go
+- if json.Unmarshal(out.table.values["rows"], &out.raw) == nil {
++ if json.Unmarshal(out.table.values["rows"], &out.raw) != nil {
+
+## xpm-4050 elements — fields: место значения без самого значения
+internal/domain/xpm/elements.go
+- o.keys, o.values[k], o.spans[k] = append(o.keys, k), v, [2]int64{start, dec.InputOffset()}
++ o.keys, o.values[k], o.spans[k] = append(o.keys, k), v, [2]int64{start, start}
