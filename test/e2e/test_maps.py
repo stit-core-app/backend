@@ -237,6 +237,25 @@ def test_map_changes(admin: Api) -> None:
 
 
 @pytest.mark.e2e
+def test_map_comments(admin: Api) -> None:
+    pid = clinic_project(admin)
+    admin.expect("POST", f"/api/projects/{pid}/load", expected=200)
+    path = f"/api/projects/{pid}/maps/clinic/comments"
+
+    listed = admin.expect("GET", path, expected=200).json()["data"]
+    assert listed["map"] == "clinic"
+    assert set(listed["counts"]) == {"open", "resolved"}
+    assert len(listed["threads"]) <= listed["counts"]["open"] + listed["counts"]["resolved"]
+    one = urlencode({"ref": "xpm:point:clinic/1", "state": "открыт"})
+    own = admin.expect("GET", f"{path}?{one}", expected=200).json()["data"]
+    assert all(t["ref"] == "xpm:point:clinic/1" and t["state"] == "открыт" for t in own["threads"])
+    assert own["counts"] == listed["counts"], "the counts are of the whole map"
+    refused = urlencode({"state": "закрыт"})
+    admin.expect("GET", f"{path}?{refused}", expected=422)
+    assert admin.status("GET", f"/api/projects/{pid}/maps/absent/comments") == 404
+
+
+@pytest.mark.e2e
 def test_load_map_folder(admin: Api) -> None:
     pid = clinic_project(admin)
     admin.expect("POST", f"/api/projects/{pid}/load", expected=200)

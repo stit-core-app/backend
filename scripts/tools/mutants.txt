@@ -4567,7 +4567,9 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-53 adapters — Map: нет карты — сбой
 internal/domain/exchange/module/adapters.go
+- m, err := a.maps.Map(ctx, projectID, slug)
 - if errors.Is(err, xpm.ErrNotFound) {
++ m, err := a.maps.Map(ctx, projectID, slug)
 + if errors.Is(err, xpm.ErrNotFound) && false {
 
 ## exchange-54 adapters — Map: порядок этапов потерян
@@ -6755,7 +6757,15 @@ internal/domain/exchange/delivery/http/dto.go
 ## xpm-72 trusted — Map: карта другой папки
 internal/domain/xpm/trusted.go
 - m, err := t.d.Maps.Get(ctx, projectID, slug)
+- if err != nil {
+- return nil, err
+- }
+- if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
 + m, err := t.d.Maps.Get(ctx, projectID, slug+"x")
++ if err != nil {
++ return nil, err
++ }
++ if m.Tree, err = t.d.Codec.Tree(m.Source); err != nil {
 
 ## LT53 platform/layertool — forkFileErr: не папка, петля и ссылка наружу — сбой (500), а не негодный файл
 internal/platform/layertool/layertool.go
@@ -8664,3 +8674,421 @@ internal/domain/xpm/trusted.go
 internal/domain/xpm/trusted.go
 - losses := slices.DeleteFunc(Transfer(slug, cur, file), func(it Item) bool { return it.Op != OpRemove })
 + losses := slices.DeleteFunc(Transfer(slug, rebuilt.Elements, file), func(it Item) bool { return it.Op != OpRemove && len(cur.Refs) >= 0 })
+
+## comment-1 policy — invalid: номер ветки 0 проходит
+internal/domain/comment/policy.go
+- case r.N < 1:
++ case r.N < 0:
+
+## comment-2 policy — invalid: адрес ветки не сверяется со схемой
+internal/domain/comment/policy.go
+- case !refPattern.MatchString(r.Ref) || r.Field != "" && !fieldPattern.MatchString(r.Field):
++ case r.Field != "" && !fieldPattern.MatchString(r.Field):
+
+## comment-3 policy — invalid: поле ветки не сверяется со схемой
+internal/domain/comment/policy.go
+- case !refPattern.MatchString(r.Ref) || r.Field != "" && !fieldPattern.MatchString(r.Field):
++ case !refPattern.MatchString(r.Ref):
+
+## comment-4 policy — invalid: ветка без поля — не по схеме
+internal/domain/comment/policy.go
+- case !refPattern.MatchString(r.Ref) || r.Field != "" && !fieldPattern.MatchString(r.Field):
++ case !refPattern.MatchString(r.Ref) || !fieldPattern.MatchString(r.Field):
+
+## comment-5 policy — invalid: неизвестное состояние проходит
+internal/domain/comment/policy.go
+- case r.State != StateOpen && r.State != StateResolved:
++ case r.State != StateOpen && r.State != StateResolved && false:
+
+## comment-6 policy — invalid: открытая ветка с отметкой решения проходит
+internal/domain/comment/policy.go
+- case (r.State == StateResolved) != (r.Resolved != nil):
++ case r.State == StateResolved && r.Resolved == nil:
+
+## comment-7 policy — invalid: решённая ветка без отметки проходит
+internal/domain/comment/policy.go
+- case (r.State == StateResolved) != (r.Resolved != nil):
++ case r.State == StateOpen && r.Resolved != nil:
+
+## comment-8 policy — invalid: отметка решения без подписи проходит
+internal/domain/comment/policy.go
+- case r.Resolved != nil && (!text(r.Resolved.By) || moment(r.Resolved.At).IsZero()):
++ case r.Resolved != nil && moment(r.Resolved.At).IsZero():
+
+## comment-9 policy — invalid: отметка решения без времени проходит
+internal/domain/comment/policy.go
+- case r.Resolved != nil && (!text(r.Resolved.By) || moment(r.Resolved.At).IsZero()):
++ case r.Resolved != nil && !text(r.Resolved.By):
+
+## comment-10 policy — invalid: ветка без записей проходит
+internal/domain/comment/policy.go
+- case len(r.Posts) == 0:
++ case len(r.Posts) < 0:
+
+## comment-11 policy — invalid: запись без подписи проходит
+internal/domain/comment/policy.go
+- case !text(p.By) || !text(p.Text) || at.IsZero():
++ case !text(p.Text) || at.IsZero():
+
+## comment-12 policy — invalid: запись без текста проходит
+internal/domain/comment/policy.go
+- case !text(p.By) || !text(p.Text) || at.IsZero():
++ case !text(p.By) || at.IsZero():
+
+## comment-13 policy — invalid: время записи не по профилю проходит
+internal/domain/comment/policy.go
+- case !text(p.By) || !text(p.Text) || at.IsZero():
++ case !text(p.By) || !text(p.Text):
+
+## comment-14 policy — invalid: записи не по порядку времени проходят
+internal/domain/comment/policy.go
+- case at.Before(last):
++ case at.Before(last) && false:
+
+## comment-15 policy — invalid: порядок записей не помнит прошлую запись
+internal/domain/comment/policy.go
+- last = at
++ last = time.Time{}
+
+## comment-16 policy — text: NUL в тексте проходит
+internal/domain/comment/policy.go
+- return strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0)
++ return strings.TrimSpace(s) != ""
+
+## comment-17 policy — text: текст из пробелов проходит
+internal/domain/comment/policy.go
+- return strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0)
++ return s != "" && !strings.ContainsRune(s, 0)
+
+## comment-18 policy — moment: время не по профилю схемы, которое читает Go (запятая), проходит
+internal/domain/comment/policy.go
+- if !atPattern.MatchString(at) {
++ if !atPattern.MatchString(at) && false {
+
+## comment-19 entity — LoadThread: ветка не по схеме проходит
+internal/domain/comment/entity.go
+- if bad := invalid(r); bad != "" {
++ if bad := invalid(r); bad == "-" {
+
+## comment-20 entity — LoadThread: записи ветки — те же, что у записи файла
+internal/domain/comment/entity.go
+- ProjectID: projectID, Slug: slug, N: r.N, Ref: r.Ref, Field: r.Field, State: r.State, Posts: slices.Clone(r.Posts),
++ ProjectID: projectID, Slug: slug, N: r.N, Ref: r.Ref, Field: r.Field, State: r.State, Posts: r.Posts,
+
+## comment-21 entity — LoadThread: отметка решения — та же, что у записи файла
+internal/domain/comment/entity.go
+- t.Resolved = &resolved
++ t.Resolved = r.Resolved
++ _ = resolved
+
+## comment-22 entity — LoadThread: версия новой ветки — 0
+internal/domain/comment/entity.go
+- Version: 1,
++ Version: 0,
+
+## comment-23 entity — LoadThreads: файл другой карты проходит
+internal/domain/comment/entity.go
+- if doc.MapRef != "xpm:map:"+slug {
++ if doc.MapRef == "" {
+
+## comment-24 entity — LoadThreads: повтор номера проходит
+internal/domain/comment/entity.go
+- if seen[r.N] {
++ if seen[r.N] && false {
+
+## comment-25 entity — LoadThreads: номер не запоминается
+internal/domain/comment/entity.go
+- seen[r.N] = true
++ seen[r.N] = false
+
+## comment-26 entity — LoadThreads: ветка не по схеме не останавливает разбор
+internal/domain/comment/entity.go
+- t, err := LoadThread(projectID, slug, r)
+- if err != nil {
++ t, err := LoadThread(projectID, slug, r)
++ if err != nil && false {
+
+## comment-27 entity — Select: удалённая ветка — в листе и счётчиках
+internal/domain/comment/entity.go
+- if t.Deleted != nil {
++ if t.Deleted != nil && false {
+
+## comment-28 entity — Select: открытые считаются решёнными
+internal/domain/comment/entity.go
+- if t.State == StateResolved {
+- out.Resolved++
++ if t.State == StateOpen {
++ out.Resolved++
+
+## comment-29 entity — Select: отбор по адресу не работает
+internal/domain/comment/entity.go
+- if (s.Ref == "" || t.Ref == s.Ref) && (s.State == "" || t.State == s.State) {
++ if s.State == "" || t.State == s.State {
+
+## comment-30 entity — Select: отбор по состоянию не работает
+internal/domain/comment/entity.go
+- if (s.Ref == "" || t.Ref == s.Ref) && (s.State == "" || t.State == s.State) {
++ if s.Ref == "" || t.Ref == s.Ref {
+
+## comment-31 entity — Select: открытые не раньше решённых
+internal/domain/comment/entity.go
+- return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.N, b.N))
++ return cmp.Or(cmp.Compare(a.N, b.N), cmp.Compare(rank(a), rank(b)))
+
+## comment-32 entity — Select: внутри состояния — не по номеру
+internal/domain/comment/entity.go
+- return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.N, b.N))
++ return cmp.Compare(rank(a), rank(b))
+
+## comment-33 entity — Select: пустой лист — nil
+internal/domain/comment/entity.go
+- out := Listing{Threads: []*Thread{}}
++ out := Listing{}
+
+## comment-34 trusted — PrepareThreads: нет файла — разбор пустого
+internal/domain/comment/trusted.go
+- if source == nil {
++ if source == nil && false {
+
+## comment-35 trusted — PrepareThreads: отказ разбора не останавливает
+internal/domain/comment/trusted.go
+- doc, err := t.d.Codec.Parse(source)
+- if err != nil {
++ doc, err := t.d.Codec.Parse(source)
++ if err != nil && false {
+
+## comment-36 trusted — SaveThreads: замена веток — вне транзакции
+internal/domain/comment/trusted.go
+- return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error { return t.d.Threads.Replace(txCtx, projectID, slug, threads) })
++ return t.d.Threads.Replace(ctx, projectID, slug, threads)
+
+## comment-37 trusted — ListThreads: отбор теряется
+internal/domain/comment/trusted.go
+- listing := Select(threads, s)
++ listing := Select(threads, Selection{})
+
+## comment-38 commentsfile — Parse: лишний ключ проходит
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- dec.KnownFields(true)
++ dec.KnownFields(false)
+
+## comment-39 commentsfile — Parse: второй документ YAML проходит
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
++ if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) && false {
+
+## comment-40 commentsfile — Parse: другой номер формата проходит
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- case *f.Context != comment.FormatVersion:
++ case *f.Context < comment.FormatVersion:
+
+## comment-41 commentsfile — Parse: отметка решения теряется
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- if c.Resolved != nil {
++ if c.Resolved != nil && false {
+
+## comment-42 commentsfile — Parse: текст записи теряется
+internal/domain/comment/infra/commentsfile/commentsfile.go
+- r.Posts[i] = comment.Post{By: p.By, At: p.At, Text: p.Text}
++ r.Posts[i] = comment.Post{By: p.By, At: p.At}
+
+## comment-43 repository — Replace: прежние ветки карты остаются
+internal/domain/comment/infra/postgres/repository.go
+- if err := r.q.DeleteMapThreads(ctx, db.DeleteMapThreadsParams{ProjectID: id, MapRef: mapRef}); err != nil {
++ if err := r.q.DeleteMapThreads(ctx, db.DeleteMapThreadsParams{ProjectID: id, MapRef: mapRef + "-"}); err != nil {
+
+## comment-44 repository — Replace: нет проекта — сбой, а не ErrNotFound
+internal/domain/comment/infra/postgres/repository.go
+- if pgkit.IsForeignKeyViolation(err) {
++ if pgkit.IsForeignKeyViolation(err) && false {
+
+## comment-45 repository — Replace: ID проекта не UUID — без ошибки
+internal/domain/comment/infra/postgres/repository.go
+- id, err := pgkit.ParseUUID(projectID)
+- if err != nil {
+- return comment.ErrNotFound
++ id, err := pgkit.ParseUUID(projectID)
++ if err != nil {
++ return nil
+
+## comment-46 repository — threadParams: отметка решения не пишется
+internal/domain/comment/infra/postgres/repository.go
+- if t.Resolved != nil {
++ if t.Resolved != nil && false {
+
+## comment-47 repository — threadParams: отметка удаления не пишется
+internal/domain/comment/infra/postgres/repository.go
+- if t.Deleted != nil {
++ if t.Deleted != nil && false {
+
+## comment-48 repository — List: отметки решения и удаления перепутаны
+internal/domain/comment/infra/postgres/repository.go
+- t.Resolved, t.Deleted = stampOf(row.ResolvedBy, row.ResolvedAt), stampOf(row.DeletedBy, row.DeletedAt)
++ t.Resolved, t.Deleted = stampOf(row.DeletedBy, row.DeletedAt), stampOf(row.ResolvedBy, row.ResolvedAt)
+
+## comment-49 repository — List: записи не разбираются — без ошибки
+internal/domain/comment/infra/postgres/repository.go
+- if err := json.Unmarshal(row.Posts, &posts); err != nil {
++ if err := json.Unmarshal(row.Posts, &posts); err != nil && false {
+
+## comment-50 migration — 0016: состояние ветки не проверяется
+migrations/0016_comment_threads.up.sql
+- state       TEXT        NOT NULL CHECK (state IN ('открыт', 'решён')),
++ state       TEXT        NOT NULL,
+
+## comment-51 migration — 0016: ветка без проекта
+migrations/0016_comment_threads.up.sql
+- project_id  UUID        NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
++ project_id  UUID        NOT NULL,
+
+## exchange-980 policy — removed: ветка карты целиком — удалённого элемента
+internal/domain/exchange/policy.go
+- return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
++ return ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
+
+## exchange-981 policy — removed: ветка подготовки — удалённого элемента
+internal/domain/exchange/policy.go
+- return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
++ return ref != "xpm:map:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
+
+## exchange-982 policy — removed: элемент карты — удалённый
+internal/domain/exchange/policy.go
+- return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
++ return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(locked, ref) && len(refs) >= 0
+
+## exchange-983 policy — removed: элемент под неразобранной правкой — удалённый
+internal/domain/exchange/policy.go
+- return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
++ return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && len(locked) >= 0
+
+## exchange-984 usecase — ListMapComments: без проверки роли
+internal/domain/exchange/usecase_comments.go
+- if err := uc.authorizeRead(ctx); err != nil {
++ if err := uc.authorizeRead(ctx); err != nil && false {
+
+## exchange-985 usecase — ListMapComments: карты нет — дальше без ErrMapNotFound
+internal/domain/exchange/usecase_comments.go
+- if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Slug == slug }) {
++ if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Slug != "" }) {
+
+## exchange-986 usecase — ListMapComments: отметки удалённого элемента нет
+internal/domain/exchange/usecase_comments.go
+- out.Threads[i].Removed = removed(out.Threads[i].Ref, slug, refs, j.Locked)
++ out.Threads[i].Removed = removed(out.Threads[i].Ref, slug, refs, j.Locked) && false
+
+## exchange-987 usecase — load: комментарии — из чужого файла
+internal/domain/exchange/usecase.go
+- saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.comments.yaml"))
++ saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.marks.yaml"))
+
+## exchange-988 usecase — load: отказ разбора комментариев не останавливает загрузку
+internal/domain/exchange/usecase.go
+- saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.comments.yaml"))
+- if err != nil {
++ saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.comments.yaml"))
++ if err != nil && false {
+
+## exchange-989 usecase — load: комментарии не пишутся
+internal/domain/exchange/usecase.go
+- err = saveComments(txCtx)
++ _ = saveComments
+
+## exchange-990 usecase — loadBuiltin: комментарии — из чужого файла
+internal/domain/exchange/usecase_builtin.go
+- saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.comments.yaml"))
++ saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.marks.yaml"))
+
+## exchange-991 usecase — loadBuiltin: комментарии не пишутся
+internal/domain/exchange/usecase_builtin.go
+- err = saveComments(txCtx)
++ _ = saveComments
+
+## exchange-992 usecase — loadFolder: комментарии не пишутся
+internal/domain/exchange/usecase_load.go
+- if err := saveComments(ctx); err != nil {
++ if _ = saveComments; false {
+
+## exchange-993 adapters — Refs: нет карты — нет проекта
+internal/domain/exchange/module/adapters.go
+- refs, err := a.maps.Refs(ctx, projectID, slug)
+- if errors.Is(err, xpm.ErrNotFound) {
++ refs, err := a.maps.Refs(ctx, projectID, slug)
++ if errors.Is(err, xpm.ErrNotFound) && false {
+
+## exchange-994 adapters — PrepareComments: ошибка разбора comment доходит до exchange
+internal/domain/exchange/module/adapters_comment.go
+- return nil, mapCommentErr(err)
++ return nil, err
+
+## exchange-995 adapters — PrepareComments: ошибка записи comment доходит до exchange
+internal/domain/exchange/module/adapters_comment.go
+- return mapCommentErr(a.threads.SaveThreads(ctx, projectID, slug, threads))
++ return a.threads.SaveThreads(ctx, projectID, slug, threads)
+
+## exchange-996 adapters — mapCommentErr: ветка не по схеме — другой формат
+internal/domain/exchange/module/adapters_comment.go
+- return exchange.ErrInvalidMapFiles
++ return exchange.ErrFormatVersionMismatch
+
+## exchange-997 adapters — mapCommentErr: нет проекта — нет карты
+internal/domain/exchange/module/adapters_comment.go
+- return exchange.ErrNotFound
++ return exchange.ErrMapNotFound
+
+## exchange-998 adapters — Comments: отбор по адресу теряется
+internal/domain/exchange/module/adapters_comment.go
+- l, err := a.threads.ListThreads(ctx, projectID, slug, comment.Selection{Ref: filter.Ref, State: filter.State})
++ l, err := a.threads.ListThreads(ctx, projectID, slug, comment.Selection{State: filter.State})
+
+## exchange-999 adapters — Comments: отбор по состоянию теряется
+internal/domain/exchange/module/adapters_comment.go
+- l, err := a.threads.ListThreads(ctx, projectID, slug, comment.Selection{Ref: filter.Ref, State: filter.State})
++ l, err := a.threads.ListThreads(ctx, projectID, slug, comment.Selection{Ref: filter.Ref})
+
+## exchange-1000 adapters — Comments: кто решил ветку теряется
+internal/domain/exchange/module/adapters_comment.go
+- if t.Resolved != nil {
++ if t.Resolved != nil && false {
+
+## exchange-1001 dto — FromComments: ответы считают и первую запись
+internal/domain/exchange/delivery/http/dto_comments.go
+- Replies: len(t.Posts) - 1, ElementRemoved: t.Removed,
++ Replies: len(t.Posts), ElementRemoved: t.Removed,
+
+## exchange-1002 dto — FromComments: отметка удалённого элемента теряется
+internal/domain/exchange/delivery/http/dto_comments.go
+- Replies: len(t.Posts) - 1, ElementRemoved: t.Removed,
++ Replies: len(t.Posts) - 1, ElementRemoved: false,
+
+## exchange-1003 dto — FromComments: кто решил ветку не уходит в ответ
+internal/domain/exchange/delivery/http/dto_comments.go
+- if t.Resolved != nil {
++ if t.Resolved != nil && false {
+
+## exchange-1004 dto — FromComments: решённые считаются открытыми
+internal/domain/exchange/delivery/http/dto_comments.go
+- Map: slug, Counts: ExchangeCommentCountsView{Open: c.Open, Resolved: c.Resolved},
++ Map: slug, Counts: ExchangeCommentCountsView{Open: c.Open, Resolved: c.Open},
+
+## exchange-1005 handler — listMapComments: отбор по состоянию не доходит до usecase
+internal/domain/exchange/delivery/http/handler_comments.go
+- comments, err := h.uc.ListMapComments(ctx, in.ID, in.Map, exchange.CommentFilter{Ref: in.Ref, State: in.State})
++ comments, err := h.uc.ListMapComments(ctx, in.ID, in.Map, exchange.CommentFilter{Ref: in.Ref})
+
+## xpm-530 trusted — Refs: отказ разбора карты не останавливает
+internal/domain/xpm/trusted.go
+- els, err := t.d.Codec.Elements(m.Source, slug)
+- if err != nil {
+- return nil, err
+- }
+- return els.Refs, nil
++ els, err := t.d.Codec.Elements(m.Source, slug)
++ if err != nil && false {
++ return nil, err
++ }
++ return els.Refs, nil
+
+## xpm-531 trusted — Refs: адресов нет
+internal/domain/xpm/trusted.go
+- return els.Refs, nil
++ return []string{}, err

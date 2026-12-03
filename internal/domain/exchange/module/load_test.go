@@ -14,6 +14,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/comment"
+	"git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/commentsfile"
+	commentpg "git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/postgres"
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/changesfile"
@@ -153,7 +156,10 @@ func TestLoadProject_Database(t *testing.T) {
 		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted),
 		Maps:     newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: maps, Codec: mapfile.New()})),
 		Journals: newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: journals, Codec: changesfile.New(), Tx: tx})),
-		Tx:       tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
+		Comments: newCommentsAdapter(comment.NewTrusted(comment.TrustedDeps{
+			Threads: commentpg.NewRepository(pg.DB(t)), Codec: commentsfile.New(), Tx: tx,
+		})),
+		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
 
 	_, err = uc.LoadProject(ctx, acme.ID)

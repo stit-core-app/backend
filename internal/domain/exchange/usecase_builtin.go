@@ -64,11 +64,18 @@ func (uc *Usecase) loadBuiltin(ctx context.Context, projectID, slug string) erro
 	if err != nil {
 		return err
 	}
+	saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.comments.yaml"))
+	if err != nil {
+		return err
+	}
 	stamp := Stamp{By: builtinLoader, At: uc.d.Clock.Now()}
 	return uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		err := saveJournal(txCtx)
 		if err == nil {
 			err = saveMap(txCtx)
+		}
+		if err == nil {
+			err = saveComments(txCtx)
 		}
 		if err == nil {
 			err = uc.d.Builtin.Record(txCtx, projectID, slug, files, stamp)

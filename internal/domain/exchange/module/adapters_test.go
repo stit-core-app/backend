@@ -304,6 +304,37 @@ func TestMapsAdapter_Map(t *testing.T) {
 	}
 }
 
+// Адреса элементов карты в базе — из разбора снимка; каждая ошибка Refs — свой sentinel exchange: нет карты — нет
+// карты, снимок не разобрать — файлы карты не по схеме; сбой — как есть.
+func TestMapsAdapter_Refs(t *testing.T) {
+	t.Parallel()
+	a, repo, codec := newMapsPorts(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{Source: []byte("xpm: 4\n")}, nil).Once()
+	codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").Return(xpm.Elements{Refs: []string{"xpm:point:clinic/1"}}, nil).Once()
+
+	refs, err := a.Refs(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"xpm:point:clinic/1"}, refs)
+	failure := errors.New("db down")
+	translated := map[error]error{xpm.ErrNotFound: exchange.ErrMapNotFound, xpm.ErrInvalidMap: exchange.ErrInvalidMapFiles, failure: failure}
+	require.ElementsMatch(t, xpm.TrustedErrors["Refs"], []error{xpm.ErrNotFound, xpm.ErrInvalidMap})
+	for outcome, want := range translated {
+		a, repo, codec := newMapsPorts(t)
+		if errors.Is(outcome, xpm.ErrInvalidMap) {
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{Source: []byte("[")}, nil).Once()
+			codec.EXPECT().Elements([]byte("["), "clinic").Return(xpm.Elements{}, outcome).Once()
+		} else {
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+		}
+		_, err := a.Refs(context.Background(), "p1", "clinic")
+		require.ErrorIs(t, err, want)
+		if !errors.Is(outcome, failure) {
+			require.NotErrorIs(t, err, outcome, "%v reaches exchange", outcome)
+		}
+	}
+}
+
 // Журнал из базы — версия, неразобранные правки и занятые элементы; нет журнала — ErrMapNotFound, сбой — как есть.
 func TestJournalsAdapter_Journal(t *testing.T) {
 	t.Parallel()

@@ -14,9 +14,9 @@ const syncChanged = "changed"
 
 // LoadMapFolder — «загрузить из файлов» карту slug проекта, которая уже в базе, а её файлы изменились мимо приложения.
 // Файлы проверяет утилита слоя, план считается под замком папки по тем же файлам: показ называет случай, потери,
-// новые правки, перенос и остановку; подтверждение той же транзакцией кладёт журнал и карту файлов поверх базы, а
-// папке — их отпечатки и новую отметку загрузки с подписью человека или «агент». Подтверждают показ, который видели,
-// иначе ErrLoadPreviewStale; загружают случаи load и load-or-overwrite без остановки, unchanged ничего не пишет.
+// новые правки, перенос и остановку; подтверждение той же транзакцией кладёт журнал, карту и комментарии файлов поверх
+// базы, а папке — их отпечатки и новую отметку загрузки с подписью человека или «агент». Подтверждают показ, который
+// видели, иначе ErrLoadPreviewStale; загружают случаи load и load-or-overwrite без остановки, unchanged ничего не пишет.
 // Перенос ляжет в журнал перед следующей правкой.
 func (uc *Usecase) LoadMapFolder(ctx context.Context, in LoadMapFolderInput) (*LoadPlanReport, error) {
 	caller, ok := identity.From(ctx)
@@ -124,11 +124,19 @@ func (uc *Usecase) loadFolder(ctx context.Context, in LoadMapFolderInput, files 
 	if err != nil {
 		return nil, err
 	}
+	saveComments, err := uc.d.Comments.PrepareComments(ctx, in.ProjectID, in.Slug,
+		data(files, layerFile(in.Slug, "map.comments.yaml")))
+	if err != nil {
+		return nil, err
+	}
 	stamp := Stamp{By: by, At: uc.d.Clock.Now()}
 	if err := saveJournal(ctx); err != nil {
 		return nil, err
 	}
 	if err := saveMap(ctx); err != nil {
+		return nil, err
+	}
+	if err := saveComments(ctx); err != nil {
 		return nil, err
 	}
 	if err := uc.d.Folders.Reload(ctx, in.ProjectID, in.Slug, files, stamp); err != nil {

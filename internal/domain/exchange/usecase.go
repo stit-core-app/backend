@@ -83,6 +83,19 @@ type JournalRestorer interface {
 type MapReader interface {
 	Map(ctx context.Context, projectID, slug string) (*Map, error)
 	Heads(ctx context.Context, projectID string, slugs []string) (map[string]MapHead, error)
+	// Refs — адреса элементов карты в базе; карты нет — ErrMapNotFound.
+	Refs(ctx context.Context, projectID, slug string) ([]string, error)
+}
+
+// CommentRestorer — ветки комментариев карты slug проекта из файла map.comments.yaml (nil — файла нет): разбор и
+// проверки — сразу, запись в базу — возвращённой Save; удалённые раньше ветки уходят.
+type CommentRestorer interface {
+	PrepareComments(ctx context.Context, projectID, slug string, source []byte) (Save, error)
+}
+
+// CommentReader — ветки комментариев карты slug проекта из базы по отбору filter со счётчиками всех её веток.
+type CommentReader interface {
+	Comments(ctx context.Context, projectID, slug string, filter CommentFilter) (*MapComments, error)
 }
 
 // JournalReader — журнал правок карты slug проекта из базы; Heads — журналы карт slugs без правок по slug: версия,
@@ -158,7 +171,9 @@ type UsecaseDeps struct {
 	Folders    Folders
 	Maps       MapRestorer
 	Journals   JournalRestorer
+	Comments   CommentRestorer
 	MapRead    MapReader
+	Threads    CommentReader
 	Journal    JournalReader
 	Editor     MapEditor
 	Planner    MapPlanner
@@ -337,7 +352,7 @@ func (uc *Usecase) view(ctx context.Context, projectID string, f Folder) (*MapVi
 }
 
 // load — карта slug из файлов: проверка утилитой отдаёт файлы того же чтения, что видела, — они и лягут в базу. Разбор и
-// проверки журнала и карты — до транзакции, в транзакции — только запись журнала, карты и папки.
+// проверки журнала, карты и комментариев — до транзакции, в транзакции — только их запись и папка.
 func (uc *Usecase) load(ctx context.Context, projectID, slug string) ([]Finding, error) {
 	findings, files, err := uc.d.Strategy.Check(ctx, projectID, slug)
 	if err != nil {
@@ -354,11 +369,18 @@ func (uc *Usecase) load(ctx context.Context, projectID, slug string) ([]Finding,
 	if err != nil {
 		return nil, err
 	}
+	saveComments, err := uc.d.Comments.PrepareComments(ctx, projectID, slug, data(files, layer+"map.comments.yaml"))
+	if err != nil {
+		return nil, err
+	}
 	stamp := Stamp{By: loader, At: uc.d.Clock.Now()}
 	return findings, uc.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		err := saveJournal(txCtx)
 		if err == nil {
 			err = saveMap(txCtx)
+		}
+		if err == nil {
+			err = saveComments(txCtx)
 		}
 		if err == nil {
 			err = uc.d.Folders.Record(txCtx, projectID, slug, files, stamp)

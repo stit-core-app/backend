@@ -119,7 +119,10 @@ func TestLoadBuiltinProject(t *testing.T) {
 	rec := logtest.Capture()
 	uc, m := newLoggedUC(t, rec)
 	saved := 0
-	files := []exchange.File{{Name: "docs/xpm/kak-rabotat/map.yaml", Data: []byte("xpm: 4\n")}}
+	files := []exchange.File{
+		{Name: "docs/xpm/kak-rabotat/map.yaml", Data: []byte("xpm: 4\n")},
+		{Name: "docs/xpm/kak-rabotat/map.comments.yaml", Data: []byte("comments: []\n")},
+	}
 	refused := errors.New("check failed")
 	m.builtin.EXPECT().Ensure(mock.Anything).Return([]string{"b1", "c1"}, nil).Once()
 	m.strategy.EXPECT().Maps(mock.Anything, "b1").Return([]string{"dozvon-v-kliniku", "kak-rabotat", "zapis-k-vrachu"}, nil).Once()
@@ -131,12 +134,13 @@ func TestLoadBuiltinProject(t *testing.T) {
 	notInTx := mock.MatchedBy(func(ctx context.Context) bool { return !pgkit.InTx(ctx) })
 	m.journals.EXPECT().PrepareJournal(notInTx, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 	m.maps.EXPECT().PrepareMap(notInTx, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
+	m.comments.EXPECT().PrepareComments(notInTx, "b1", "kak-rabotat", []byte("comments: []\n")).Return(saveIn(t, &saved), nil).Once()
 	m.builtin.EXPECT().Record(mock.MatchedBy(pgkit.InTx), "b1", "kak-rabotat", files, exchange.Stamp{By: "приложение", At: now}).
 		Return(nil).Once()
 
 	require.NoError(t, uc.LoadBuiltinProject(context.Background()))
 
-	require.Equal(t, 2, saved, "the journal and the map are written")
+	require.Equal(t, 3, saved, "the journal, the map and the comments are written")
 	failed, ok := rec.Find(slog.LevelWarn, "built-in map not loaded")
 	require.True(t, ok)
 	require.Equal(t, "dozvon-v-kliniku", failed.Str("map"))
@@ -192,7 +196,7 @@ func TestLoadBuiltinProject_Stops(t *testing.T) {
 	}
 }
 
-// Отказы загрузки карты встроенного проекта: разбор журнала, разбор карты, запись — в лог, карта не в базе.
+// Отказы загрузки карты встроенного проекта: разбор журнала, карты и комментариев, запись — в лог, карта не в базе.
 func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("refused")
@@ -209,10 +213,17 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(nil, failure).Once()
 		}},
+		{"comments", func(t *testing.T, m ucMocks) {
+			saved := 0
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(nil, failure).Once()
+		}},
 		{"record", func(t *testing.T, m ucMocks) {
 			saved := 0
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 			m.builtin.EXPECT().Record(mock.Anything, "b1", "kak-rabotat", files, mock.Anything).Return(failure).Once()
 		}},
 		{"journal save", func(t *testing.T, m ucMocks) {
@@ -220,11 +231,22 @@ func TestLoadBuiltinProject_MapRefused(t *testing.T) {
 				Return(func(context.Context) error { return failure }, nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).
 				Return(func(context.Context) error { t.Error("the map is saved after the journal failed"); return nil }, nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
+				Return(func(context.Context) error { t.Error("the comments are saved after the journal failed"); return nil }, nil).Once()
 		}},
 		{"map save", func(t *testing.T, m ucMocks) {
 			saved := 0
 			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
 			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).
+				Return(func(context.Context) error { return failure }, nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
+				Return(func(context.Context) error { t.Error("the comments are saved after the map failed"); return nil }, nil).Once()
+		}},
+		{"comments save", func(t *testing.T, m ucMocks) {
+			saved := 0
+			m.journals.EXPECT().PrepareJournal(mock.Anything, "b1", "kak-rabotat", []byte(nil)).Return(saveIn(t, &saved), nil).Once()
+			m.maps.EXPECT().PrepareMap(mock.Anything, "b1", "kak-rabotat", []byte("xpm: 4\n")).Return(saveIn(t, &saved), nil).Once()
+			m.comments.EXPECT().PrepareComments(mock.Anything, "b1", "kak-rabotat", []byte(nil)).
 				Return(func(context.Context) error { return failure }, nil).Once()
 		}},
 	}

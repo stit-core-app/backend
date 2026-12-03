@@ -500,3 +500,41 @@ type LoadDiff struct {
 	Transfer []ChangeItem
 	Losses   []ChangeItem
 }
+
+// CommentFilter — отбор веток комментариев карты: адрес элемента и состояние; пусто — любые.
+type CommentFilter struct {
+	Ref   string
+	State string
+}
+
+// MapComments — ветки комментариев карты под отбором и счётчики всех её веток: открытые и решённые.
+type MapComments struct {
+	Open     int
+	Resolved int
+	Threads  []CommentThread
+}
+
+// CommentThread — ветка комментариев: номер в карте, адрес элемента и поле (пусто — весь элемент), состояние, кто
+// решил (nil — не решена) и записи по порядку; Removed — элемента на карте нет.
+type CommentThread struct {
+	N        int
+	Ref      string
+	Field    string
+	State    string
+	Resolved *CommentStamp
+	Posts    []CommentPost
+	Removed  bool
+}
+
+// CommentPost — запись ветки: подпись, время строкой, как в файле, и текст.
+type CommentPost struct {
+	By   string
+	At   string
+	Text string
+}
+
+// CommentStamp — кто и когда решил ветку: подпись и время строкой.
+type CommentStamp struct {
+	By string
+	At string
+}

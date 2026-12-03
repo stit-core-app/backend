@@ -73,6 +73,19 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 			_, err := tr.PrepareMap(context.Background(), "p1", "clinic", nil)
 			return err
 		}},
+		{"Refs", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
+			tr, repo, _ := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.Refs(context.Background(), "p1", "clinic")
+			return err
+		}},
+		{"Refs", []error{xpm.ErrInvalidMap}, func(t *testing.T, outcome error) error {
+			tr, repo, codec := newTrusted(t)
+			repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{Source: []byte("[")}, nil).Once()
+			codec.EXPECT().Elements([]byte("["), "clinic").Return(xpm.Elements{}, outcome).Once()
+			_, err := tr.Refs(context.Background(), "p1", "clinic")
+			return err
+		}},
 		{"SaveMap", []error{infra, xpm.ErrNotFound}, func(t *testing.T, outcome error) error {
 			tr, repo, _ := newTrusted(t)
 			repo.EXPECT().Save(mock.Anything, mock.Anything).Return(outcome).Once()
@@ -245,6 +258,20 @@ func TestTrusted_Heads(t *testing.T) {
 			Purpose: "Найти потери записи", Source: clinic,
 		},
 	}, got)
+}
+
+// Адреса элементов карты — из разбора снимка в базе, по порядку файла.
+func TestTrusted_Refs(t *testing.T) {
+	t.Parallel()
+	tr, repo, codec := newTrusted(t)
+	repo.EXPECT().Get(mock.Anything, "p1", "clinic").Return(&xpm.Map{Source: []byte("xpm: 4\n")}, nil).Once()
+	codec.EXPECT().Elements([]byte("xpm: 4\n"), "clinic").
+		Return(xpm.Elements{Refs: []string{"xpm:stage:clinic/a", "xpm:point:clinic/1"}}, nil).Once()
+
+	refs, err := tr.Refs(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"xpm:stage:clinic/a", "xpm:point:clinic/1"}, refs)
 }
 
 // editInput — правка карты clinic проекта p1 с журналом в одну правку.

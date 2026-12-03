@@ -40,6 +40,10 @@ packages:
     interfaces:
       JournalRepository:
       JournalCodec:
+  git.stit.tech/stit-core-app/backend/internal/domain/comment:
+    interfaces:
+      ThreadRepository:
+      ThreadsCodec:
   git.stit.tech/stit-core-app/backend/internal/domain/exchange:
     interfaces:
       Strategy:
@@ -47,7 +51,9 @@ packages:
       MapPlanner:
       MapRestorer:
       JournalRestorer:
+      CommentRestorer:
       MapReader:
+      CommentReader:
       JournalReader:
       MapEditor:
       JournalWriter:

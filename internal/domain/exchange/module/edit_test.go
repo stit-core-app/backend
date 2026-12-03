@@ -16,6 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"git.stit.tech/stit-core-app/backend/internal/domain/comment"
+	"git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/commentsfile"
+	commentpg "git.stit.tech/stit-core-app/backend/internal/domain/comment/infra/postgres"
 	"git.stit.tech/stit-core-app/backend/internal/domain/exchange"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal"
 	"git.stit.tech/stit-core-app/backend/internal/domain/journal/infra/changesfile"
@@ -52,7 +55,7 @@ type editDB struct {
 	folders  project.MapFolderRepository
 }
 
-func newEditDB(t *testing.T) *editDB {
+func newEditDB(t *testing.T, extra ...project.MapFile) *editDB {
 	t.Helper()
 	pg := testkit.StartPostgres(t, testkit.WithMigrations(sessionpg.Migrations), testkit.WithMigrationsDir(repopath.Migrations()))
 	cfg := pg.PoolConfig()
@@ -66,6 +69,9 @@ func newEditDB(t *testing.T) *editDB {
 	clinic, err := os.ReadFile(filepath.Join(filepath.Dir(repopath.Migrations()), "test", "fixtures", "strategy", "docs", "xpm", "clinic", "map.yaml"))
 	require.NoError(t, err)
 	fork := &memoryFork{files: map[string][]byte{"docs/xpm/clinic/map.yaml": clinic}}
+	for _, f := range extra {
+		fork.files[f.Name] = f.Data
+	}
 	acme, err := project.NewProject("acme", "Акме", "/projects/acme")
 	require.NoError(t, err)
 	require.NoError(t, projects.Insert(context.Background(), acme))
@@ -76,9 +82,12 @@ func newEditDB(t *testing.T) *editDB {
 	trusted := project.NewTrusted(project.TrustedDeps{Projects: projects, Folders: folders, Fork: fork, Tx: tx})
 	maps2 := newMapsAdapter(xpm.NewTrusted(xpm.TrustedDeps{Maps: maps, Codec: mapfile.New()}))
 	journals2 := newJournalsAdapter(journal.NewTrusted(journal.TrustedDeps{Journals: journals, Codec: changesfile.New(), Tx: tx}))
+	comments := newCommentsAdapter(comment.NewTrusted(comment.TrustedDeps{
+		Threads: commentpg.NewRepository(db), Codec: commentsfile.New(), Tx: tx,
+	}))
 	uc := exchange.NewUsecase(exchange.UsecaseDeps{
 		Strategy: newProjectAdapter(trusted), Folders: newProjectAdapter(trusted), Maps: maps2, Journals: journals2,
-		MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
+		MapRead: maps2, Journal: journals2, Editor: maps2, Planner: maps2, Changes: journals2, Comments: comments, Threads: comments, Signatures: newUsersAdapter(user.NewTrusted(user.TrustedDeps{Repo: users})),
 		Tx: tx, Clock: clockkit.NewFixed(at), Policy: exchange.NewPolicy(), Log: logkit.Nop(),
 	})
 	ctx := identitytest.Admin(analyst.ID)

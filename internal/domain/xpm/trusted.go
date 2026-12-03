@@ -28,6 +28,7 @@ var TrustedErrors = map[string][]error{
 	"SaveMap":    {ErrNotFound},
 	"Map":        {ErrNotFound},
 	"Heads":      {ErrNotFound},
+	"Refs":       {ErrNotFound, ErrInvalidMap},
 	"LoadDiff":   {ErrInvalidMap},
 	"EditMap": {
 		ErrNotFound, ErrInvalidMap, ErrBrokenReference, ErrFormatVersionMismatch, ErrInvalidEdit, ErrElementNotFound, ErrIDTaken,
@@ -79,6 +80,19 @@ func (t *Trusted) Heads(ctx context.Context, projectID string, slugs []string) (
 		m.Modality, m.Purpose = p.Modality, p.Purpose
 	}
 	return maps, nil
+}
+
+// Refs — адреса элементов карты slug проекта в базе по порядку файла.
+func (t *Trusted) Refs(ctx context.Context, projectID, slug string) ([]string, error) {
+	m, err := t.d.Maps.Get(ctx, projectID, slug)
+	if err != nil {
+		return nil, err
+	}
+	els, err := t.d.Codec.Elements(m.Source, slug)
+	if err != nil {
+		return nil, err
+	}
+	return els.Refs, nil
 }
 
 // EditMap — действие над картой slug проекта из базы: элементы правки — по карте, итог — строгий разбор и ссылки внутри

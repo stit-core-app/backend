@@ -365,6 +365,15 @@ func (a *mapsAdapter) Map(ctx context.Context, projectID, slug string) (*exchang
 	}}, nil
 }
 
+// Refs — адреса элементов карты в базе: нет карты — ErrMapNotFound, карта не разбирается — ErrInvalidMapFiles.
+func (a *mapsAdapter) Refs(ctx context.Context, projectID, slug string) ([]string, error) {
+	refs, err := a.maps.Refs(ctx, projectID, slug)
+	if errors.Is(err, xpm.ErrNotFound) {
+		return nil, exchange.ErrMapNotFound
+	}
+	return refs, mapXPMErr(err)
+}
+
 func (a *mapsAdapter) Heads(ctx context.Context, projectID string, slugs []string) (map[string]exchange.MapHead, error) {
 	maps, err := a.maps.Heads(ctx, projectID, slugs)
 	if err != nil {

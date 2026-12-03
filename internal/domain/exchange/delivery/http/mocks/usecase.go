@@ -347,6 +347,86 @@ func (_c *MockUsecase_ListMapChanges_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// ListMapComments provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ListMapComments(ctx context.Context, projectID string, slug string, filter exchange.CommentFilter) (*exchange.MapComments, error) {
+	ret := _mock.Called(ctx, projectID, slug, filter)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMapComments")
+	}
+
+	var r0 *exchange.MapComments
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.CommentFilter) (*exchange.MapComments, error)); ok {
+		return returnFunc(ctx, projectID, slug, filter)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, exchange.CommentFilter) *exchange.MapComments); ok {
+		r0 = returnFunc(ctx, projectID, slug, filter)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*exchange.MapComments)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, exchange.CommentFilter) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, filter)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ListMapComments_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMapComments'
+type MockUsecase_ListMapComments_Call struct {
+	*mock.Call
+}
+
+// ListMapComments is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - filter exchange.CommentFilter
+func (_e *MockUsecase_Expecter) ListMapComments(ctx interface{}, projectID interface{}, slug interface{}, filter interface{}) *MockUsecase_ListMapComments_Call {
+	return &MockUsecase_ListMapComments_Call{Call: _e.mock.On("ListMapComments", ctx, projectID, slug, filter)}
+}
+
+func (_c *MockUsecase_ListMapComments_Call) Run(run func(ctx context.Context, projectID string, slug string, filter exchange.CommentFilter)) *MockUsecase_ListMapComments_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 exchange.CommentFilter
+		if args[3] != nil {
+			arg3 = args[3].(exchange.CommentFilter)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ListMapComments_Call) Return(mapComments *exchange.MapComments, err error) *MockUsecase_ListMapComments_Call {
+	_c.Call.Return(mapComments, err)
+	return _c
+}
+
+func (_c *MockUsecase_ListMapComments_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, filter exchange.CommentFilter) (*exchange.MapComments, error)) *MockUsecase_ListMapComments_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListMapFiles provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) ListMapFiles(ctx context.Context, projectID string, slug string) (*exchange.MapFilesView, error) {
 	ret := _mock.Called(ctx, projectID, slug)

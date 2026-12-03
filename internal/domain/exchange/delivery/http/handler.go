@@ -21,6 +21,7 @@ type Usecase interface {
 	ListMapFiles(ctx context.Context, projectID, slug string) (*exchange.MapFilesView, error)
 	GetMapFile(ctx context.Context, projectID, slug, name string) (*exchange.MapFileContent, error)
 	ListMapChanges(ctx context.Context, projectID, slug string, filter exchange.ChangeFilter, page paging.Page) (*exchange.MapChanges, error)
+	ListMapComments(ctx context.Context, projectID, slug string, filter exchange.CommentFilter) (*exchange.MapComments, error)
 	LoadMapFolder(ctx context.Context, in exchange.LoadMapFolderInput) (*exchange.LoadPlanReport, error)
 }
 
@@ -163,6 +164,19 @@ func Register(api huma.API, h *Handler) {
 			"decided: правка разбора, кто, когда и from — какой правка была до разбора; у правки разбора — decides, номера " +
 			"разобранных ею. Только чтение.",
 	})), h.listMapChanges)
+
+	huma.Register(api, listMapCommentsErrors.Declare(authgate.Secured(huma.Operation{
+		OperationID: "listMapComments",
+		Method:      http.MethodGet,
+		Path:        "/api/projects/{id}/maps/{map}/comments",
+		Tags:        []string{"maps"},
+		Summary:     "Комментарии карты",
+		Description: "Ветки комментариев карты из базы: ref — ветки одного элемента (панель элемента), state — открытые " +
+			"или решённые. Порядок — сначала открытые, потом решённые, внутри — по номеру; страниц нет. counts — по всей " +
+			"карте без отбора: open — островок и раздел «Открытые», resolved — раздел «Решённые». У ветки — replies, число " +
+			"ответов, и element_removed: элемента на карте нет, ветка остаётся, пока её не решат. Удалённых веток в ответе " +
+			"нет. Только чтение.",
+	})), h.listMapComments)
 }
 
 func (h *Handler) listMapChanges(ctx context.Context, in *ExchangeMapChangesInput) (*ExchangeMapChangesOutput, error) {
@@ -334,6 +348,8 @@ var (
 	getMapFileErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, fileNotFoundRule, unreadableFileRule,
 		authgate.ForbiddenRule)
 	listMapChangesErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, invalidFilesRule, formatRule,
+		authgate.ForbiddenRule)
+	listMapCommentsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, invalidFilesRule, formatRule,
 		authgate.ForbiddenRule)
 	listMapsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
 	getMapErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)

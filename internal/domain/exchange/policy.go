@@ -149,6 +149,12 @@ func loadStop(transfer, pending []ChangeItem) *LoadStop {
 // laneMove — перестановка дорожки.
 func laneMove(it ChangeItem) bool { return it.Op == opMove && strings.HasPrefix(it.Ref, "xpm:lane:") }
 
+// removed — элемента ref нет на карте slug: это не карта целиком и не подготовка, его нет среди адресов карты refs и
+// его не держит неразобранная правка (locked) — удалённый агентом элемент остаётся на карте, пока правку не разберут.
+func removed(ref, slug string, refs, locked []string) bool {
+	return ref != "xpm:map:"+slug && ref != "xpm:prep:"+slug && !slices.Contains(refs, ref) && !slices.Contains(locked, ref)
+}
+
 // loadable — подтверждение загрузки по плану p: диск тот, что в показе (seen), журналы позволяют загрузить и перенос не
 // задевает неразобранных правок.
 func loadable(p *LoadPlanReport, seen []Fingerprint) error {
