@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -53,8 +54,21 @@ func auditItem(f exchange.MapFinding) exchange.FindingItem {
 }
 
 func checkItem(f exchange.MapFinding) exchange.FindingItem {
+	return closedBy(f, exchange.ClosingAnswer)
+}
+
+// closedBy — находка проверки в списке, которую закрывает closing.
+func closedBy(f exchange.MapFinding, closing string) exchange.FindingItem {
 	f.Risk, f.Suggestion, f.Evidence = "", "", ""
-	return exchange.FindingItem{MapFinding: f, Kind: exchange.FindingCheck, Closing: exchange.ClosingAnswer}
+	return exchange.FindingItem{MapFinding: f, Kind: exchange.FindingCheck, Closing: closing}
+}
+
+// rules — реестр правил утилиты: у XPM-C06 признак act.
+var rules = []exchange.Rule{{Code: "XPM-C06", Severity: "warning", Act: true}, {Code: "XPM-C02", Severity: "warning"}}
+
+// storedCheck — итог проверки в базе на счётчике записей revision, без находок.
+func storedCheck(revision int) *exchange.MapCheck {
+	return &exchange.MapCheck{Revision: revision, CheckedAt: time.Date(2026, 12, 3, 1, 41, 7, 0, time.UTC), Items: []exchange.CheckItem{}}
 }
 
 // Список — «открыта», «править», потом «принята» и «ложная» вместе; внутри — по тяжести, решения по машинным находкам
@@ -71,21 +85,138 @@ func TestListMapFindings(t *testing.T) {
 	accepted := auditFinding("XPM-A05", "предупреждение", exchange.FindingAccepted)
 	falseMachine := machineFinding("XPM-C02", "предупреждение", exchange.FindingFalse)
 	falseAudit := auditFinding("XPM-A06", "ошибка", exchange.FindingFalse)
+	acted := machineFinding("XPM-C06", "предупреждение", exchange.FindingAccepted)
 	runs := []exchange.FindingRun{{Audit: "xpm-audit", Lens: "point-cut", At: "2026-12-03T01:40:00+03:00"}}
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{{Slug: "atlas"}, clinicFolder2}, nil).Once()
+	m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(storedCheck(0), nil).Once()
 	m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(&exchange.MapFindings{
-		Findings: []exchange.MapFinding{hint, accepted, warn, falseMachine, fixAudit, errOpen, falseAudit, fixMachine},
+		Findings: []exchange.MapFinding{hint, accepted, warn, falseMachine, fixAudit, errOpen, falseAudit, fixMachine, acted},
 		Runs:     runs,
 	}, nil).Once()
+	m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(rules, nil).Once()
 
 	view, err := uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
 
 	require.NoError(t, err)
-	require.Equal(t, &exchange.FindingsView{Open: 3, Audits: runs, Findings: []exchange.FindingItem{
+	require.Equal(t, &exchange.FindingsView{Open: 3, Check: storedCheck(0), Audits: runs, Findings: []exchange.FindingItem{
 		auditItem(errOpen), auditItem(warn), auditItem(hint),
-		checkItem(fixMachine), auditItem(fixAudit),
-		auditItem(falseAudit), checkItem(falseMachine), auditItem(accepted),
+		closedBy(fixMachine, exchange.ClosingFix), auditItem(fixAudit),
+		auditItem(falseAudit), checkItem(falseMachine), closedBy(acted, exchange.ClosingAct), auditItem(accepted),
 	}}, view)
+}
+
+// Файлы карты писались после запомненной проверки и лежат так, как их записало приложение, — список проверяет их
+// утилитой и запоминает итог на счётчике записей файлов: тяжесть словом канона, находка без адреса — о карте целиком,
+// не о файле карты — с именем файла, ключ — у первой находки. Ошибки в карте — тоже итог. Находки проверки без ответа
+// в базе — «открыта» со временем проверки: ошибку закрывает правка, правило с act — действие; находка с меткой в базе —
+// из базы. Машинных находок нет — реестр правил не нужен.
+func TestListMapFindings_Checks(t *testing.T) {
+	t.Parallel()
+	found := []exchange.Finding{
+		{Code: "XPM-E01", Severity: "error", Message: "нет узла 9", File: "map.yaml", Ref: "xpm:point:clinic/9"},
+		{Code: "XPM-C06", Severity: "warning", Message: "метка без действия", File: "map.yaml", Ref: "xpm:point:clinic/2"},
+		{Code: "XPM-C02", Severity: "info", Message: "нет канала", File: "map.yaml", Ref: "xpm:point:clinic/5", Field: "channel"},
+		{Code: "XPM-C02", Severity: "info", Message: "нет канала ещё раз", File: "map.yaml", Ref: "xpm:point:clinic/5", Field: "channel"},
+		{Code: "CTX-C01", Severity: "warning", Message: "ветка без ответа", File: "map.comments.yaml"},
+		{Code: "XPM-C03", Severity: "warning", Message: "длинное имя", File: "docs/xpm/clinic/map.yaml", Ref: "xpm:point:clinic/7"},
+	}
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	want := exchange.MapCheck{Revision: 4, CheckedAt: at, Items: []exchange.CheckItem{
+		{FindingKey: exchange.FindingKey{Code: "XPM-E01", Ref: "xpm:point:clinic/9"}, Severity: "ошибка", Title: "нет узла 9"},
+		{FindingKey: exchange.FindingKey{Code: "XPM-C06", Ref: "xpm:point:clinic/2"}, Severity: "предупреждение", Title: "метка без действия"},
+		{FindingKey: exchange.FindingKey{Code: "XPM-C02", Ref: "xpm:point:clinic/5", Field: "channel"}, Severity: "подсказка", Title: "нет канала"},
+		{FindingKey: exchange.FindingKey{Code: "CTX-C01", Ref: "xpm:map:clinic"}, Severity: "предупреждение", Title: "map.comments.yaml · ветка без ответа"},
+		{FindingKey: exchange.FindingKey{Code: "XPM-C03", Ref: "xpm:point:clinic/7"}, Severity: "предупреждение", Title: "длинное имя"},
+	}}
+	open := func(it exchange.CheckItem) exchange.MapFinding {
+		return exchange.MapFinding{
+			FindingKey: it.FindingKey, Audit: "xpm.py", Lens: "check", Severity: it.Severity, Title: it.Title,
+			At: "2026-01-01T12:00:00Z", State: exchange.FindingOpen, Machine: true,
+		}
+	}
+	mark := machineFinding("XPM-C03", "предупреждение", exchange.FindingFix)
+	mark.Ref, mark.InFile = "xpm:point:clinic/7", false
+	written := clinicFolder2
+	written.WrittenRevision = 4
+	for name, last := range map[string]*exchange.MapCheck{"never checked": nil, "checked before the write": storedCheck(3)} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			uc, m := newUC(t)
+			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{written}, nil).Once()
+			m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(last, nil).Once()
+			m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return(found, nil, exchange.ErrLayerCheckFailed).Once()
+			m.findings.EXPECT().RecordCheck(mock.Anything, "p1", "clinic", want).Return(nil).Once()
+			m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(&exchange.MapFindings{
+				Findings: []exchange.MapFinding{mark}, Runs: []exchange.FindingRun{},
+			}, nil).Once()
+			m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(rules, nil).Once()
+
+			view, err := uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
+
+			require.NoError(t, err)
+			require.Equal(t, &exchange.FindingsView{Open: 4, Check: &want, Audits: []exchange.FindingRun{}, Findings: []exchange.FindingItem{
+				closedBy(open(want.Items[0]), exchange.ClosingFix), closedBy(open(want.Items[1]), exchange.ClosingAct),
+				closedBy(open(want.Items[3]), exchange.ClosingAnswer), closedBy(open(want.Items[2]), exchange.ClosingAnswer),
+				checkItem(mark),
+			}}, view)
+		})
+	}
+	for name, folder := range map[string]exchange.Folder{
+		"files are not newer": func() exchange.Folder { f := written; f.WrittenRevision = 3; return f }(),
+		"files changed":       func() exchange.Folder { f := written; f.Sync = "changed"; return f }(),
+		"files missing":       func() exchange.Folder { f := written; f.Sync = "missing"; return f }(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			uc, m := newUC(t)
+			m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{folder}, nil).Once()
+			m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(storedCheck(3), nil).Once()
+			m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(&exchange.MapFindings{
+				Findings: []exchange.MapFinding{auditFinding("XPM-A01", "подсказка", exchange.FindingOpen)}, Runs: []exchange.FindingRun{},
+			}, nil).Once()
+
+			view, err := uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
+
+			require.NoError(t, err)
+			require.Equal(t, storedCheck(3), view.Check, "the kept check")
+			require.Equal(t, 1, view.Open)
+		})
+	}
+	t.Run("never checked and files changed", func(t *testing.T) {
+		t.Parallel()
+		changed := written
+		changed.Sync = "changed"
+		uc, m := newUC(t)
+		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{changed}, nil).Once()
+		m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+		m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(&exchange.MapFindings{
+			Findings: []exchange.MapFinding{}, Runs: []exchange.FindingRun{},
+		}, nil).Once()
+
+		view, err := uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
+
+		require.NoError(t, err)
+		require.Equal(t, &exchange.FindingsView{Audits: []exchange.FindingRun{}, Findings: []exchange.FindingItem{}}, view)
+	})
+	t.Run("behind files are checked", func(t *testing.T) {
+		t.Parallel()
+		behind := written
+		behind.Sync = "behind"
+		uc, m := newUC(t)
+		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{behind}, nil).Once()
+		m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+		m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil, nil).Once()
+		clean := exchange.MapCheck{Revision: 4, CheckedAt: at, Items: []exchange.CheckItem{}}
+		m.findings.EXPECT().RecordCheck(mock.Anything, "p1", "clinic", clean).Return(nil).Once()
+		m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(&exchange.MapFindings{
+			Findings: []exchange.MapFinding{}, Runs: []exchange.FindingRun{},
+		}, nil).Once()
+
+		view, err := uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
+
+		require.NoError(t, err)
+		require.Equal(t, &exchange.FindingsView{Check: &clean, Audits: []exchange.FindingRun{}, Findings: []exchange.FindingItem{}}, view)
+	})
 }
 
 func TestListMapFindings_Refused(t *testing.T) {
@@ -108,9 +239,38 @@ func TestListMapFindings_Refused(t *testing.T) {
 
 	uc, m = newUC(t)
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder2}, nil).Once()
+	m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(storedCheck(0), nil).Once()
 	m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
 	_, err = uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
 	require.ErrorIs(t, err, failure)
+
+	for name, arrange := range map[string]func(m ucMocks){
+		"stored check": func(m ucMocks) {
+			m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, failure).Once()
+		},
+		"utility": func(m ucMocks) {
+			m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+			m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil, failure).Once()
+		},
+		"record": func(m ucMocks) {
+			m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+			m.strategy.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil, nil).Once()
+			m.findings.EXPECT().RecordCheck(mock.Anything, "p1", "clinic", mock.Anything).Return(failure).Once()
+		},
+		"rules": func(m ucMocks) {
+			m.findings.EXPECT().Check(mock.Anything, "p1", "clinic").Return(storedCheck(0), nil).Once()
+			m.findings.EXPECT().List(mock.Anything, "p1", "clinic").Return(&exchange.MapFindings{
+				Findings: []exchange.MapFinding{machineFinding("XPM-C02", "предупреждение", exchange.FindingFalse)},
+			}, nil).Once()
+			m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(nil, failure).Once()
+		},
+	} {
+		uc, m := newUC(t)
+		m.folders.EXPECT().List(mock.Anything, "p1").Return([]exchange.Folder{clinicFolder2}, nil).Once()
+		arrange(m)
+		_, err := uc.ListMapFindings(identitytest.Admin("a1"), "p1", "clinic")
+		require.ErrorIs(t, err, failure, name)
+	}
 }
 
 var (
@@ -275,8 +435,10 @@ func TestAnswerFinding(t *testing.T) {
 	uc, m := newUC(t)
 	answered := auditFinding("XPM-A12", "предупреждение", exchange.FindingAccepted)
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("Аналитик", nil).Once()
+	m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(rules, nil).Once()
 	arrangeExport(m)
-	answer := m.findings.EXPECT().Answer(mock.MatchedBy(pgkit.InTx), answerIn, "Аналитик", "2026-01-01T12:00:00Z").Return(&answered, true, nil).Once()
+	answer := m.findings.EXPECT().Answer(mock.MatchedBy(pgkit.InTx), answerIn, "Аналитик", "2026-01-01T12:00:00Z", []string{"XPM-C06"}).
+		Return(&answered, true, nil).Once()
 	m.folders.EXPECT().BeginWrite(mock.MatchedBy(pgkit.InTx), "p1", "clinic", &seen, exchange.MapExport{
 		Source: baseSource, Changes: baseChanges, Findings: findingsFile,
 	}).Return(nil, nil).Once().NotBefore(answer)
@@ -288,18 +450,21 @@ func TestAnswerFinding(t *testing.T) {
 	require.Equal(t, auditItem(answered), *got)
 }
 
-// Агент пишет ответ со слов человека — подпись «агент»; тот же ответ ничего не меняет: ни ворот, ни файлов.
+// Агент пишет ответ со слов человека — подпись «агент»; тот же ответ ничего не меняет: ни ворот, ни файлов. Находка
+// правила с признаком act в ответе — с тем, чем она закрывается.
 func TestAnswerFinding_AgentUnchanged(t *testing.T) {
 	t.Parallel()
 	uc, m := newUC(t)
-	decided := machineFinding("XPM-C02", "предупреждение", exchange.FindingFalse)
+	decided := machineFinding("XPM-C06", "предупреждение", exchange.FindingOpen)
+	m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(rules, nil).Once()
 	arrangeExport(m)
-	m.findings.EXPECT().Answer(mock.MatchedBy(pgkit.InTx), answerIn, "агент", "2026-01-01T12:00:00Z").Return(&decided, false, nil).Once()
+	m.findings.EXPECT().Answer(mock.MatchedBy(pgkit.InTx), answerIn, "агент", "2026-01-01T12:00:00Z", []string{"XPM-C06"}).
+		Return(&decided, false, nil).Once()
 
 	got, err := uc.AnswerFinding(agentCtx(), answerIn)
 
 	require.NoError(t, err)
-	require.Equal(t, checkItem(decided), *got)
+	require.Equal(t, closedBy(decided, exchange.ClosingAct), *got)
 }
 
 func TestAnswerFinding_Refused(t *testing.T) {
@@ -315,6 +480,10 @@ func TestAnswerFinding_Refused(t *testing.T) {
 	m.signatures.EXPECT().Name(mock.Anything, "a1").Return("", exchange.ErrNoSignature).Once()
 	_, err := uc.AnswerFinding(identitytest.Admin("a1"), answerIn)
 	require.ErrorIs(t, err, exchange.ErrNoSignature)
+	uc, m = newUC(t)
+	m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(nil, exchange.ErrLayerUtilityFailed).Once()
+	_, err = uc.AnswerFinding(agentCtx(), answerIn)
+	require.ErrorIs(t, err, exchange.ErrLayerUtilityFailed, "the registry of rules is needed to answer")
 
 	for name, arrange := range map[string]func(m ucMocks){
 		"lock": func(m ucMocks) {
@@ -326,16 +495,17 @@ func TestAnswerFinding_Refused(t *testing.T) {
 		},
 		"answer": func(m ucMocks) {
 			arrangeExport(m)
-			m.findings.EXPECT().Answer(mock.Anything, answerIn, "агент", mock.Anything).Return(nil, false, failure).Once()
+			m.findings.EXPECT().Answer(mock.Anything, answerIn, "агент", mock.Anything, []string{"XPM-C06"}).Return(nil, false, failure).Once()
 		},
 		"gate": func(m ucMocks) {
 			arrangeExport(m)
 			f := auditFinding("XPM-A12", "предупреждение", exchange.FindingAccepted)
-			m.findings.EXPECT().Answer(mock.Anything, answerIn, "агент", mock.Anything).Return(&f, true, nil).Once()
+			m.findings.EXPECT().Answer(mock.Anything, answerIn, "агент", mock.Anything, []string{"XPM-C06"}).Return(&f, true, nil).Once()
 			m.folders.EXPECT().BeginWrite(mock.Anything, "p1", "clinic", &seen, mock.Anything).Return(nil, failure).Once()
 		},
 	} {
 		uc, m := newUC(t)
+		m.strategy.EXPECT().Rules(mock.Anything, "p1").Return(rules, nil).Once()
 		arrange(m)
 		_, err := uc.AnswerFinding(agentCtx(), answerIn)
 		require.ErrorIs(t, err, failure, name)

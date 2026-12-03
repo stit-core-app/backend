@@ -4272,8 +4272,8 @@ internal/domain/exchange/module/adapters.go
 
 ## exchange-25 adapters — Check: файл находки потерян
 internal/domain/exchange/module/adapters.go
-- out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
-+ out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message}
+- out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File, Ref: f.Ref, Field: f.Field}
++ out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, Ref: f.Ref, Field: f.Field}
 
 ## exchange-26 adapters — Files: пропавший файл — пустой
 internal/domain/exchange/module/adapters.go
@@ -4381,8 +4381,8 @@ internal/domain/project/trusted.go
 
 ## project-92 strategyfork — Check: тяжесть находки потеряна
 internal/domain/project/infra/strategyfork/fork.go
-- out = append(out, project.Finding{Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File})
-+ out = append(out, project.Finding{Code: x.Code, Message: x.Message, File: x.File})
+- Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File, Ref: deref(x.Ref), Field: deref(x.Field),
++ Code: x.Code, Message: x.Message, File: x.File, Ref: deref(x.Ref), Field: deref(x.Field),
 
 ## project-93 strategyfork — Check: находки отказа потеряны
 internal/domain/project/infra/strategyfork/fork.go
@@ -4391,7 +4391,9 @@ internal/domain/project/infra/strategyfork/fork.go
 
 ## project-94 strategyfork — Check: сбой утилиты — находки
 internal/domain/project/infra/strategyfork/fork.go
+- case errors.Is(err, layertool.ErrLayerUtilityFailed):
 - return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
++ case errors.Is(err, layertool.ErrLayerUtilityFailed):
 + return nil, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
 
 ## project-95 strategyfork — Check: формат — сбой
@@ -7268,9 +7270,7 @@ internal/domain/exchange/usecase_files.go
 ## exchange-559 usecase — mapFiles: в файл карты уходит не снимок базы
 internal/domain/exchange/usecase_files.go
 - written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, files, uc.d.Clock.Now())
-+ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, MapExport{Changes: files.Changes, Comments: files.Comments}, uc.d.Clock.Now())
-
-+ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, MapExport{Changes: files.Changes, Findings: files.Findings}, uc.d.Clock.Now())
++ written, err := uc.d.Folders.WriteFiles(txCtx, projectID, slug, MapExport{Changes: files.Changes, Comments: files.Comments, Findings: files.Findings}, uc.d.Clock.Now())
 
 ## exchange-560 usecase — EditMap: файлы после правки не пишутся
 internal/domain/exchange/usecase_edit.go
@@ -7802,9 +7802,7 @@ internal/domain/exchange/usecase_edit.go
 ## exchange-592 usecase — edit: выгрузка базы не доходит до сверки
 internal/domain/exchange/usecase_edit.go
 - loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, files)
-+ loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, MapExport{Changes: files.Changes, Comments: files.Comments})
-
-+ loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, MapExport{Changes: files.Changes, Findings: files.Findings})
++ loaded, err := uc.d.Folders.BeginWrite(ctx, in.ProjectID, in.Slug, in.Seen, MapExport{Changes: files.Changes, Comments: files.Comments, Findings: files.Findings})
 
 ## exchange-593 usecase — edit: сбой выгрузки базы пропущен
 internal/domain/exchange/usecase_edit.go
@@ -12411,8 +12409,8 @@ internal/domain/exchange/usecase_findings.go
 
 ## exchange-3012 usecase — AnswerFinding: ответ без изменений пишет в карту
 internal/domain/exchange/usecase_findings.go
-- if out, changed, err = uc.d.Findings.Answer(txCtx, in, by, stamp(uc.d.Clock.Now())); err != nil || !changed {
-+ if out, changed, err = uc.d.Findings.Answer(txCtx, in, by, stamp(uc.d.Clock.Now())); err != nil {
+- if out, changed, err = uc.d.Findings.Answer(txCtx, in, by, stamp(uc.d.Clock.Now()), acts); err != nil || !changed {
++ if out, changed, err = uc.d.Findings.Answer(txCtx, in, by, stamp(uc.d.Clock.Now()), acts); err != nil {
 
 ## exchange-3013 usecase — adopt: файл находок берётся поверх находок базы
 internal/domain/exchange/usecase_findings.go
@@ -12715,3 +12713,448 @@ internal/domain/exchange/module/adapters.go
 - Findings: files.Findings, At: at,
 + ProjectID: projectID, Slug: slug, Source: files.Source, Changes: files.Changes, Comments: files.Comments,
 + At: at,
+
+## LT3101 layertool — Rules: реестр не запоминается
+internal/platform/layertool/rules.go
+- if t.rules != nil {
++ if false && t.rules != nil {
+
+## LT3102 layertool — Rules: удачный ответ не запоминается
+internal/platform/layertool/rules.go
+- t.rules = rules
++ t.rules = nil
+
+## LT3103 layertool — Rules: реестр без --json
+internal/platform/layertool/rules.go
+- "rules", "--json")
++ "rules")
+
+## LT3104 layertool — parseRules: пустой реестр годится
+internal/platform/layertool/rules.go
+- if _, err := dec.Token(); len(rules) == 0 || !errors.Is(err, io.EOF) {
++ if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+
+## LT3105 layertool — parseRules: второй список годится
+internal/platform/layertool/rules.go
+- if _, err := dec.Token(); len(rules) == 0 || !errors.Is(err, io.EOF) {
++ if _, err := dec.Token(); len(rules) == 0 || errors.Is(err, nil) {
+
+## LT3106 layertool — parseRules: правило без кода годится
+internal/platform/layertool/rules.go
+- if r.Code == "" || !severities[r.Severity] {
++ if !severities[r.Severity] {
+
+## LT3107 layertool — parseRules: тяжесть не утилиты годится
+internal/platform/layertool/rules.go
+- if r.Code == "" || !severities[r.Severity] {
++ if r.Code == "" {
+
+## project-3101 strategyfork — Rules: форка нет — реестр без утилиты
+internal/domain/project/infra/strategyfork/fork.go
+- rules, err := f.tool.Rules(ctx)
+- if err != nil {
+- return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
++ rules, err := f.tool.Rules(ctx)
++ if err != nil {
++ return nil, err
+
+## project-3102 strategyfork — Rules: признак act теряется
+internal/domain/project/infra/strategyfork/fork.go
+- out = append(out, project.Rule{Code: r.Code, Severity: r.Severity, Act: r.Act})
++ out = append(out, project.Rule{Code: r.Code, Severity: r.Severity, Act: false && r.Act})
+
+## project-3103 strategyfork — checked: адрес находки теряется
+internal/domain/project/infra/strategyfork/fork.go
+- Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File, Ref: deref(x.Ref), Field: deref(x.Field),
++ Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File, Ref: deref(nil), Field: deref(x.Field),
+
+## project-3104 strategyfork — checked: поле находки теряется
+internal/domain/project/infra/strategyfork/fork.go
+- Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File, Ref: deref(x.Ref), Field: deref(x.Field),
++ Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File, Ref: deref(x.Ref), Field: deref(nil),
+
+## project-3105 strategyfork — deref: значение поля теряется
+internal/domain/project/infra/strategyfork/fork.go
+- if s == nil {
++ if true || s == nil {
+
+## project-3106 trusted — CheckRules: реестр не той утилиты
+internal/domain/project/trusted.go
+- return t.d.Fork.Rules(ctx, p.Strategy)
++ return t.d.Fork.Rules(ctx, p.Org)
+
+## finding-3101 trusted — AnswerFinding: решение по находке проверки не дописывается, а правит
+internal/domain/finding/trusted.go
+- if fresh {
+- return t.d.Findings.Append(txCtx, in.ProjectID, in.Slug, out)
++ if false && fresh {
++ return t.d.Findings.Append(txCtx, in.ProjectID, in.Slug, out)
+
+## finding-3102 trusted — AnswerFinding: ошибку и правило с act закрывают ответом
+internal/domain/finding/trusted.go
+- if err == nil {
+- err = closedByAnswer(cur, in)
++ if false && err == nil {
++ err = closedByAnswer(cur, in)
+
+## finding-3103 trusted — RecordCheck: итог не по форме запоминается
+internal/domain/finding/trusted.go
+- if bad := invalidCheck(c); bad != "" {
++ if bad := invalidCheck(c); false && bad != "" {
+
+## finding-3104 trusted — RecordCheck: итог не новее тоже снимает метки
+internal/domain/finding/trusted.go
+- if err == nil && newer {
++ if err == nil {
+
+## finding-3105 trusted — RecordCheck: метки снимаются и у записи файла
+internal/domain/finding/trusted.go
+- if f.Machine() && !f.InFile && !slices.ContainsFunc(c.Items, func(it CheckItem) bool { return it.Key == f.Key }) {
++ if f.Machine() && !slices.ContainsFunc(c.Items, func(it CheckItem) bool { return it.Key == f.Key }) {
+
+## finding-3106 trusted — RecordCheck: снимаются и метки, которые проверка даёт
+internal/domain/finding/trusted.go
+- if f.Machine() && !f.InFile && !slices.ContainsFunc(c.Items, func(it CheckItem) bool { return it.Key == f.Key }) {
++ if f.Machine() && !f.InFile {
+
+## finding-3107 trusted — RecordCheck: отказ снятия метки теряется
+internal/domain/finding/trusted.go
+- if err := t.d.Findings.Delete(txCtx, projectID, slug, f.Key); err != nil {
++ if err := t.d.Findings.Delete(txCtx, projectID, slug, f.Key); err != nil && false {
+
+## finding-3108 trusted — SaveFindings: итог проверки после загрузки остаётся
+internal/domain/finding/trusted.go
+- if err == nil {
+- err = t.d.Findings.DeleteCheck(txCtx, projectID, slug)
++ if false && err == nil {
++ err = t.d.Findings.DeleteCheck(txCtx, projectID, slug)
+
+## finding-3109 trusted — answering: находка базы ищется в проверке
+internal/domain/finding/trusted.go
+- if i := slices.IndexFunc(cur.Findings, func(f Finding) bool { return f.Key == in.Key }); i >= 0 {
++ if i := slices.IndexFunc(cur.Findings, func(f Finding) bool { return f.Key == in.Key }); i >= 0 && false {
+
+## finding-3110 trusted — answering: находки проверки не отвечают
+internal/domain/finding/trusted.go
+- if c != nil {
++ if c != nil && false {
+
+## finding-3111 trusted — answering: отвечают на чужую находку проверки
+internal/domain/finding/trusted.go
+- if i := slices.IndexFunc(c.Items, func(it CheckItem) bool { return it.Key == in.Key }); i >= 0 {
++ if i := slices.IndexFunc(c.Items, func(it CheckItem) bool { return it.Key.Code == in.Key.Code }); i >= 0 {
+
+## finding-3112 trusted — answering: решение по находке проверки — как из базы
+internal/domain/finding/trusted.go
+- return machine(c.Items[i], c.CheckedAt), true, nil
++ return machine(c.Items[i], c.CheckedAt), false, nil
+
+## finding-3113 policy — closedByAnswer: «Отменить» у ошибки и правила с act не снимает ответ
+internal/domain/finding/policy.go
+- case !f.Machine() || in.State == StateOpen:
++ case !f.Machine():
+
+## finding-3114 policy — closedByAnswer: находку аудита с тяжестью ошибки не закрывают ответом
+internal/domain/finding/policy.go
+- case !f.Machine() || in.State == StateOpen:
++ case in.State == StateOpen:
+
+## finding-3115 policy — closedByAnswer: ошибку проверки закрывают ответом
+internal/domain/finding/policy.go
+- case f.Severity == SeverityError:
++ case false && f.Severity == SeverityError:
+
+## finding-3116 policy — closedByAnswer: правило с act закрывают ответом
+internal/domain/finding/policy.go
+- case slices.Contains(in.Acts, f.Code):
++ case false && slices.Contains(in.Acts, f.Code):
+
+## finding-3117 policy — machine: основание — не код правила
+internal/domain/finding/policy.go
+- Suggestion: "—", Evidence: "xpm.py check: " + item.Code, At: at.Format(time.RFC3339), State: StateOpen,
++ Suggestion: "—", Evidence: "xpm.py check", At: at.Format(time.RFC3339), State: StateOpen,
+
+## finding-3118 policy — machine: время — не проверки
+internal/domain/finding/policy.go
+- Suggestion: "—", Evidence: "xpm.py check: " + item.Code, At: at.Format(time.RFC3339), State: StateOpen,
++ Suggestion: "—", Evidence: "xpm.py check: " + item.Code, At: at.Format(time.DateOnly), State: StateOpen,
+
+## finding-3119 policy — machine: «чем грозит» пусто
+internal/domain/finding/policy.go
+- Key: item.Key, Audit: UtilityAudit, Lens: CheckLens, Severity: item.Severity, Title: item.Title, Risk: "—",
++ Key: item.Key, Audit: UtilityAudit, Lens: CheckLens, Severity: item.Severity, Title: item.Title, Risk: "",
+
+## finding-3120 policy — invalidCheck: счётчик ниже нуля годится
+internal/domain/finding/policy.go
+- if c.Revision < 0 || c.CheckedAt.IsZero() {
++ if c.Revision < -1 || c.CheckedAt.IsZero() {
+
+## finding-3121 policy — invalidCheck: итог без времени годится
+internal/domain/finding/policy.go
+- if c.Revision < 0 || c.CheckedAt.IsZero() {
++ if c.Revision < 0 {
+
+## finding-3122 policy — invalidCheck: находка без кода годится
+internal/domain/finding/policy.go
+- if !text(it.Code) || !text(it.Ref) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
++ if !text(it.Ref) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
+
+## finding-3123 policy — invalidCheck: находка без адреса годится
+internal/domain/finding/policy.go
+- if !text(it.Code) || !text(it.Ref) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
++ if !text(it.Code) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
+
+## finding-3124 policy — invalidCheck: тяжесть утилиты годится
+internal/domain/finding/policy.go
+- if !text(it.Code) || !text(it.Ref) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
++ if !text(it.Code) || !text(it.Ref) || !text(it.Title) || seen[it.Key] {
+
+## finding-3125 policy — invalidCheck: находка без строки утилиты годится
+internal/domain/finding/policy.go
+- if !text(it.Code) || !text(it.Ref) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
++ if !text(it.Code) || !text(it.Ref) || !slices.Contains(severities, it.Severity) || seen[it.Key] {
+
+## finding-3126 policy — invalidCheck: повтор ключа годится
+internal/domain/finding/policy.go
+- seen[it.Key] = true
++ seen[it.Key] = false
+
+## finding-3127 repository — Append: место — первое, а не за последней
+internal/domain/finding/infra/postgres/repository.go
+- err = r.q.InsertFinding(ctx, insertParams(id, slug, seq, f))
++ err = r.q.InsertFinding(ctx, insertParams(id, slug, min(seq, 1), f))
+
+## finding-3128 repository — Append: нет проекта — сбой, а не ErrNotFound
+internal/domain/finding/infra/postgres/repository.go
+- seq, err := r.q.NextFindingSeq(ctx, db.NextFindingSeqParams{ProjectID: id, MapRef: mapRefPrefix + slug})
+- if err == nil {
+- err = r.q.InsertFinding(ctx, insertParams(id, slug, seq, f))
+- }
+- switch {
+- case pgkit.IsForeignKeyViolation(err):
++ seq, err := r.q.NextFindingSeq(ctx, db.NextFindingSeqParams{ProjectID: id, MapRef: mapRefPrefix + slug})
++ if err == nil {
++ err = r.q.InsertFinding(ctx, insertParams(id, slug, seq, f))
++ }
++ switch {
++ case false && pgkit.IsForeignKeyViolation(err):
+
+## finding-3129 repository — Check: проверки не было — сбой
+internal/domain/finding/infra/postgres/repository.go
+- if pgkit.IsNoRows(err) {
+- return nil, nil
++ if false && pgkit.IsNoRows(err) {
++ return nil, nil
+
+## finding-3130 repository — Check: время проверки — в поясе базы
+internal/domain/finding/infra/postgres/repository.go
+- out := &finding.Check{Revision: int(row.Revision), CheckedAt: row.CheckedAt.Time.UTC(), Items: make([]finding.CheckItem, 0, len(items))}
++ out := &finding.Check{Revision: int(row.Revision), CheckedAt: row.CheckedAt.Time, Items: make([]finding.CheckItem, 0, len(items))}
+
+## finding-3131 repository — Check: поле находки проверки теряется
+internal/domain/finding/infra/postgres/repository.go
+- Key: finding.Key{Code: it.Code, Ref: it.Ref, Field: it.Field}, Severity: it.Severity, Title: it.Title,
++ Key: finding.Key{Code: it.Code, Ref: it.Ref}, Severity: it.Severity, Title: it.Title,
+
+## finding-3132 repository — PutCheck: итог того же счётчика — новый
+internal/domain/finding/infra/postgres/repository.go
+- return n > 0, nil
++ return n >= 0, nil
+
+## finding-3133 repository — PutCheck: нет проекта — сбой, а не ErrNotFound
+internal/domain/finding/infra/postgres/repository.go
+- CheckedAt: pgtype.Timestamptz{Time: c.CheckedAt, Valid: true},
+- })
+- }
+- switch {
+- case pgkit.IsForeignKeyViolation(err):
++ CheckedAt: pgtype.Timestamptz{Time: c.CheckedAt, Valid: true},
++ })
++ }
++ switch {
++ case false && pgkit.IsForeignKeyViolation(err):
+
+## finding-3134 repository — DeleteCheck: итог проверки не забывается
+internal/domain/finding/infra/postgres/repository.go
+- err = r.q.DeleteMapCheck(ctx, db.DeleteMapCheckParams{ProjectID: id, MapRef: mapRefPrefix + slug})
++ err = r.q.DeleteMapCheck(ctx, db.DeleteMapCheckParams{ProjectID: id, MapRef: mapRefPrefix + "x" + slug})
+
+## finding-3135 sql — PutMapCheck: итог того же счётчика заменяет запомненный
+internal/domain/finding/infra/postgres/queries/finding.sql
+- WHERE map_checks.revision < EXCLUDED.revision;
++ WHERE map_checks.revision <= EXCLUDED.revision;
+
+## finding-3136 sql — NextFindingSeq: место — за последней находкой не по счёту
+internal/domain/finding/infra/postgres/queries/finding.sql
+- SELECT (COALESCE(MAX(seq), 0) + 1)::int AS seq FROM findings WHERE project_id = $1 AND map_ref = $2;
++ SELECT (COALESCE(MAX(seq), 0))::int AS seq FROM findings WHERE project_id = $1 AND map_ref = $2;
+
+## finding-3137 sql — GetMapCheck: итог чужой карты проекта
+internal/domain/finding/infra/postgres/queries/finding.sql
+- SELECT revision, items, checked_at FROM map_checks WHERE project_id = $1 AND map_ref = $2;
++ SELECT revision, items, checked_at FROM map_checks WHERE project_id = $1 AND map_ref <> $2;
+
+## exchange-3101 usecase — ListMapFindings: находок проверки без ответа в списке нет
+internal/domain/exchange/usecase_findings.go
+- all := slices.Concat(unanswered(check, found.Findings), found.Findings)
++ all := slices.Concat(unanswered(check, found.Findings)[:0], found.Findings)
+
+## exchange-3102 usecase — ListMapFindings: реестр правил и без машинных находок
+internal/domain/exchange/usecase_findings.go
+- if slices.ContainsFunc(all, func(f MapFinding) bool { return f.Machine }) {
++ if true || slices.ContainsFunc(all, func(f MapFinding) bool { return f.Machine }) {
+
+## exchange-3103 usecase — item: ошибку проверки закрывает ответ
+internal/domain/exchange/usecase_findings.go
+- case f.Severity == severities[0]:
++ case f.Severity == severities[1]:
+
+## exchange-3104 usecase — item: правило с act закрывает ответ
+internal/domain/exchange/usecase_findings.go
+- case slices.Contains(acts, f.Code):
++ case slices.Contains(acts[:0], f.Code):
+
+## exchange-3105 usecase — mapCheck: файлы того же счётчика проверяются снова
+internal/domain/exchange/usecase_findings.go
+- if err != nil || last != nil && folder.WrittenRevision <= last.Revision || folder.Sync != SyncOK && folder.Sync != SyncBehind {
++ if err != nil || last != nil && folder.WrittenRevision < last.Revision || folder.Sync != SyncOK && folder.Sync != SyncBehind {
+
+## exchange-3106 usecase — mapCheck: отстающие файлы не проверяются
+internal/domain/exchange/usecase_findings.go
+- if err != nil || last != nil && folder.WrittenRevision <= last.Revision || folder.Sync != SyncOK && folder.Sync != SyncBehind {
++ if err != nil || last != nil && folder.WrittenRevision <= last.Revision || folder.Sync != SyncOK {
+
+## exchange-3107 usecase — mapCheck: изменённые мимо приложения файлы проверяются
+internal/domain/exchange/usecase_findings.go
+- if err != nil || last != nil && folder.WrittenRevision <= last.Revision || folder.Sync != SyncOK && folder.Sync != SyncBehind {
++ if err != nil || last != nil && folder.WrittenRevision <= last.Revision || false && folder.Sync != SyncOK && folder.Sync != SyncBehind {
+
+## exchange-3108 usecase — mapCheck: ошибки в карте — отказ списка, а не итог
+internal/domain/exchange/usecase_findings.go
+- if err != nil && !errors.Is(err, ErrLayerCheckFailed) {
++ if err != nil {
+
+## exchange-3109 usecase — mapCheck: итог — на счётчике ноль
+internal/domain/exchange/usecase_findings.go
+- c := MapCheck{Revision: folder.WrittenRevision, CheckedAt: uc.d.Clock.Now(), Items: checkItems(folder.Slug, found)}
++ c := MapCheck{Revision: min(folder.WrittenRevision, 0), CheckedAt: uc.d.Clock.Now(), Items: checkItems(folder.Slug, found)}
+
+## exchange-3110 usecase — mapCheck: отказ записи итога теряется
+internal/domain/exchange/usecase_findings.go
+- if err := uc.d.Findings.RecordCheck(ctx, projectID, folder.Slug, c); err != nil {
++ if err := uc.d.Findings.RecordCheck(ctx, projectID, folder.Slug, c); err != nil && false {
+
+## exchange-3111 usecase — checkItems: находка без адреса — без карты
+internal/domain/exchange/usecase_findings.go
+- key := FindingKey{Code: f.Code, Ref: cmp.Or(f.Ref, "xpm:map:"+slug), Field: f.Field}
++ key := FindingKey{Code: f.Code, Ref: cmp.Or(f.Ref, slug), Field: f.Field}
+
+## exchange-3112 usecase — checkItems: ключ повторяется
+internal/domain/exchange/usecase_findings.go
+- if slices.ContainsFunc(out, func(it CheckItem) bool { return it.FindingKey == key }) {
++ if slices.ContainsFunc(out, func(it CheckItem) bool { return it.FindingKey == key }) && false {
+
+## exchange-3113 usecase — checkItems: файл находки в строке не назван
+internal/domain/exchange/usecase_findings.go
+- if name := path.Base(f.File); name != "map.yaml" {
++ if name := path.Base(f.File); name != "map.yaml" && false {
+
+## exchange-3114 usecase — checkItems: файл карты по пути от корня назван
+internal/domain/exchange/usecase_findings.go
+- if name := path.Base(f.File); name != "map.yaml" {
++ if name := f.File; name != "map.yaml" {
+
+## exchange-3115 usecase — checkWords: подсказка утилиты — предупреждение
+internal/domain/exchange/usecase_findings.go
+- var checkWords = map[string]string{"error": "ошибка", "warning": "предупреждение", "info": "подсказка"}
++ var checkWords = map[string]string{"error": "ошибка", "warning": "предупреждение", "info": "предупреждение"}
+
+## exchange-3116 usecase — unanswered: находка с меткой в базе повторяется
+internal/domain/exchange/usecase_findings.go
+- if slices.ContainsFunc(base, func(f MapFinding) bool { return f.FindingKey == it.FindingKey }) {
++ if slices.ContainsFunc(base, func(f MapFinding) bool { return f.FindingKey == it.FindingKey }) && false {
+
+## exchange-3117 usecase — unanswered: время — не проверки
+internal/domain/exchange/usecase_findings.go
+- At: stamp(c.CheckedAt), State: FindingOpen, Machine: true,
++ At: stamp(c.CheckedAt.Add(time.Hour)), State: FindingOpen, Machine: true,
+
+## exchange-3118 usecase — acts: все правила — с признаком act
+internal/domain/exchange/usecase_findings.go
+- if r.Act {
++ if true || r.Act {
+
+## exchange-3119 usecase — AnswerFinding: отказ реестра правил теряется
+internal/domain/exchange/usecase_findings.go
+- acts, err := uc.acts(ctx, in.ProjectID)
+- if err != nil {
++ acts, err := uc.acts(ctx, in.ProjectID)
++ if err != nil && false {
+
+## exchange-3120 usecase — AnswerFinding: правила с act до ответа не доходят
+internal/domain/exchange/usecase_findings.go
+- stamp(uc.d.Clock.Now()), acts); err != nil || !changed {
++ stamp(uc.d.Clock.Now()), acts[:0]); err != nil || !changed {
+
+## exchange-3121 usecase — AnswerFinding: находка ответа — без правил с act
+internal/domain/exchange/usecase_findings.go
+- answered := item(*out, acts)
++ answered := item(*out, acts[:0])
+
+## exchange-3122 adapters — findings: адрес и поле находки утилиты теряются
+internal/domain/exchange/module/adapters.go
+- out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File, Ref: f.Ref, Field: f.Field}
++ out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
+
+## exchange-3123 adapters — folderOf: счётчик записей файлов теряется
+internal/domain/exchange/module/adapters.go
+- FilesWrite: string(f.FilesWrite), WrittenRevision: f.WrittenRevision,
++ FilesWrite: string(f.FilesWrite),
+
+## exchange-3124 adapters — Rules: отказ project — без перевода
+internal/domain/exchange/module/adapters.go
+- rules, err := a.projects.CheckRules(ctx, projectID)
+- if err != nil {
+- return nil, mapProjectErr(err)
++ rules, err := a.projects.CheckRules(ctx, projectID)
++ if err != nil {
++ return nil, err
+
+## exchange-3125 adapters — Check: проверки не было — пустой итог
+internal/domain/exchange/module/adapters_finding.go
+- if err != nil || c == nil {
++ if err != nil {
+
+## exchange-3126 adapters — RecordCheck: отказ итога не по форме — без перевода
+internal/domain/exchange/module/adapters_finding.go
+- return checkErr(a.findings.RecordCheck(ctx, projectID, slug, in))
++ return a.findings.RecordCheck(ctx, projectID, slug, in)
+
+## exchange-3127 adapters — Answer: правила с act до finding не доходят
+internal/domain/exchange/module/adapters_finding.go
+- Acts: acts,
++ Acts: acts[:0],
+
+## exchange-3128 adapters — answerErr: ответ, которым находку не закрывают, — сбой
+internal/domain/exchange/module/adapters_finding.go
+- case errors.Is(err, finding.ErrAnswerNotAllowed):
++ case false && errors.Is(err, finding.ErrAnswerNotAllowed):
+
+## exchange-3129 adapters — checkErr: итог не по форме — без перевода
+internal/domain/exchange/module/adapters_finding.go
+- if errors.Is(err, finding.ErrInvalid) {
+- return fmt.Errorf("%w: map check: %s", exchange.ErrLayerUtilityFailed, err.Error())
++ if false && errors.Is(err, finding.ErrInvalid) {
++ return fmt.Errorf("%w: map check: %s", exchange.ErrLayerUtilityFailed, err.Error())
+
+## exchange-3130 delivery/http — FromView: итог проверки теряется
+internal/domain/exchange/delivery/http/dto_findings.go
+- if f.Check != nil {
++ if false && f.Check != nil {
+
+## exchange-3131 usecase — unanswered: карта без проверки — сбой списка
+internal/domain/exchange/usecase_findings.go
+- if c == nil {
+- return nil
++ if c == nil && false {
++ return nil

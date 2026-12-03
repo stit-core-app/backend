@@ -42,7 +42,7 @@ func TestProjectAdapter_Browse(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, &exchange.FolderFiles{
-		Folder: exchange.Folder{Slug: "clinic", Access: "editable", Sync: "changed", WrittenAt: &at, FilesWrite: "closed"},
+		Folder: exchange.Folder{Slug: "clinic", Access: "editable", Sync: "changed", WrittenAt: &at, FilesWrite: "closed", WrittenRevision: 1},
 		Behind: true, Root: "/projects/acme",
 		Files: []exchange.BrowseFile{
 			{

@@ -41,6 +41,7 @@ var TrustedErrors = map[string][]error{
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerCheckFailed, ErrLayerUtilityFailed,
 	},
+	"CheckRules": {ErrNotFound, ErrStrategyUnavailable, ErrLayerUtilityFailed},
 	"MergeMapFindings": {
 		ErrNotFound, ErrInvalidMapFolder, ErrStrategyUnavailable, ErrOutsideProjects, ErrStrategyNotFound, ErrUnreadableMapFile,
 		ErrFormatVersionMismatch, ErrLayerUtilityFailed, ErrMergeRefused,
@@ -133,6 +134,15 @@ func (t *Trusted) CheckMap(ctx context.Context, projectID, slug string) ([]Findi
 		return nil, nil, err
 	}
 	return t.d.Fork.Check(ctx, p.Strategy, slug)
+}
+
+// CheckRules — реестр правил утилиты слоя, которой читают форк проекта.
+func (t *Trusted) CheckRules(ctx context.Context, projectID string) ([]Rule, error) {
+	p, err := t.d.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return t.d.Fork.Rules(ctx, p.Strategy)
 }
 
 // CheckMapEdit — карта slug проекта после правки проверена утилитой слоя на снимке форка, где файл карты — source, а

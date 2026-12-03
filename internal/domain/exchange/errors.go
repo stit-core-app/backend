@@ -109,4 +109,7 @@ var (
 	ErrFindingNotFound = errors.New("exchange: finding not found")
 	// ErrFindingWhyRequired — «принята» или «ложная» без причины.
 	ErrFindingWhyRequired = errors.New("exchange: finding answer without a reason")
+	// ErrFindingAnswerNotAllowed — ответ на ошибку проверки карты или на правило с признаком act: их закрывает правка
+	// карты или действие.
+	ErrFindingAnswerNotAllowed = errors.New("exchange: the finding is not closed by an answer")
 )

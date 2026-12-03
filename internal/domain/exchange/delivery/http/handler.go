@@ -504,6 +504,7 @@ var (
 	invalidMapRule       = httpkit.ErrorRule{Err: exchange.ErrInvalidMap, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_INVALID_MAP", Detail: "Карта не заведена: из названия не выходит адрес или паспорт не по схеме слоя. Назовите карту буквами или цифрами и проверьте поля паспорта.", Field: "body.name"}
 	findingInvalidRule   = httpkit.ErrorRule{Err: exchange.ErrFindingInvalid, Status: http.StatusUnprocessableEntity, Code: "FINDING_INVALID", Detail: "Прогон аудита или ответ на находку не по форме: аудит, лучи, тяжесть, тексты, повтор ключа или предел. Исправьте прогон по схеме находок общего контекста и пришлите снова."}
 	findingNotFoundRule  = httpkit.ErrorRule{Err: exchange.ErrFindingNotFound, Status: http.StatusNotFound, Code: "FINDING_NOT_FOUND", Detail: "Такой находки у карты нет. Обновите список находок и ответьте снова."}
+	answerNotAllowedRule = httpkit.ErrorRule{Err: exchange.ErrFindingAnswerNotAllowed, Status: http.StatusConflict, Code: "FINDING_ANSWER_NOT_ALLOWED", Detail: "Эту находку ответом не закрывают: ошибку проверки исправляют в карте, а правило с признаком act закрывает действие. Исправьте карту или сделайте действие."}
 	whyRequiredRule      = httpkit.ErrorRule{Err: exchange.ErrFindingWhyRequired, Status: http.StatusUnprocessableEntity, Code: "FINDING_WHY_REQUIRED", Detail: "Ответ «Так задумано» и «Находка ложная» — только с причиной. Напишите, почему, и ответьте снова.", Field: "body.why"}
 	brokenReferenceRule  = httpkit.ErrorRule{Err: exchange.ErrBrokenReference, Status: http.StatusUnprocessableEntity, Code: "EXCHANGE_REFERENCE_BROKEN", Detail: "Правка рвёт ссылку внутри карты: на элемент ссылаются другие или новое ссылается на то, чего нет. Уберите ссылки и повторите правку."}
 
@@ -515,18 +516,19 @@ var (
 		overwriteDeniedRule, previewStaleRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule, loadStaleRule,
 		fileNotFoundRule, unreadableFileRule, commentNotFoundRule, invalidPostRule, alreadyResolvedRule, notResolvedRule,
 		restoreGoneRule, projectArchivedRule, invalidMapRule, findingInvalidRule, findingNotFoundRule, whyRequiredRule,
-		authgate.ForbiddenRule)
+		answerNotAllowedRule, authgate.ForbiddenRule)
 
 	createMapErrors = httpkit.NewErrorMap(notFoundRule, unavailableRule, formatRule, utilityFailedRule, invalidFilesRule,
 		filesChangedRule, agentEditsRule, requestIDRule, requestReusedRule, noSignatureRule, editCheckFailedRule,
 		projectArchivedRule, invalidMapRule, authgate.ForbiddenRule)
-	listMapFindingsErrors   = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, authgate.ForbiddenRule)
+	listMapFindingsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
+		invalidFilesRule, authgate.ForbiddenRule)
 	syncAuditFindingsErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
 		invalidFilesRule, readOnlyRule, filesDivergedRule, staleViewRule, findingInvalidRule, projectArchivedRule,
 		authgate.ForbiddenRule)
-	answerFindingErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, invalidFilesRule,
-		noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, findingInvalidRule, findingNotFoundRule, whyRequiredRule,
-		projectArchivedRule, authgate.ForbiddenRule)
+	answerFindingErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, utilityFailedRule,
+		invalidFilesRule, noSignatureRule, readOnlyRule, filesDivergedRule, staleViewRule, findingInvalidRule,
+		findingNotFoundRule, whyRequiredRule, answerNotAllowedRule, projectArchivedRule, authgate.ForbiddenRule)
 	loadMapErrors = httpkit.NewErrorMap(notFoundRule, mapNotFoundRule, unavailableRule, formatRule, checkFailedRule, utilityFailedRule,
 		invalidFilesRule, filesChangedRule, noSignatureRule, loadDeniedRule, divergedRule, pendingElementRule, pendingOrderRule,
 		loadStaleRule, projectArchivedRule, authgate.ForbiddenRule)

@@ -38,3 +38,19 @@ DELETE FROM finding_runs WHERE project_id = $1 AND map_ref = $2;
 -- name: FindingsTouched :one
 SELECT EXISTS (SELECT 1 FROM findings f WHERE f.project_id = $1 AND f.map_ref = $2)
     OR EXISTS (SELECT 1 FROM finding_runs r WHERE r.project_id = $1 AND r.map_ref = $2);
+
+-- name: NextFindingSeq :one
+SELECT (COALESCE(MAX(seq), 0) + 1)::int AS seq FROM findings WHERE project_id = $1 AND map_ref = $2;
+
+-- name: GetMapCheck :one
+SELECT revision, items, checked_at FROM map_checks WHERE project_id = $1 AND map_ref = $2;
+
+-- name: PutMapCheck :execrows
+INSERT INTO map_checks (project_id, map_ref, revision, items, checked_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (project_id, map_ref) DO UPDATE
+SET revision = EXCLUDED.revision, items = EXCLUDED.items, checked_at = EXCLUDED.checked_at
+WHERE map_checks.revision < EXCLUDED.revision;
+
+-- name: DeleteMapCheck :exec
+DELETE FROM map_checks WHERE project_id = $1 AND map_ref = $2;

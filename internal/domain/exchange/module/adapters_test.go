@@ -43,10 +43,12 @@ var acme = &project.Project{ID: "p1", Org: "acme", Strategy: "/projects/acme", S
 func TestProjectAdapter_Reads(t *testing.T) {
 	t.Parallel()
 	a, m := newProjectPorts(t)
-	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Times(3)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Times(4)
 	m.fork.EXPECT().Maps(mock.Anything, "/projects/acme").Return([]string{"clinic"}, nil).Once()
+	m.fork.EXPECT().Rules(mock.Anything, "/projects/acme").Return([]project.Rule{{Code: "XPM-C06", Severity: "warning", Act: true}}, nil).Once()
 	m.fork.EXPECT().Check(mock.Anything, "/projects/acme", "clinic").Return([]project.Finding{
 		{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"},
+		{Code: "XPM-C02", Severity: "info", Message: "нет канала", File: "map.yaml", Ref: "xpm:point:clinic/5", Field: "channel"},
 	}, []project.MapFile{
 		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
 	}, nil).Once()
@@ -57,15 +59,26 @@ func TestProjectAdapter_Reads(t *testing.T) {
 	slugs, err := a.Maps(ctx, "p1")
 	require.NoError(t, err)
 	require.Equal(t, []string{"clinic"}, slugs)
+	rules, err := a.Rules(ctx, "p1")
+	require.NoError(t, err)
+	require.Equal(t, []exchange.Rule{{Code: "XPM-C06", Severity: "warning", Act: true}}, rules)
 	findings, files, err := a.Check(ctx, "p1", "clinic")
 	require.NoError(t, err)
-	require.Equal(t, []exchange.Finding{{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"}}, findings)
+	require.Equal(t, []exchange.Finding{
+		{Code: "XPM-W01", Severity: "warning", Message: "нет этапов", File: "docs/xpm/clinic/map.yaml"},
+		{Code: "XPM-C02", Severity: "info", Message: "нет канала", File: "map.yaml", Ref: "xpm:point:clinic/5", Field: "channel"},
+	}, findings)
 	require.Equal(t, []exchange.File{
 		{Name: "docs/xpm/clinic/map.yaml", Data: []byte("xpm: 4\n")}, {Name: "docs/xpm/clinic/map.changes.yaml", Absent: true},
 	}, files)
 	loaded, err := a.Loaded(ctx, "p1")
 	require.NoError(t, err)
 	require.Equal(t, []string{"atlas", "clinic"}, loaded)
+
+	a, m = newProjectPorts(t)
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, project.ErrNotFound).Once()
+	_, err = a.Rules(ctx, "p1")
+	require.ErrorIs(t, err, exchange.ErrNotFound, "the errors of the registry are translated")
 }
 
 // Папка новой карты заводится и получает отпечатки файлов и отметку загрузки — в транзакции вызывающего.
@@ -107,7 +120,7 @@ func TestProjectAdapter_MapsProjectErrors(t *testing.T) {
 		project.ErrConcurrentUpdate:      exchange.ErrFilesChanged,
 		project.ErrProjectArchived:       exchange.ErrProjectArchived,
 	}
-	for _, method := range []string{"ListMaps", "ReadMap", "CheckMap", "ListMapFolders", "RecordMapFolderSync", "CreateMapFolder"} {
+	for _, method := range []string{"ListMaps", "ReadMap", "CheckMap", "CheckRules", "ListMapFolders", "RecordMapFolderSync", "CreateMapFolder"} {
 		for _, err := range project.TrustedErrors[method] {
 			want, ok := translated[err]
 			require.True(t, ok, "%s: %v has no translation", method, err)
@@ -259,7 +272,10 @@ func TestProjectAdapter_List(t *testing.T) {
 	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(acme, nil).Once()
 	m.folders.EXPECT().List(mock.Anything, "p1").Return([]*project.MapFolder{
 		{Slug: "atlas", Access: project.AccessReadOnly, ReadOnlyReason: "чужая карта", Sync: project.SyncMissing},
-		{Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncOK, Loaded: &project.LoadStamp{By: "агент", At: at}, WrittenAt: &at},
+		{
+			Slug: "clinic", Access: project.AccessEditable, Sync: project.SyncOK, Loaded: &project.LoadStamp{By: "агент", At: at},
+			WrittenAt: &at, Revision: 5, WrittenRevision: 4,
+		},
 	}, nil).Once()
 	m.fork.EXPECT().WriteAccess(mock.Anything, "/projects/acme", "atlas").Return(project.FilesWriteClosed).Once()
 	m.fork.EXPECT().WriteAccess(mock.Anything, "/projects/acme", "clinic").Return(project.FilesWriteOpen).Once()
@@ -271,7 +287,7 @@ func TestProjectAdapter_List(t *testing.T) {
 		{Slug: "atlas", Access: "read-only", ReadOnlyReason: "чужая карта", Sync: "missing", FilesWrite: "closed"},
 		{
 			Slug: "clinic", Access: "editable", Sync: "ok", Loaded: &exchange.Stamp{By: "агент", At: at}, WrittenAt: &at,
-			FilesWrite: "open",
+			FilesWrite: "open", WrittenRevision: 4,
 		},
 	}, folders)
 

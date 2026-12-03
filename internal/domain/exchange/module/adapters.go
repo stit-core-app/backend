@@ -43,6 +43,18 @@ func (a *projectAdapter) Check(ctx context.Context, projectID, slug string) ([]e
 	return out, read, nil
 }
 
+func (a *projectAdapter) Rules(ctx context.Context, projectID string) ([]exchange.Rule, error) {
+	rules, err := a.projects.CheckRules(ctx, projectID)
+	if err != nil {
+		return nil, mapProjectErr(err)
+	}
+	out := make([]exchange.Rule, len(rules))
+	for i, r := range rules {
+		out[i] = exchange.Rule(r)
+	}
+	return out, nil
+}
+
 // CheckEdit — итог правки на снимке форка: находки и отказ проверки.
 func (a *projectAdapter) CheckEdit(ctx context.Context, projectID, slug string, source, changes []byte) ([]exchange.Finding, error) {
 	found, err := a.projects.CheckMapEdit(ctx, projectID, slug, source, changes)
@@ -62,7 +74,7 @@ func checkEditErr(err error) error {
 func findings(found []project.Finding) []exchange.Finding {
 	out := make([]exchange.Finding, len(found))
 	for i, f := range found {
-		out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File}
+		out[i] = exchange.Finding{Code: f.Code, Severity: f.Severity, Message: f.Message, File: f.File, Ref: f.Ref, Field: f.Field}
 	}
 	return out
 }
@@ -95,7 +107,7 @@ func (a *projectAdapter) List(ctx context.Context, projectID string) ([]exchange
 func folderOf(f *project.MapFolder) exchange.Folder {
 	out := exchange.Folder{
 		Slug: f.Slug, Access: string(f.Access), ReadOnlyReason: f.ReadOnlyReason, Sync: string(f.Sync), WrittenAt: f.WrittenAt,
-		FilesWrite: string(f.FilesWrite),
+		FilesWrite: string(f.FilesWrite), WrittenRevision: f.WrittenRevision,
 	}
 	if f.Loaded != nil {
 		out.Loaded = &exchange.Stamp{By: f.Loaded.By, At: f.Loaded.At}

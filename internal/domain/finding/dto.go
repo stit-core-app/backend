@@ -23,7 +23,7 @@ type RunFinding struct {
 }
 
 // AnswerInput — ответ на находку карты slug проекта по ключу: новое состояние, причина (пусто — нет), подпись и время
-// ответа строкой.
+// ответа строкой; Acts — правила утилиты слоя с признаком act: их находки закрывает действие, а не ответ.
 type AnswerInput struct {
 	ProjectID string
 	Slug      string
@@ -32,4 +32,5 @@ type AnswerInput struct {
 	Why   string
 	By    string
 	At    string
+	Acts  []string
 }

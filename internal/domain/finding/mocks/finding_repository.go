@@ -38,6 +38,149 @@ func (_m *MockFindingRepository) EXPECT() *MockFindingRepository_Expecter {
 	return &MockFindingRepository_Expecter{mock: &_m.Mock}
 }
 
+// Append provides a mock function for the type MockFindingRepository
+func (_mock *MockFindingRepository) Append(ctx context.Context, projectID string, slug string, f finding.Finding) error {
+	ret := _mock.Called(ctx, projectID, slug, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Append")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, finding.Finding) error); ok {
+		r0 = returnFunc(ctx, projectID, slug, f)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockFindingRepository_Append_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Append'
+type MockFindingRepository_Append_Call struct {
+	*mock.Call
+}
+
+// Append is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - f finding.Finding
+func (_e *MockFindingRepository_Expecter) Append(ctx interface{}, projectID interface{}, slug interface{}, f interface{}) *MockFindingRepository_Append_Call {
+	return &MockFindingRepository_Append_Call{Call: _e.mock.On("Append", ctx, projectID, slug, f)}
+}
+
+func (_c *MockFindingRepository_Append_Call) Run(run func(ctx context.Context, projectID string, slug string, f finding.Finding)) *MockFindingRepository_Append_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 finding.Finding
+		if args[3] != nil {
+			arg3 = args[3].(finding.Finding)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFindingRepository_Append_Call) Return(err error) *MockFindingRepository_Append_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockFindingRepository_Append_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, f finding.Finding) error) *MockFindingRepository_Append_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Check provides a mock function for the type MockFindingRepository
+func (_mock *MockFindingRepository) Check(ctx context.Context, projectID string, slug string) (*finding.Check, error) {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Check")
+	}
+
+	var r0 *finding.Check
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*finding.Check, error)); ok {
+		return returnFunc(ctx, projectID, slug)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *finding.Check); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*finding.Check)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, projectID, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFindingRepository_Check_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Check'
+type MockFindingRepository_Check_Call struct {
+	*mock.Call
+}
+
+// Check is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockFindingRepository_Expecter) Check(ctx interface{}, projectID interface{}, slug interface{}) *MockFindingRepository_Check_Call {
+	return &MockFindingRepository_Check_Call{Call: _e.mock.On("Check", ctx, projectID, slug)}
+}
+
+func (_c *MockFindingRepository_Check_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockFindingRepository_Check_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFindingRepository_Check_Call) Return(check *finding.Check, err error) *MockFindingRepository_Check_Call {
+	_c.Call.Return(check, err)
+	return _c
+}
+
+func (_c *MockFindingRepository_Check_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*finding.Check, error)) *MockFindingRepository_Check_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Delete provides a mock function for the type MockFindingRepository
 func (_mock *MockFindingRepository) Delete(ctx context.Context, projectID string, slug string, key finding.Key) error {
 	ret := _mock.Called(ctx, projectID, slug, key)
@@ -103,6 +246,69 @@ func (_c *MockFindingRepository_Delete_Call) Return(err error) *MockFindingRepos
 }
 
 func (_c *MockFindingRepository_Delete_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, key finding.Key) error) *MockFindingRepository_Delete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteCheck provides a mock function for the type MockFindingRepository
+func (_mock *MockFindingRepository) DeleteCheck(ctx context.Context, projectID string, slug string) error {
+	ret := _mock.Called(ctx, projectID, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteCheck")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, projectID, slug)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockFindingRepository_DeleteCheck_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteCheck'
+type MockFindingRepository_DeleteCheck_Call struct {
+	*mock.Call
+}
+
+// DeleteCheck is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+func (_e *MockFindingRepository_Expecter) DeleteCheck(ctx interface{}, projectID interface{}, slug interface{}) *MockFindingRepository_DeleteCheck_Call {
+	return &MockFindingRepository_DeleteCheck_Call{Call: _e.mock.On("DeleteCheck", ctx, projectID, slug)}
+}
+
+func (_c *MockFindingRepository_DeleteCheck_Call) Run(run func(ctx context.Context, projectID string, slug string)) *MockFindingRepository_DeleteCheck_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFindingRepository_DeleteCheck_Call) Return(err error) *MockFindingRepository_DeleteCheck_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockFindingRepository_DeleteCheck_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) error) *MockFindingRepository_DeleteCheck_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -177,6 +383,84 @@ func (_c *MockFindingRepository_List_Call) Return(mapFindings *finding.MapFindin
 }
 
 func (_c *MockFindingRepository_List_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string) (*finding.MapFindings, error)) *MockFindingRepository_List_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PutCheck provides a mock function for the type MockFindingRepository
+func (_mock *MockFindingRepository) PutCheck(ctx context.Context, projectID string, slug string, c finding.Check) (bool, error) {
+	ret := _mock.Called(ctx, projectID, slug, c)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PutCheck")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, finding.Check) (bool, error)); ok {
+		return returnFunc(ctx, projectID, slug, c)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, finding.Check) bool); ok {
+		r0 = returnFunc(ctx, projectID, slug, c)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, finding.Check) error); ok {
+		r1 = returnFunc(ctx, projectID, slug, c)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFindingRepository_PutCheck_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PutCheck'
+type MockFindingRepository_PutCheck_Call struct {
+	*mock.Call
+}
+
+// PutCheck is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - slug string
+//   - c finding.Check
+func (_e *MockFindingRepository_Expecter) PutCheck(ctx interface{}, projectID interface{}, slug interface{}, c interface{}) *MockFindingRepository_PutCheck_Call {
+	return &MockFindingRepository_PutCheck_Call{Call: _e.mock.On("PutCheck", ctx, projectID, slug, c)}
+}
+
+func (_c *MockFindingRepository_PutCheck_Call) Run(run func(ctx context.Context, projectID string, slug string, c finding.Check)) *MockFindingRepository_PutCheck_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 finding.Check
+		if args[3] != nil {
+			arg3 = args[3].(finding.Check)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFindingRepository_PutCheck_Call) Return(b bool, err error) *MockFindingRepository_PutCheck_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockFindingRepository_PutCheck_Call) RunAndReturn(run func(ctx context.Context, projectID string, slug string, c finding.Check) (bool, error)) *MockFindingRepository_PutCheck_Call {
 	_c.Call.Return(run)
 	return _c
 }

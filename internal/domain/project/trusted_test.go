@@ -72,6 +72,20 @@ func TestTrusted_CheckMap(t *testing.T) {
 	require.Equal(t, files, read)
 }
 
+// Реестр правил — утилиты слоя, которой читают форк проекта, как есть.
+func TestTrusted_CheckRules(t *testing.T) {
+	t.Parallel()
+	tr, m := newTrusted(t)
+	rules := []project.Rule{{Code: "XPM-C06", Severity: "warning", Act: true}, {Code: "XPM-C01", Severity: "info"}}
+	m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+	m.fork.EXPECT().Rules(mock.Anything, resolved).Return(rules, nil).Once()
+
+	got, err := tr.CheckRules(context.Background(), "p1")
+
+	require.NoError(t, err)
+	require.Equal(t, rules, got)
+}
+
 // Правка проверяется на снимке форка проекта: файл карты и файл правок — из правки, находки — как есть.
 func TestTrusted_CheckMapEdit(t *testing.T) {
 	t.Parallel()
@@ -871,6 +885,21 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
 				m.fork.EXPECT().Check(mock.Anything, resolved, "clinic").Return(nil, nil, outcome).Once()
 				_, _, err := tr.CheckMap(context.Background(), "p1", "clinic")
+				return err
+			}},
+		},
+		"CheckRules": {
+			{[]error{infra, project.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(nil, outcome).Once()
+				_, err := tr.CheckRules(context.Background(), "p1")
+				return err
+			}},
+			{[]error{infra, project.ErrStrategyUnavailable, project.ErrLayerUtilityFailed}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.projects.EXPECT().GetByID(mock.Anything, "p1").Return(stored(resolved), nil).Once()
+				m.fork.EXPECT().Rules(mock.Anything, resolved).Return(nil, outcome).Once()
+				_, err := tr.CheckRules(context.Background(), "p1")
 				return err
 			}},
 		},

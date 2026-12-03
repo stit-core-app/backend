@@ -1,5 +1,7 @@
 package finding
 
+import "time"
+
 // FormatVersion — номер формата файлов общего контекста (context в map.findings.yaml), который знает приложение.
 const FormatVersion = 1
 
@@ -72,6 +74,21 @@ type Run struct {
 type MapFindings struct {
 	Findings []Finding
 	Runs     []Run
+}
+
+// CheckItem — находка проверки карты утилитой слоя: ключ, тяжесть словом канона и строка утилиты.
+type CheckItem struct {
+	Key
+	Severity string
+	Title    string
+}
+
+// Check — итог проверки карты утилитой слоя: счётчик записей папки, на котором проверены её файлы, время проверки и
+// находки по порядку утилиты.
+type Check struct {
+	Revision  int
+	CheckedAt time.Time
+	Items     []CheckItem
 }
 
 // Document — файл находок карты: адрес карты и записи по порядку файла.

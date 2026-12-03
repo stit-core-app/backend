@@ -12,6 +12,15 @@ type FindingRepository interface {
 	Update(ctx context.Context, projectID, slug string, f Finding) error
 	// Delete убирает находку по ключу в транзакции вызывающего.
 	Delete(ctx context.Context, projectID, slug string, key Key) error
+	// Append дописывает находку f за последней находкой карты в транзакции вызывающего. Нет проекта — ErrNotFound.
+	Append(ctx context.Context, projectID, slug string, f Finding) error
+	// Check — итог последней проверки карты slug проекта; проверки не было — nil.
+	Check(ctx context.Context, projectID, slug string) (*Check, error)
+	// PutCheck запоминает итог проверки c, если его счётчик записей больше запомненного: true — запомнен. Нет проекта —
+	// ErrNotFound.
+	PutCheck(ctx context.Context, projectID, slug string, c Check) (bool, error)
+	// DeleteCheck забывает итог проверки карты.
+	DeleteCheck(ctx context.Context, projectID, slug string) error
 	// PutRuns пишет прогоны аудита runs: прогон того же аудита и луча — с новым временем. Нет проекта — ErrNotFound.
 	PutRuns(ctx context.Context, projectID, slug string, runs []Run) error
 	// ReplaceRuns заменяет прогоны аудита карты прогонами runs. Нет проекта — ErrNotFound.

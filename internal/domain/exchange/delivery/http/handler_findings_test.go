@@ -31,7 +31,7 @@ var (
 			Severity: "ошибка", Title: "XPM-C02 point 5: нет канала", At: "2026-12-03T01:41:07Z", State: "править",
 			Decided: &exchange.FindingDecision{By: "агент", At: "2026-12-03T02:00:00Z"}, Machine: true,
 		},
-		Kind: exchange.FindingCheck, Closing: exchange.ClosingAnswer,
+		Kind: exchange.FindingCheck, Closing: exchange.ClosingFix,
 	}
 	auditJSON = `{"kind":"audit","code":"XPM-A12","ref":"xpm:point:clinic/3","field":"name","audit":"xpm-audit",` +
 		`"lens":"point-cut","severity":"предупреждение","title":"Точка названа действием","risk":"Клиент не узнает шаг",` +
@@ -39,15 +39,17 @@ var (
 		`"state":"принята","decided":{"by":"Аналитик","at":"2026-12-03T01:55:00Z","why":"Так назвал владелец"},"closing":"answer"}`
 	checkJSON = `{"kind":"check","code":"XPM-C02","ref":"xpm:point:clinic/5","audit":"xpm.py","lens":"check",` +
 		`"severity":"ошибка","title":"XPM-C02 point 5: нет канала","at":"2026-12-03T01:41:07Z","state":"править",` +
-		`"decided":{"by":"агент","at":"2026-12-03T02:00:00Z"},"closing":"answer"}`
+		`"decided":{"by":"агент","at":"2026-12-03T02:00:00Z"},"closing":"fix"}`
 )
 
-// Список: сколько ждут ответа, прогоны аудита и находки; поле, тексты аудита и причина — только если есть.
+// Список: сколько ждут ответа, итог проверки карты, прогоны аудита и находки; поле, тексты аудита и причина — только
+// если есть; проверки не было — поля check нет.
 func TestListMapFindings_OK(t *testing.T) {
 	t.Parallel()
 	uc := mocks.NewMockUsecase(t)
 	uc.EXPECT().ListMapFindings(mock.Anything, "p1", "clinic").Return(&exchange.FindingsView{
-		Open: 0, Audits: []exchange.FindingRun{{Audit: "xpm-audit", Lens: "point-cut", At: "2026-12-03T01:40:00+03:00"}},
+		Open: 0, Check: &exchange.MapCheck{Revision: 12, CheckedAt: time.Date(2026, 12, 3, 1, 41, 7, 0, time.UTC)},
+		Audits:   []exchange.FindingRun{{Audit: "xpm-audit", Lens: "point-cut", At: "2026-12-03T01:40:00+03:00"}},
 		Findings: []exchange.FindingItem{checkItem, auditItem},
 	}, nil).Once()
 	uc.EXPECT().ListMapFindings(mock.Anything, "p1", "atlas").Return(&exchange.FindingsView{
@@ -59,7 +61,8 @@ func TestListMapFindings_OK(t *testing.T) {
 	empty := api.GetCtx(identitytest.Admin("a1"), "/api/projects/p1/maps/atlas/findings")
 
 	handlertest.AssertStatus(t, resp, http.StatusOK)
-	require.JSONEq(t, `{"data":{"open":0,"audits":[{"audit":"xpm-audit","lens":"point-cut","at":"2026-12-03T01:40:00+03:00"}],`+
+	require.JSONEq(t, `{"data":{"open":0,"check":{"checked_at":"2026-12-03T01:41:07Z","revision":12},`+
+		`"audits":[{"audit":"xpm-audit","lens":"point-cut","at":"2026-12-03T01:40:00+03:00"}],`+
 		`"findings":[`+checkJSON+`,`+auditJSON+`]}}`, resp.Body.String())
 	handlertest.AssertStatus(t, empty, http.StatusOK)
 	require.JSONEq(t, `{"data":{"open":0,"audits":[],"findings":[]}}`, empty.Body.String())
@@ -183,6 +186,8 @@ func TestAnswerFinding_Errors(t *testing.T) {
 		{exchange.ErrFindingInvalid, http.StatusUnprocessableEntity, "FINDING_INVALID"},
 		{exchange.ErrNoSignature, http.StatusConflict, "EXCHANGE_NO_SIGNATURE"},
 		{exchange.ErrFilesDiverged, http.StatusConflict, "EXCHANGE_MAP_FILES_CHANGED"},
+		{exchange.ErrFindingAnswerNotAllowed, http.StatusConflict, "FINDING_ANSWER_NOT_ALLOWED"},
+		{exchange.ErrLayerUtilityFailed, http.StatusBadGateway, "EXCHANGE_LAYER_UTILITY_FAILED"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.code, func(t *testing.T) {

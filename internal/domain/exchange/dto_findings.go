@@ -8,8 +8,27 @@ const (
 	FindingCheck = "check"
 )
 
-// ClosingAnswer — находку закрывает ответ человека.
-const ClosingAnswer = "answer"
+// Чем закрывается находка: ответом человека, правкой карты (ошибка проверки) или действием (правило с признаком act).
+const (
+	ClosingAnswer = "answer"
+	ClosingFix    = "fix"
+	ClosingAct    = "act"
+)
+
+// CheckItem — находка проверки карты утилитой слоя: ключ, тяжесть словом канона и строка утилиты.
+type CheckItem struct {
+	FindingKey
+	Severity string
+	Title    string
+}
+
+// MapCheck — итог проверки карты утилитой слоя: счётчик записей папки, на котором проверены её файлы, время проверки и
+// находки по порядку утилиты.
+type MapCheck struct {
+	Revision  int
+	CheckedAt time.Time
+	Items     []CheckItem
+}
 
 // Ответы на находку — её состояния.
 const (
@@ -136,10 +155,12 @@ type FindingItem struct {
 	Closing string
 }
 
-// FindingsView — находки карты для кабинета и агента: Open — сколько ждут ответа; Audits — прогоны аудита по лучам
-// (пусто — смысловой аудит не запускали); находки по порядку списка.
+// FindingsView — находки карты для кабинета и агента: Open — сколько ждут ответа; Check — итог проверки карты (nil —
+// проверки не было); Audits — прогоны аудита по лучам (пусто — смысловой аудит не запускали); находки по порядку
+// списка.
 type FindingsView struct {
 	Open     int
+	Check    *MapCheck
 	Audits   []FindingRun
 	Findings []FindingItem
 }

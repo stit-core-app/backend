@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -71,13 +72,7 @@ func (r *Repository) Replace(ctx context.Context, projectID, slug string, findin
 		if err != nil {
 			break
 		}
-		why, by, at := decision(f)
-		err = r.q.InsertFinding(ctx, db.InsertFindingParams{
-			ProjectID: id, MapRef: mapRefPrefix + slug, Seq: int32(i + 1), Code: f.Code, Ref: f.Ref, Field: f.Field,
-			Audit: f.Audit, Lens: f.Lens, Severity: f.Severity, Title: f.Title, Risk: f.Risk, Suggestion: f.Suggestion,
-			Evidence: f.Evidence, FoundAt: f.At, State: f.State, DecidedBy: by, DecidedAt: at, DecidedWhy: why,
-			InFile: f.InFile,
-		})
+		err = r.q.InsertFinding(ctx, insertParams(id, slug, int32(i+1), f))
 	}
 	switch {
 	case pgkit.IsForeignKeyViolation(err):
@@ -121,6 +116,101 @@ func (r *Repository) Delete(ctx context.Context, projectID, slug string, key fin
 	return nil
 }
 
+func (r *Repository) Append(ctx context.Context, projectID, slug string, f finding.Finding) error {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return finding.ErrNotFound
+	}
+	seq, err := r.q.NextFindingSeq(ctx, db.NextFindingSeqParams{ProjectID: id, MapRef: mapRefPrefix + slug})
+	if err == nil {
+		err = r.q.InsertFinding(ctx, insertParams(id, slug, seq, f))
+	}
+	switch {
+	case pgkit.IsForeignKeyViolation(err):
+		return finding.ErrNotFound
+	case err != nil:
+		return fmt.Errorf("finding repo: append: %w", err)
+	}
+	return nil
+}
+
+// checkItem — находка проверки в колонке items итога проверки.
+type checkItem struct {
+	Code     string `json:"code"`
+	Ref      string `json:"ref"`
+	Field    string `json:"field,omitempty"`
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+}
+
+// Check — итог проверки карты; битый ID проекта — как проверки не было.
+func (r *Repository) Check(ctx context.Context, projectID, slug string) (*finding.Check, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err == nil {
+		return r.check(ctx, id, slug)
+	}
+	return nil, nil
+}
+
+func (r *Repository) check(ctx context.Context, id pgtype.UUID, slug string) (*finding.Check, error) {
+	row, err := r.q.GetMapCheck(ctx, db.GetMapCheckParams{ProjectID: id, MapRef: mapRefPrefix + slug})
+	if pgkit.IsNoRows(err) {
+		return nil, nil
+	}
+	var items []checkItem
+	if err == nil {
+		err = json.Unmarshal(row.Items, &items)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("finding repo: check: %w", err)
+	}
+	out := &finding.Check{Revision: int(row.Revision), CheckedAt: row.CheckedAt.Time.UTC(), Items: make([]finding.CheckItem, 0, len(items))}
+	for _, it := range items {
+		out.Items = append(out.Items, finding.CheckItem{
+			Key: finding.Key{Code: it.Code, Ref: it.Ref, Field: it.Field}, Severity: it.Severity, Title: it.Title,
+		})
+	}
+	return out, nil
+}
+
+func (r *Repository) PutCheck(ctx context.Context, projectID, slug string, c finding.Check) (bool, error) {
+	id, err := pgkit.ParseUUID(projectID)
+	if err != nil {
+		return false, finding.ErrNotFound
+	}
+	items := make([]checkItem, 0, len(c.Items))
+	for _, it := range c.Items {
+		items = append(items, checkItem{Code: it.Code, Ref: it.Ref, Field: it.Field, Severity: it.Severity, Title: it.Title})
+	}
+	data, err := json.Marshal(items)
+	var n int64
+	if err == nil {
+		n, err = r.q.PutMapCheck(ctx, db.PutMapCheckParams{
+			ProjectID: id, MapRef: mapRefPrefix + slug, Revision: int32(c.Revision), Items: data,
+			CheckedAt: pgtype.Timestamptz{Time: c.CheckedAt, Valid: true},
+		})
+	}
+	switch {
+	case pgkit.IsForeignKeyViolation(err):
+		return false, finding.ErrNotFound
+	case err != nil:
+		return false, fmt.Errorf("finding repo: put check: %w", err)
+	}
+	return n > 0, nil
+}
+
+// DeleteCheck — битый ID проекта — как проверки не было: забывать нечего.
+func (r *Repository) DeleteCheck(ctx context.Context, projectID, slug string) error {
+	id, err := pgkit.ParseUUID(projectID)
+	if err == nil {
+		err = r.q.DeleteMapCheck(ctx, db.DeleteMapCheckParams{ProjectID: id, MapRef: mapRefPrefix + slug})
+		if err != nil {
+			return fmt.Errorf("finding repo: delete check: %w", err)
+		}
+	}
+	return nil
+}
+
 func (r *Repository) PutRuns(ctx context.Context, projectID, slug string, runs []finding.Run) error {
 	id, err := pgkit.ParseUUID(projectID)
 	if err != nil {
@@ -156,6 +246,16 @@ func (r *Repository) untouched(ctx context.Context, id pgtype.UUID, slug string)
 		return false, fmt.Errorf("finding repo: untouched: %w", err)
 	}
 	return touched == nil || !*touched, nil
+}
+
+// insertParams — находка f карты slug проекта id на месте seq.
+func insertParams(id pgtype.UUID, slug string, seq int32, f finding.Finding) db.InsertFindingParams {
+	why, by, at := decision(f)
+	return db.InsertFindingParams{
+		ProjectID: id, MapRef: mapRefPrefix + slug, Seq: seq, Code: f.Code, Ref: f.Ref, Field: f.Field, Audit: f.Audit,
+		Lens: f.Lens, Severity: f.Severity, Title: f.Title, Risk: f.Risk, Suggestion: f.Suggestion, Evidence: f.Evidence,
+		FoundAt: f.At, State: f.State, DecidedBy: by, DecidedAt: at, DecidedWhy: why, InFile: f.InFile,
+	}
 }
 
 // putRuns — прогоны runs карты key: того же аудита и луча — с новым временем; нет проекта — ErrNotFound.

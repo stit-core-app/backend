@@ -655,6 +655,74 @@ func (_c *MockStrategyFork_ReadMap_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// Rules provides a mock function for the type MockStrategyFork
+func (_mock *MockStrategyFork) Rules(ctx context.Context, strategy string) ([]project.Rule, error) {
+	ret := _mock.Called(ctx, strategy)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Rules")
+	}
+
+	var r0 []project.Rule
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]project.Rule, error)); ok {
+		return returnFunc(ctx, strategy)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []project.Rule); ok {
+		r0 = returnFunc(ctx, strategy)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]project.Rule)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, strategy)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategyFork_Rules_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Rules'
+type MockStrategyFork_Rules_Call struct {
+	*mock.Call
+}
+
+// Rules is a helper method to define mock.On call
+//   - ctx context.Context
+//   - strategy string
+func (_e *MockStrategyFork_Expecter) Rules(ctx interface{}, strategy interface{}) *MockStrategyFork_Rules_Call {
+	return &MockStrategyFork_Rules_Call{Call: _e.mock.On("Rules", ctx, strategy)}
+}
+
+func (_c *MockStrategyFork_Rules_Call) Run(run func(ctx context.Context, strategy string)) *MockStrategyFork_Rules_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategyFork_Rules_Call) Return(rules []project.Rule, err error) *MockStrategyFork_Rules_Call {
+	_c.Call.Return(rules, err)
+	return _c
+}
+
+func (_c *MockStrategyFork_Rules_Call) RunAndReturn(run func(ctx context.Context, strategy string) ([]project.Rule, error)) *MockStrategyFork_Rules_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Sweep provides a mock function for the type MockStrategyFork
 func (_mock *MockStrategyFork) Sweep(ctx context.Context, strategy string, files []string, before time.Time) error {
 	ret := _mock.Called(ctx, strategy, files, before)

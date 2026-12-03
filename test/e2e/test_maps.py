@@ -420,10 +420,11 @@ def test_map_findings(admin: Api, agent: Api) -> None:
     assert (synced["added"], synced["report"]) == ([point], [gone])
 
     listed = admin.expect("GET", f"{path}/findings", expected=200).json()["data"]
-    assert listed["open"] == 1
+    checks = [f for f in listed["findings"] if f["kind"] == "check"]
+    assert listed["open"] == 1 + len(checks), "the open audit finding and the map check"
     assert listed["audits"] == [{"audit": "xpm-audit", "lens": "point-cut", "at": run["at"]}]
-    [found] = listed["findings"]
-    assert (found["kind"], found["code"], found["state"]) == ("audit", "XPM-E01", "открыта")
+    [found] = [f for f in listed["findings"] if f["kind"] == "audit"]
+    assert (found["code"], found["state"]) == ("XPM-E01", "открыта")
     tree = admin.expect("GET", f"{path}/files", expected=200).json()["data"]
     files = {f["name"]: f for g in tree["groups"] for f in g["files"]}
     assert files["map.findings.yaml"]["exists"], "the run is in the findings file of the map"
@@ -440,7 +441,37 @@ def test_map_findings(admin: Api, agent: Api) -> None:
     again = agent.expect("PUT", audit, json=run, expected=200).json()["data"]
     kept = [k["code"] for k in again["kept"]]
     assert kept == ["XPM-E01"], "the run does not reopen an accepted finding"
-    assert admin.expect("GET", f"{path}/findings", expected=200).json()["data"]["open"] == 0
+    after = admin.expect("GET", f"{path}/findings", expected=200).json()["data"]
+    waiting = [f for f in after["findings"] if f["state"] == "открыта"]
+    assert after["open"] == len(waiting)
+    assert all(f["kind"] == "check" for f in waiting), "only the findings of the map check wait"
+
+
+@pytest.mark.e2e
+def test_map_check(admin: Api) -> None:
+    """После находок аудита: список проверяет файлы карты утилитой слоя и запоминает итог — время
+    и счётчик записей. Находки проверки учебной карты — правила с признаком act: их закрывает
+    действие, ответ на них — 409."""
+    pid = clinic_project(admin)
+    path = f"/api/projects/{pid}/maps/clinic"
+    seen = admin.expect("GET", path, expected=200).json()["data"]["folder"]["loaded"]["at"]
+    listed = admin.expect("GET", f"{path}/findings", expected=200).json()["data"]
+    check = listed["check"]
+    assert check["revision"] >= 0 and check["checked_at"]
+    machine = [f for f in listed["findings"] if f["kind"] == "check"]
+    assert {"XPM-C05", "XPM-C06", "XPM-L03"} <= {f["code"] for f in machine}
+    assert all((f["audit"], f["lens"], f["closing"]) == ("xpm.py", "check", "act") for f in machine)
+    assert all(f["state"] == "открыта" and "risk" not in f for f in machine)
+
+    barrier = next(f for f in machine if f["code"] == "XPM-C06")
+    answer = {"code": barrier["code"], "ref": barrier["ref"], "answer": "принята", "why": "Так"}
+    answer["seen_load"] = seen
+    if "field" in barrier:
+        answer["field"] = barrier["field"]
+    refused = admin.expect("POST", f"{path}/findings/answer", json=answer, expected=409).json()
+    assert refused["code"] == "FINDING_ANSWER_NOT_ALLOWED"
+    again = admin.expect("GET", f"{path}/findings", expected=200).json()["data"]
+    assert again["check"] == check, "no writes since: the kept check"
 
 
 @pytest.mark.e2e

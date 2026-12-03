@@ -43,6 +43,7 @@ type memoryFork struct {
 	refuse bool                // проверка правки находит в карте ошибки
 	broken error               // запись кладёт файлы и отказывает с этой ошибкой: запись оборвалась после переименований
 	shut   bool                // папка карты закрыта для записи: запись отказывает, файлы не меняются
+	found  []project.Finding   // находки проверки карты утилитой
 }
 
 func (f *memoryFork) Inspect(_ context.Context, path string) (string, error) { return path, nil }
@@ -80,7 +81,14 @@ var memoryModTime = time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC)
 
 func (f *memoryFork) Check(ctx context.Context, strategy, slug string) ([]project.Finding, []project.MapFile, error) {
 	files, err := f.ReadMap(ctx, strategy, slug)
-	return []project.Finding{}, files, err
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]project.Finding{}, f.found...), files, err
+}
+
+// Rules — реестр правил утилиты: у XPM-C06 признак act.
+func (f *memoryFork) Rules(context.Context, string) ([]project.Rule, error) {
+	return []project.Rule{{Code: "XPM-C06", Severity: "warning", Act: true}, {Code: "XPM-C02", Severity: "warning"}}, nil
 }
 
 func (f *memoryFork) CheckEdit(_ context.Context, _, _ string, edited []project.MapFile) ([]project.Finding, error) {

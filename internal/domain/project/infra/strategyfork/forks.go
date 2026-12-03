@@ -264,6 +264,10 @@ func (f *Forks) MergeFindings(ctx context.Context, strategy, slug string, source
 	return f.fork(strategy).MergeFindings(ctx, strategy, slug, source, findings, run)
 }
 
+func (f *Forks) Rules(ctx context.Context, strategy string) ([]project.Rule, error) {
+	return f.fork(strategy).Rules(ctx, strategy)
+}
+
 func (f *Forks) Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error) {
 	return f.fork(strategy).Build(ctx, strategy, slug, source)
 }

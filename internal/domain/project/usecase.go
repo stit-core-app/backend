@@ -63,6 +63,8 @@ type StrategyFork interface {
 	// CheckEdit — карта slug форка проверена утилитой слоя, а файлы её папки edited — свои, не форка: находки; ошибки
 	// среди них — ещё и ErrLayerCheckFailed.
 	CheckEdit(ctx context.Context, strategy, slug string, edited []MapFile) ([]Finding, error)
+	// Rules — реестр правил утилиты слоя образа, которой читают форк.
+	Rules(ctx context.Context, strategy string) ([]Rule, error)
 	// Build — map.md карты slug, который собирает утилита слоя из файла карты source.
 	Build(ctx context.Context, strategy, slug string, source []byte) ([]byte, error)
 	// MergeFindings — прогон аудита run слит с находками карты slug помощником общей проверки на снимке форка, где файл

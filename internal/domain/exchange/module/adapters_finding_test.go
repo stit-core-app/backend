@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -142,15 +143,51 @@ func TestFindingsAdapter_Answer(t *testing.T) {
 	got, changed, err := a.Answer(context.Background(), exchange.AnswerFindingInput{
 		ProjectID: "p1", Slug: "clinic", FindingKey: exchange.FindingKey{Code: "XPM-A12", Ref: "xpm:point:clinic/3", Field: "name"},
 		Answer: finding.StateAccepted, Why: "так",
-	}, "Аналитик", "2026-12-03T01:55:00Z")
+	}, "Аналитик", "2026-12-03T01:55:00Z", nil)
 
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.Equal(t, auditView, *got)
 
 	m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{}}, nil).Once()
-	_, _, err = a.Answer(context.Background(), exchange.AnswerFindingInput{ProjectID: "p1", Slug: "clinic", Answer: finding.StateFix}, "Аналитик", findingAt)
+	m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+	_, _, err = a.Answer(context.Background(), exchange.AnswerFindingInput{ProjectID: "p1", Slug: "clinic", Answer: finding.StateFix}, "Аналитик", findingAt, nil)
 	require.ErrorIs(t, err, exchange.ErrFindingNotFound)
+
+	acted := finding.CheckItem{Key: finding.Key{Code: "XPM-C06", Ref: "xpm:point:clinic/2"}, Severity: finding.SeverityWarning, Title: "метка"}
+	m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{}}, nil).Once()
+	m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(&finding.Check{CheckedAt: checkTime, Items: []finding.CheckItem{acted}}, nil).Once()
+	_, _, err = a.Answer(context.Background(), exchange.AnswerFindingInput{
+		ProjectID: "p1", Slug: "clinic", FindingKey: exchange.FindingKey(acted.Key), Answer: finding.StateFix,
+	}, "Аналитик", findingAt, []string{"XPM-C06"})
+	require.ErrorIs(t, err, exchange.ErrFindingAnswerNotAllowed, "the rules with act reach finding")
+}
+
+// checkTime — время проверки карты утилитой слоя в тестах адаптера.
+var checkTime = time.Date(2026, 12, 3, 1, 41, 7, 0, time.UTC)
+
+// Итог проверки — полями finding в типах exchange и обратно; проверки не было — nil.
+func TestFindingsAdapter_Check(t *testing.T) {
+	t.Parallel()
+	a, m := newFindingPorts(t)
+	stored := &finding.Check{Revision: 3, CheckedAt: checkTime, Items: []finding.CheckItem{
+		{Key: finding.Key{Code: "XPM-C02", Ref: "xpm:point:clinic/5", Field: "channel"}, Severity: finding.SeverityHint, Title: "нет канала"},
+	}}
+	view := exchange.MapCheck{Revision: 3, CheckedAt: checkTime, Items: []exchange.CheckItem{
+		{FindingKey: exchange.FindingKey{Code: "XPM-C02", Ref: "xpm:point:clinic/5", Field: "channel"}, Severity: finding.SeverityHint, Title: "нет канала"},
+	}}
+	m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(stored, nil).Once()
+	m.repo.EXPECT().Check(mock.Anything, "p1", "atlas").Return(nil, nil).Once()
+	m.repo.EXPECT().PutCheck(mock.MatchedBy(pgkit.InTx), "p1", "clinic", *stored).Return(false, nil).Once()
+
+	got, err := a.Check(context.Background(), "p1", "clinic")
+	require.NoError(t, err)
+	require.Equal(t, &view, got)
+	none, err := a.Check(context.Background(), "p1", "atlas")
+	require.NoError(t, err)
+	require.Nil(t, none)
+	require.NoError(t, a.RecordCheck(context.Background(), "p1", "clinic", view))
+	require.ErrorIs(t, a.RecordCheck(context.Background(), "p1", "clinic", exchange.MapCheck{Revision: -1}), exchange.ErrLayerUtilityFailed)
 }
 
 // Файл находок из базы — как есть; ни находок, ни прогонов в базе — как есть.
@@ -181,8 +218,9 @@ func TestFindingsAdapter_PrepareFindings(t *testing.T) {
 	require.NoError(t, err)
 
 	replace := m.repo.EXPECT().Replace(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []finding.Finding{auditRecord}).Return(nil).Once()
-	m.repo.EXPECT().ReplaceRuns(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []finding.Run{{Audit: "xpm-audit", Lens: "point-cut", At: findingAt}}).
+	runs := m.repo.EXPECT().ReplaceRuns(mock.MatchedBy(pgkit.InTx), "p1", "clinic", []finding.Run{{Audit: "xpm-audit", Lens: "point-cut", At: findingAt}}).
 		Return(nil).Once().NotBefore(replace)
+	m.repo.EXPECT().DeleteCheck(mock.MatchedBy(pgkit.InTx), "p1", "clinic").Return(nil).Once().NotBefore(runs)
 	require.NoError(t, save(ctx))
 
 	m.repo.EXPECT().Replace(mock.Anything, "p1", "clinic", []finding.Finding{auditRecord}).Return(finding.ErrNotFound).Once()
@@ -204,8 +242,9 @@ func TestFindingsAdapter_Errors(t *testing.T) {
 		"RunFile": {answerErr, map[error]error{finding.ErrInvalid: exchange.ErrFindingInvalid}},
 		"AnswerFinding": {answerErr, map[error]error{
 			finding.ErrNotFound: exchange.ErrFindingNotFound, finding.ErrInvalid: exchange.ErrFindingInvalid,
-			finding.ErrWhyRequired: exchange.ErrFindingWhyRequired,
+			finding.ErrWhyRequired: exchange.ErrFindingWhyRequired, finding.ErrAnswerNotAllowed: exchange.ErrFindingAnswerNotAllowed,
 		}},
+		"RecordCheck": {checkErr, map[error]error{finding.ErrNotFound: exchange.ErrNotFound, finding.ErrInvalid: exchange.ErrLayerUtilityFailed}},
 		"SyncFindings": {syncErr, map[error]error{
 			finding.ErrNotFound: exchange.ErrNotFound, finding.ErrInvalidFile: exchange.ErrLayerUtilityFailed,
 			finding.ErrFormatVersionMismatch: exchange.ErrLayerUtilityFailed,
@@ -227,7 +266,7 @@ func TestFindingsAdapter_Errors(t *testing.T) {
 		require.Equal(t, failure, tr.fn(failure), method)
 		require.NoError(t, tr.fn(nil), method)
 	}
-	for _, method := range []string{"ListFindings", "ExportFindings", "UntouchedFindings"} {
+	for _, method := range []string{"ListFindings", "ExportFindings", "UntouchedFindings", "LastCheck"} {
 		require.Empty(t, finding.TrustedErrors[method], "%s returns only infrastructure failures, the adapter passes them as is", method)
 	}
 }

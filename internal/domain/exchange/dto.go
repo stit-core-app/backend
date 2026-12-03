@@ -12,12 +12,23 @@ type File struct {
 	Absent bool
 }
 
-// Finding — находка утилиты слоя по карте: правило, тяжесть (error, warning, info), текст и файл.
+// Finding — находка утилиты слоя по карте: правило, тяжесть (error, warning, info), текст, файл, адрес элемента и
+// поле; адреса или поля нет — пусто.
 type Finding struct {
 	Code     string
 	Severity string
 	Message  string
 	File     string
+	Ref      string
+	Field    string
+}
+
+// Rule — правило реестра утилиты слоя: код, тяжесть (error, warning, info) и признак act — находку правила закрывает
+// действие, а не ответ человека.
+type Rule struct {
+	Code     string
+	Severity string
+	Act      bool
 }
 
 // Stamp — отметка загрузки: кто и когда.
@@ -45,16 +56,25 @@ type LoadReport struct {
 }
 
 // Folder — папка карты в базе: доступ, состояние файлов, отметка загрузки, время записи файлов из базы (nil — не
-// записывались) и пишет ли приложение файлы папки на этом устройстве.
+// записывались), пишет ли приложение файлы папки на этом устройстве и на каком счётчике записей в карту её файлы
+// записаны или загружены.
 type Folder struct {
-	Slug           string
-	Access         string
-	ReadOnlyReason string
-	Sync           string
-	Loaded         *Stamp
-	WrittenAt      *time.Time
-	FilesWrite     string
+	Slug            string
+	Access          string
+	ReadOnlyReason  string
+	Sync            string
+	Loaded          *Stamp
+	WrittenAt       *time.Time
+	FilesWrite      string
+	WrittenRevision int
 }
+
+// Сверка файлов папки карты с базой, при которой файлы на диске — те, что записало или загрузило приложение: в порядке
+// или отстают от базы.
+const (
+	SyncOK     = "ok"
+	SyncBehind = "behind"
+)
 
 // Fingerprint — отпечаток файла папки карты: имя от корня форка и sha256 содержимого; файла нет — пусто.
 type Fingerprint struct {

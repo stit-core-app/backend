@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -113,6 +114,54 @@ func TestRepository(t *testing.T) {
 		require.Equal(t, []finding.Finding{open}, got.Findings)
 	})
 
+	t.Run("append puts the finding after the last one, a mark after the records", func(t *testing.T) {
+		require.NoError(t, repo.Replace(ctx, projectID, "append", []finding.Finding{open}))
+		require.NoError(t, repo.Append(ctx, projectID, "append", mark))
+		require.NoError(t, repo.Append(ctx, projectID, "append", decided))
+		got, err := repo.List(ctx, projectID, "append")
+		require.NoError(t, err)
+		require.Equal(t, []finding.Finding{open, decided, mark}, got.Findings)
+		require.NoError(t, repo.Append(ctx, projectID, "empty", fix))
+		got, err = repo.List(ctx, projectID, "empty")
+		require.NoError(t, err)
+		require.Equal(t, []finding.Finding{fix}, got.Findings, "the first finding of a map")
+	})
+
+	t.Run("a check is kept only when its revision is ahead, with its findings in order", func(t *testing.T) {
+		got, err := repo.Check(ctx, projectID, "checked")
+		require.NoError(t, err)
+		require.Nil(t, got, "no check yet")
+		at := time.Date(2026, 12, 3, 1, 41, 7, 0, time.UTC)
+		first := finding.Check{Revision: 0, CheckedAt: at, Items: []finding.CheckItem{
+			{Key: finding.Key{Code: "XPM-C02", Ref: "xpm:point:clinic/5", Field: "name"}, Severity: finding.SeverityWarning, Title: "нет канала"},
+			{Key: finding.Key{Code: "XPM-E01", Ref: "xpm:map:clinic"}, Severity: finding.SeverityError, Title: "нет узла 9"},
+		}}
+		newer, err := repo.PutCheck(ctx, projectID, "checked", first)
+		require.NoError(t, err)
+		require.True(t, newer)
+		got, err = repo.Check(ctx, projectID, "checked")
+		require.NoError(t, err)
+		require.Equal(t, &first, got, "the time of the check in UTC")
+
+		same := finding.Check{Revision: 0, CheckedAt: at.Add(time.Hour), Items: []finding.CheckItem{}}
+		newer, err = repo.PutCheck(ctx, projectID, "checked", same)
+		require.NoError(t, err)
+		require.False(t, newer, "the same revision keeps the check")
+		next := finding.Check{Revision: 2, CheckedAt: at.Add(time.Hour), Items: []finding.CheckItem{}}
+		newer, err = repo.PutCheck(ctx, projectID, "checked", next)
+		require.NoError(t, err)
+		require.True(t, newer)
+		got, err = repo.Check(ctx, projectID, "checked")
+		require.NoError(t, err)
+		require.Equal(t, 2, got.Revision)
+		require.Empty(t, got.Items)
+
+		require.NoError(t, repo.DeleteCheck(ctx, projectID, "checked"))
+		got, err = repo.Check(ctx, projectID, "checked")
+		require.NoError(t, err)
+		require.Nil(t, got, "the check is forgotten")
+	})
+
 	t.Run("runs of the same audit and lens take the new time, replace drops the rest", func(t *testing.T) {
 		require.NoError(t, repo.PutRuns(ctx, projectID, "runs", []finding.Run{
 			{Audit: "xpm-audit", Lens: "point-cut", At: "2026-12-03T01:00:00Z"}, {Audit: "xpm-audit", Lens: "channels", At: "2026-12-03T01:00:00Z"},
@@ -147,6 +196,15 @@ func TestRepository(t *testing.T) {
 			require.ErrorIs(t, repo.ReplaceRuns(ctx, id, "clinic", []finding.Run{{Audit: "xpm-audit", Lens: "point-cut", At: "x"}}), finding.ErrNotFound, "project %q", id)
 		}
 		require.ErrorIs(t, repo.Delete(ctx, "not-a-uuid", "clinic", open.Key), finding.ErrNotFound)
+		for _, id := range []string{"not-a-uuid", unknownProject} {
+			require.ErrorIs(t, repo.Append(ctx, id, "clinic", open), finding.ErrNotFound, "project %q", id)
+			_, err := repo.PutCheck(ctx, id, "clinic", finding.Check{CheckedAt: time.Now()})
+			require.ErrorIs(t, err, finding.ErrNotFound, "project %q", id)
+		}
+		check, err := repo.Check(ctx, "not-a-uuid", "clinic")
+		require.NoError(t, err)
+		require.Nil(t, check)
+		require.NoError(t, repo.DeleteCheck(ctx, "not-a-uuid", "clinic"))
 	})
 
 	t.Run("a database failure is an error with its cause, not a domain sentinel", func(t *testing.T) {
@@ -158,11 +216,18 @@ func TestRepository(t *testing.T) {
 			"delete":       repo.Delete(canceled, projectID, "clinic", open.Key),
 			"put runs":     repo.PutRuns(canceled, projectID, "clinic", []finding.Run{{Audit: "xpm-audit", Lens: "point-cut", At: "x"}}),
 			"replace runs": repo.ReplaceRuns(canceled, projectID, "clinic", nil),
+			"append":       repo.Append(canceled, projectID, "clinic", open),
+			"delete check": repo.DeleteCheck(canceled, projectID, "clinic"),
 		} {
 			require.ErrorContains(t, err, "finding repo: "+name)
 			require.NotErrorIs(t, err, finding.ErrNotFound, name)
 		}
 		_, err = repo.Untouched(canceled, projectID, "clinic")
 		require.ErrorContains(t, err, "finding repo: untouched")
+		_, err = repo.Check(canceled, projectID, "clinic")
+		require.ErrorContains(t, err, "finding repo: check")
+		_, err = repo.PutCheck(canceled, projectID, "clinic", finding.Check{CheckedAt: time.Now()})
+		require.ErrorContains(t, err, "finding repo: put check")
+		require.NotErrorIs(t, err, finding.ErrNotFound)
 	})
 }

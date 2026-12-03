@@ -50,15 +50,36 @@ func (a *findingsAdapter) Sync(ctx context.Context, projectID, slug string, file
 	return mapFindings(after), changed, nil
 }
 
-func (a *findingsAdapter) Answer(ctx context.Context, in exchange.AnswerFindingInput, by, at string) (*exchange.MapFinding, bool, error) {
+func (a *findingsAdapter) Answer(ctx context.Context, in exchange.AnswerFindingInput, by, at string, acts []string) (*exchange.MapFinding, bool, error) {
 	f, changed, err := a.findings.AnswerFinding(ctx, finding.AnswerInput{
 		ProjectID: in.ProjectID, Slug: in.Slug, Key: finding.Key(in.FindingKey), State: in.Answer, Why: in.Why, By: by, At: at,
+		Acts: acts,
 	})
 	if err != nil {
 		return nil, false, answerErr(err)
 	}
 	out := mapFinding(*f)
 	return &out, changed, nil
+}
+
+func (a *findingsAdapter) Check(ctx context.Context, projectID, slug string) (*exchange.MapCheck, error) {
+	c, err := a.findings.LastCheck(ctx, projectID, slug)
+	if err != nil || c == nil {
+		return nil, err
+	}
+	out := &exchange.MapCheck{Revision: c.Revision, CheckedAt: c.CheckedAt, Items: make([]exchange.CheckItem, len(c.Items))}
+	for i, it := range c.Items {
+		out.Items[i] = exchange.CheckItem{FindingKey: exchange.FindingKey(it.Key), Severity: it.Severity, Title: it.Title}
+	}
+	return out, nil
+}
+
+func (a *findingsAdapter) RecordCheck(ctx context.Context, projectID, slug string, c exchange.MapCheck) error {
+	in := finding.Check{Revision: c.Revision, CheckedAt: c.CheckedAt, Items: make([]finding.CheckItem, len(c.Items))}
+	for i, it := range c.Items {
+		in.Items[i] = finding.CheckItem{Key: finding.Key(it.FindingKey), Severity: it.Severity, Title: it.Title}
+	}
+	return checkErr(a.findings.RecordCheck(ctx, projectID, slug, in))
 }
 
 func (a *findingsAdapter) Export(ctx context.Context, projectID, slug string) ([]byte, error) {
@@ -112,10 +133,21 @@ func answerErr(err error) error {
 		return fmt.Errorf("%w: %s", exchange.ErrFindingInvalid, err.Error())
 	case errors.Is(err, finding.ErrWhyRequired):
 		return exchange.ErrFindingWhyRequired
+	case errors.Is(err, finding.ErrAnswerNotAllowed):
+		return fmt.Errorf("%w: %s", exchange.ErrFindingAnswerNotAllowed, err.Error())
 	case errors.Is(err, finding.ErrNotFound):
 		return exchange.ErrFindingNotFound
 	}
 	return err
+}
+
+// checkErr — отказ записи итога проверки: итог собран из вывода утилиты, не по форме — сбой утилиты; проекта нет — как
+// у записи находок.
+func checkErr(err error) error {
+	if errors.Is(err, finding.ErrInvalid) {
+		return fmt.Errorf("%w: map check: %s", exchange.ErrLayerUtilityFailed, err.Error())
+	}
+	return storeErr(err)
 }
 
 // syncErr — отказ записи итога слияния: итог пишет помощник общей проверки, файл не по схеме — сбой утилиты, а не

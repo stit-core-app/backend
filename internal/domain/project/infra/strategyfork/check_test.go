@@ -87,15 +87,20 @@ func checkFork(t *testing.T, u utility) (project.StrategyFork, string) {
 
 const finding = `{"map": "clinic", "code": "XPM-E01", "severity": "%s", "message": "нет узла 9", "file": "docs/xpm/clinic/map.yaml"}`
 
-// Находки без ошибок — карта годится, находки как есть.
+// Находки без ошибок — карта годится, находки как есть: адрес элемента и поле — когда утилита их назвала.
 func TestCheck(t *testing.T) {
 	t.Parallel()
-	f, fork := checkFork(t, utility{Stdout: "[" + fmt.Sprintf(finding, "warning") + "]"})
+	addressed := `{"map": "clinic", "code": "XPM-C02", "severity": "info", "message": "имя точки", "file": "map.yaml", ` +
+		`"ref": "xpm:point:clinic/5", "field": "name"}`
+	f, fork := checkFork(t, utility{Stdout: "[" + fmt.Sprintf(finding, "warning") + ", " + addressed + "]"})
 
 	got, files, err := f.Check(t.Context(), fork, "clinic")
 
 	require.NoError(t, err)
-	require.Equal(t, []project.Finding{{Code: "XPM-E01", Severity: "warning", Message: "нет узла 9", File: "docs/xpm/clinic/map.yaml"}}, got)
+	require.Equal(t, []project.Finding{
+		{Code: "XPM-E01", Severity: "warning", Message: "нет узла 9", File: "docs/xpm/clinic/map.yaml"},
+		{Code: "XPM-C02", Severity: "info", Message: "имя точки", File: "map.yaml", Ref: "xpm:point:clinic/5", Field: "name"},
+	}, got)
 	want, err := f.ReadMap(t.Context(), fork, "clinic")
 	require.NoError(t, err)
 	require.Equal(t, want, files, "the map files of the same read as the check, by MapFiles")
@@ -146,6 +151,27 @@ func TestCheck_Refused(t *testing.T) {
 	none, err := strategyfork.New(layertool.Config{})
 	require.NoError(t, err)
 	_, _, err = none.Check(t.Context(), "/projects/strategy", "clinic")
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+}
+
+// Реестр правил — утилиты слоя образа: код, тяжесть и признак act; сбой утилиты и форк без папки проектов — sentinel
+// домена.
+func TestRules(t *testing.T) {
+	t.Parallel()
+	registry := `[{"code": "XPM-C06", "severity": "warning", "stable_severity": null, "act": true, "rule": "метка"}, ` +
+		`{"code": "XPM-E01", "severity": "error", "stable_severity": null, "act": false, "rule": "узел"}]`
+	f, fork := checkFork(t, utility{Stdout: registry})
+
+	got, err := f.Rules(t.Context(), fork)
+
+	require.NoError(t, err)
+	require.Equal(t, []project.Rule{{Code: "XPM-C06", Severity: "warning", Act: true}, {Code: "XPM-E01", Severity: "error"}}, got)
+	broken, fork := checkFork(t, utility{Stdout: "[]", Exit: 2})
+	_, err = broken.Rules(t.Context(), fork)
+	require.ErrorIs(t, err, project.ErrLayerUtilityFailed)
+	none, err := strategyfork.New(layertool.Config{})
+	require.NoError(t, err)
+	_, err = none.Rules(t.Context(), "/projects/strategy")
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 }
 

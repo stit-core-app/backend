@@ -62,6 +62,20 @@ func (q *Queries) DeleteFindings(ctx context.Context, arg DeleteFindingsParams) 
 	return err
 }
 
+const deleteMapCheck = `-- name: DeleteMapCheck :exec
+DELETE FROM map_checks WHERE project_id = $1 AND map_ref = $2
+`
+
+type DeleteMapCheckParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+func (q *Queries) DeleteMapCheck(ctx context.Context, arg DeleteMapCheckParams) error {
+	_, err := q.db.Exec(ctx, deleteMapCheck, arg.ProjectID, arg.MapRef)
+	return err
+}
+
 const findingsTouched = `-- name: FindingsTouched :one
 SELECT EXISTS (SELECT 1 FROM findings f WHERE f.project_id = $1 AND f.map_ref = $2)
     OR EXISTS (SELECT 1 FROM finding_runs r WHERE r.project_id = $1 AND r.map_ref = $2)
@@ -77,6 +91,28 @@ func (q *Queries) FindingsTouched(ctx context.Context, arg FindingsTouchedParams
 	var column_1 *bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const getMapCheck = `-- name: GetMapCheck :one
+SELECT revision, items, checked_at FROM map_checks WHERE project_id = $1 AND map_ref = $2
+`
+
+type GetMapCheckParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+type GetMapCheckRow struct {
+	Revision  int32
+	Items     []byte
+	CheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetMapCheck(ctx context.Context, arg GetMapCheckParams) (GetMapCheckRow, error) {
+	row := q.db.QueryRow(ctx, getMapCheck, arg.ProjectID, arg.MapRef)
+	var i GetMapCheckRow
+	err := row.Scan(&i.Revision, &i.Items, &i.CheckedAt)
+	return i, err
 }
 
 const insertFinding = `-- name: InsertFinding :exec
@@ -239,6 +275,22 @@ func (q *Queries) ListFindings(ctx context.Context, arg ListFindingsParams) ([]L
 	return items, nil
 }
 
+const nextFindingSeq = `-- name: NextFindingSeq :one
+SELECT (COALESCE(MAX(seq), 0) + 1)::int AS seq FROM findings WHERE project_id = $1 AND map_ref = $2
+`
+
+type NextFindingSeqParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+}
+
+func (q *Queries) NextFindingSeq(ctx context.Context, arg NextFindingSeqParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextFindingSeq, arg.ProjectID, arg.MapRef)
+	var seq int32
+	err := row.Scan(&seq)
+	return seq, err
+}
+
 const putFindingRun = `-- name: PutFindingRun :exec
 INSERT INTO finding_runs (project_id, map_ref, audit, lens, run_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -262,6 +314,36 @@ func (q *Queries) PutFindingRun(ctx context.Context, arg PutFindingRunParams) er
 		arg.RunAt,
 	)
 	return err
+}
+
+const putMapCheck = `-- name: PutMapCheck :execrows
+INSERT INTO map_checks (project_id, map_ref, revision, items, checked_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (project_id, map_ref) DO UPDATE
+SET revision = EXCLUDED.revision, items = EXCLUDED.items, checked_at = EXCLUDED.checked_at
+WHERE map_checks.revision < EXCLUDED.revision
+`
+
+type PutMapCheckParams struct {
+	ProjectID pgtype.UUID
+	MapRef    string
+	Revision  int32
+	Items     []byte
+	CheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) PutMapCheck(ctx context.Context, arg PutMapCheckParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putMapCheck,
+		arg.ProjectID,
+		arg.MapRef,
+		arg.Revision,
+		arg.Items,
+		arg.CheckedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateFinding = `-- name: UpdateFinding :execrows

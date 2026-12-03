@@ -107,6 +107,45 @@ func answered(f Finding, in AnswerInput) (Finding, bool, error) {
 	return f, true, nil
 }
 
+// closedByAnswer — можно ли ответом in закрыть находку f: ошибку проверки карты исправляют, находку правила с признаком
+// act закрывает действие — им отвечать нельзя, только «Отменить» снимает прежний ответ.
+func closedByAnswer(f Finding, in AnswerInput) error {
+	switch {
+	case !f.Machine() || in.State == StateOpen:
+		return nil
+	case f.Severity == SeverityError:
+		return fmt.Errorf("%w: an error of the map check is fixed in the map", ErrAnswerNotAllowed)
+	case slices.Contains(in.Acts, f.Code):
+		return fmt.Errorf("%w: rule %s is closed by an action", ErrAnswerNotAllowed, f.Code)
+	}
+	return nil
+}
+
+// machine — решение по находке проверки item, сделанной в момент at, по канону: аудит — утилита, луч check, строка
+// утилиты, «—» вместо «чем грозит» и «как исправить», основание — код правила; пока без ответа.
+func machine(item CheckItem, at time.Time) Finding {
+	return Finding{
+		Key: item.Key, Audit: UtilityAudit, Lens: CheckLens, Severity: item.Severity, Title: item.Title, Risk: "—",
+		Suggestion: "—", Evidence: "xpm.py check: " + item.Code, At: at.Format(time.RFC3339), State: StateOpen,
+	}
+}
+
+// invalidCheck — чем итог проверки c не по форме; пусто — по форме: у находки — правило, адрес, тяжесть словом канона
+// и строка утилиты, ключ не повторяется.
+func invalidCheck(c Check) string {
+	if c.Revision < 0 || c.CheckedAt.IsZero() {
+		return "no revision or time"
+	}
+	seen := map[Key]bool{}
+	for _, it := range c.Items {
+		if !text(it.Code) || !text(it.Ref) || !slices.Contains(severities, it.Severity) || !text(it.Title) || seen[it.Key] {
+			return fmt.Sprintf("finding %s of %s: no code, ref or line, unknown severity or a repeated key", it.Code, it.Ref)
+		}
+		seen[it.Key] = true
+	}
+	return ""
+}
+
 // text — значение по схеме: есть не пробел, не длиннее maxText знаков, без NUL.
 func text(s string) bool {
 	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maxText && !strings.ContainsRune(s, 0)

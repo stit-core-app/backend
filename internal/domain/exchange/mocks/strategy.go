@@ -365,3 +365,71 @@ func (_c *MockStrategy_MergeFindings_Call) RunAndReturn(run func(ctx context.Con
 	_c.Call.Return(run)
 	return _c
 }
+
+// Rules provides a mock function for the type MockStrategy
+func (_mock *MockStrategy) Rules(ctx context.Context, projectID string) ([]exchange.Rule, error) {
+	ret := _mock.Called(ctx, projectID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Rules")
+	}
+
+	var r0 []exchange.Rule
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]exchange.Rule, error)); ok {
+		return returnFunc(ctx, projectID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []exchange.Rule); ok {
+		r0 = returnFunc(ctx, projectID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]exchange.Rule)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, projectID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStrategy_Rules_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Rules'
+type MockStrategy_Rules_Call struct {
+	*mock.Call
+}
+
+// Rules is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+func (_e *MockStrategy_Expecter) Rules(ctx interface{}, projectID interface{}) *MockStrategy_Rules_Call {
+	return &MockStrategy_Rules_Call{Call: _e.mock.On("Rules", ctx, projectID)}
+}
+
+func (_c *MockStrategy_Rules_Call) Run(run func(ctx context.Context, projectID string)) *MockStrategy_Rules_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStrategy_Rules_Call) Return(rules []exchange.Rule, err error) *MockStrategy_Rules_Call {
+	_c.Call.Return(rules, err)
+	return _c
+}
+
+func (_c *MockStrategy_Rules_Call) RunAndReturn(run func(ctx context.Context, projectID string) ([]exchange.Rule, error)) *MockStrategy_Rules_Call {
+	_c.Call.Return(run)
+	return _c
+}

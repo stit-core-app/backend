@@ -13,9 +13,15 @@ type ExchangeMapFindingsOutput struct {
 }
 
 type ExchangeFindingsView struct {
-	Open     int                      `json:"open"     doc:"Сколько находок ждут ответа: в состоянии «открыта»"`
-	Audits   []ExchangeFindingRunView `json:"audits"   doc:"Последние прогоны смыслового аудита по лучам; пусто — аудит ещё не запускали"`
-	Findings []ExchangeMapFindingView `json:"findings" doc:"Находки по порядку списка: «открыта», «править», потом «принята» и «ложная»; внутри — ошибка, предупреждение, подсказка, решения по проверке карты раньше аудита, дальше — порядок файла находок"`
+	Open     int                      `json:"open"            doc:"Сколько находок ждут ответа: в состоянии «открыта», обоих родов"`
+	Check    *ExchangeMapCheckView    `json:"check,omitempty" doc:"Итог проверки карты утилитой слоя; поля нет — проверка ещё не запускалась"`
+	Audits   []ExchangeFindingRunView `json:"audits"          doc:"Последние прогоны смыслового аудита по лучам; пусто — аудит ещё не запускали"`
+	Findings []ExchangeMapFindingView `json:"findings"        doc:"Находки по порядку списка: «открыта», «править», потом «принята» и «ложная»; внутри — ошибка, предупреждение, подсказка, проверка карты раньше аудита, дальше — порядок утилиты и файла находок"`
+}
+
+type ExchangeMapCheckView struct {
+	CheckedAt time.Time `json:"checked_at" doc:"Когда карту проверили утилитой слоя"`
+	Revision  int       `json:"revision"   doc:"Счётчик записей в карту, на котором проверены её файлы"`
 }
 
 type ExchangeFindingRunView struct {
@@ -31,7 +37,7 @@ type ExchangeFindingDecisionView struct {
 }
 
 type ExchangeMapFindingView struct {
-	Kind       string                       `json:"kind"                 doc:"Род: audit — смысловой аудит, check — проверка карты утилитой слоя"                                               enum:"audit,check"`
+	Kind       string                       `json:"kind"                 doc:"Род: audit — смысловой аудит, check — проверка карты утилитой слоя"                                                                                                                                                                 enum:"audit,check"`
 	Code       string                       `json:"code"                 doc:"Правило"`
 	Ref        string                       `json:"ref"                  doc:"Адрес элемента; карта целиком — xpm:map:<карта>"`
 	Field      string                       `json:"field,omitempty"      doc:"Поле элемента; находка об элементе целиком — поля нет"`
@@ -45,12 +51,15 @@ type ExchangeMapFindingView struct {
 	At         string                       `json:"at"                   doc:"Время прогона строкой, как в файле находок"`
 	State      string                       `json:"state"                enum:"открыта,править,принята,ложная"`
 	Decided    *ExchangeFindingDecisionView `json:"decided,omitempty"    doc:"Ответ — только у отвеченной находки"`
-	Closing    string                       `json:"closing"              doc:"Чем закрывается находка: answer — ответом человека"                                                               enum:"answer"`
+	Closing    string                       `json:"closing"              doc:"Чем закрывается находка: answer — ответом человека, fix — правкой карты (ошибка проверки), act — действием (правило с признаком act)"                                                                                               enum:"answer,fix,act"`
 }
 
 func (v *ExchangeFindingsView) FromView(f *exchange.FindingsView) {
 	*v = ExchangeFindingsView{
 		Open: f.Open, Audits: make([]ExchangeFindingRunView, len(f.Audits)), Findings: make([]ExchangeMapFindingView, len(f.Findings)),
+	}
+	if f.Check != nil {
+		v.Check = &ExchangeMapCheckView{CheckedAt: f.Check.CheckedAt, Revision: f.Check.Revision}
 	}
 	for i, r := range f.Audits {
 		v.Audits[i] = ExchangeFindingRunView(r)

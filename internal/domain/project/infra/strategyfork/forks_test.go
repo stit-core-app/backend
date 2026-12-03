@@ -287,6 +287,8 @@ func TestForks_Projects(t *testing.T) {
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	_, err = f.Build(ctx, "/projects/acme", "clinic", nil)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
+	_, err = f.Rules(ctx, "/projects/acme")
+	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	_, err = f.MergeFindings(ctx, "/projects/acme", "clinic", nil, nil, nil)
 	require.ErrorIs(t, err, project.ErrStrategyUnavailable)
 	require.ErrorIs(t, f.Write(ctx, "/projects/acme", nil, nil), project.ErrStrategyUnavailable)

@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -83,6 +84,8 @@ type Tool struct {
 	projects string
 	manifest Manifest
 	syncDir  func(*os.File) error
+	rulesMu  sync.Mutex
+	rules    []Rule
 }
 
 // New — утилита по manifest.json своей копии; папка проектов — абсолютный путь, ссылки в нём раскрыты.

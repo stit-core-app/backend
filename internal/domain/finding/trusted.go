@@ -30,7 +30,9 @@ var TrustedErrors = map[string][]error{
 	"ListFindings":      {},
 	"RunFile":           {ErrInvalid},
 	"SyncFindings":      {ErrNotFound, ErrInvalidFile, ErrFormatVersionMismatch},
-	"AnswerFinding":     {ErrNotFound, ErrInvalid, ErrWhyRequired},
+	"AnswerFinding":     {ErrNotFound, ErrInvalid, ErrWhyRequired, ErrAnswerNotAllowed},
+	"LastCheck":         {},
+	"RecordCheck":       {ErrNotFound, ErrInvalid},
 	"ExportFindings":    {},
 	"PrepareFindings":   {ErrInvalidFile, ErrFormatVersionMismatch},
 	"SaveFindings":      {ErrNotFound},
@@ -93,21 +95,21 @@ func (t *Trusted) SyncFindings(ctx context.Context, projectID, slug string, file
 }
 
 // AnswerFinding — ответ на находку карты по ключу в транзакции вызывающего: находка после ответа и true, если она
-// изменилась. У решения по машинной находке «Отменить» убирает запись, «Нужна правка» — метка только в базе. Находки
-// нет — ErrNotFound.
+// изменилась. Находка последней проверки, которой в базе нет, ответом становится решением по машинной находке; у него
+// «Отменить» убирает запись, «Нужна правка» — метка только в базе. Ошибку проверки и правило с признаком act ответом не
+// закрывают — ErrAnswerNotAllowed; находки нет — ErrNotFound.
 func (t *Trusted) AnswerFinding(ctx context.Context, in AnswerInput) (*Finding, bool, error) {
 	var out Finding
 	var changed bool
 	err := t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
-		cur, err := t.d.Findings.List(txCtx, in.ProjectID, in.Slug)
+		cur, fresh, err := answering(txCtx, t.d.Findings, in)
+		if err == nil {
+			err = closedByAnswer(cur, in)
+		}
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(cur.Findings, func(f Finding) bool { return f.Key == in.Key })
-		if i < 0 {
-			return ErrNotFound
-		}
-		out, changed, err = answered(cur.Findings[i], in)
+		out, changed, err = answered(cur, in)
 		switch {
 		case err != nil || !changed:
 			return err
@@ -115,12 +117,47 @@ func (t *Trusted) AnswerFinding(ctx context.Context, in AnswerInput) (*Finding, 
 			return t.d.Findings.Delete(txCtx, in.ProjectID, in.Slug, in.Key)
 		}
 		out.InFile = !out.Machine() || out.State != StateFix
+		if fresh {
+			return t.d.Findings.Append(txCtx, in.ProjectID, in.Slug, out)
+		}
 		return t.d.Findings.Update(txCtx, in.ProjectID, in.Slug, out)
 	})
 	if err != nil {
 		return nil, false, err
 	}
 	return &out, changed, nil
+}
+
+// LastCheck — итог последней проверки карты slug проекта утилитой слоя; проверки не было — nil.
+func (t *Trusted) LastCheck(ctx context.Context, projectID, slug string) (*Check, error) {
+	return t.d.Findings.Check(ctx, projectID, slug)
+}
+
+// RecordCheck запоминает итог проверки c карты slug проекта, если файлы проверены на большем счётчике записей, чем
+// запомненный итог; тогда метки «Нужна правка» у машинных находок, которых проверка больше не даёт, уходят. Итог не по
+// форме — ErrInvalid, нет проекта — ErrNotFound.
+func (t *Trusted) RecordCheck(ctx context.Context, projectID, slug string, c Check) error {
+	if bad := invalidCheck(c); bad != "" {
+		return fmt.Errorf("%w: map check: %s", ErrInvalid, bad)
+	}
+	return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
+		newer, err := t.d.Findings.PutCheck(txCtx, projectID, slug, c)
+		var cur *MapFindings
+		if err == nil && newer {
+			cur, err = t.d.Findings.List(txCtx, projectID, slug)
+		}
+		if err != nil || !newer {
+			return err
+		}
+		for _, f := range cur.Findings {
+			if f.Machine() && !f.InFile && !slices.ContainsFunc(c.Items, func(it CheckItem) bool { return it.Key == f.Key }) {
+				if err := t.d.Findings.Delete(txCtx, projectID, slug, f.Key); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // ExportFindings — файл находок карты slug проекта из базы: записи файла по порядку; записей нет — nil, файла быть не
@@ -151,12 +188,16 @@ func (t *Trusted) PrepareFindings(_ context.Context, slug string, source []byte)
 }
 
 // SaveFindings — находки findings заменяют находки карты slug проекта в транзакции вызывающего, метки уходят; прогоны
-// аудита — по записям смыслового аудита: аудит, луч и последнее время. Нет проекта — ErrNotFound.
+// аудита — по записям смыслового аудита: аудит, луч и последнее время. Итог проверки карты забывается: файлы карты
+// взяты заново, список проверит их снова. Нет проекта — ErrNotFound.
 func (t *Trusted) SaveFindings(ctx context.Context, projectID, slug string, findings []Finding) error {
 	return t.d.Tx.WithTx(ctx, func(txCtx context.Context) error {
 		err := t.d.Findings.Replace(txCtx, projectID, slug, findings)
 		if err == nil {
 			err = t.d.Findings.ReplaceRuns(txCtx, projectID, slug, runsOf(findings))
+		}
+		if err == nil {
+			err = t.d.Findings.DeleteCheck(txCtx, projectID, slug)
 		}
 		return err
 	})
@@ -188,6 +229,28 @@ func parse(codec FindingsCodec, slug string, data []byte) (Document, error) {
 		seen[f.Key], doc.Findings[i].InFile = true, true
 	}
 	return doc, nil
+}
+
+// answering — находка ключа ответа in: из базы, а нет её там — находка последней проверки карты решением по машинной
+// находке, которого в базе ещё нет (true). Нет ни той, ни другой — ErrNotFound.
+func answering(ctx context.Context, repo FindingRepository, in AnswerInput) (Finding, bool, error) {
+	cur, err := repo.List(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return Finding{}, false, err
+	}
+	if i := slices.IndexFunc(cur.Findings, func(f Finding) bool { return f.Key == in.Key }); i >= 0 {
+		return cur.Findings[i], false, nil
+	}
+	c, err := repo.Check(ctx, in.ProjectID, in.Slug)
+	if err != nil {
+		return Finding{}, false, err
+	}
+	if c != nil {
+		if i := slices.IndexFunc(c.Items, func(it CheckItem) bool { return it.Key == in.Key }); i >= 0 {
+			return machine(c.Items[i], c.CheckedAt), true, nil
+		}
+	}
+	return Finding{}, false, ErrNotFound
 }
 
 // mapRef — адрес карты slug по канону слоёв методов.

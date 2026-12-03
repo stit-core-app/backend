@@ -32,6 +32,8 @@ type Strategy interface {
 	// MergeFindings — прогон аудита run слит с находками карты slug помощником общей проверки на снимке форка, где файл
 	// карты — source, а файл находок — findings из базы (nil — его нет); помощник не сливает — ErrFindingInvalid.
 	MergeFindings(ctx context.Context, projectID, slug string, source, findings, run []byte) (*MergedFindings, error)
+	// Rules — реестр правил утилиты слоя, которой читают форк проекта.
+	Rules(ctx context.Context, projectID string) ([]Rule, error)
 }
 
 // Folders — папки карт проекта в базе.
@@ -102,8 +104,14 @@ type Findings interface {
 	// записи файла изменились.
 	Sync(ctx context.Context, projectID, slug string, file []byte, runs []FindingRun) (*MapFindings, bool, error)
 	// Answer — ответ in на находку с подписью by и временем at в транзакции вызывающего: находка после ответа и true,
-	// если она изменилась.
-	Answer(ctx context.Context, in AnswerFindingInput, by, at string) (*MapFinding, bool, error)
+	// если она изменилась. Находка последней проверки без ответа становится решением по машинной находке; acts — правила
+	// с признаком act: их, как и ошибку проверки, ответом не закрывают — ErrFindingAnswerNotAllowed.
+	Answer(ctx context.Context, in AnswerFindingInput, by, at string, acts []string) (*MapFinding, bool, error)
+	// Check — итог последней проверки карты slug проекта; проверки не было — nil.
+	Check(ctx context.Context, projectID, slug string) (*MapCheck, error)
+	// RecordCheck запоминает итог проверки c, если файлы проверены на большем счётчике записей, чем запомненный итог:
+	// метки «Нужна правка» у машинных находок, которых проверка больше не даёт, уходят.
+	RecordCheck(ctx context.Context, projectID, slug string, c MapCheck) error
 	// Export — файл находок карты из базы; записей нет — nil.
 	Export(ctx context.Context, projectID, slug string) ([]byte, error)
 	// PrepareFindings — находки карты из файла находок source (nil — файла нет): разбор и проверки — сразу, запись в базу

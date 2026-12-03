@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -289,22 +290,219 @@ func TestTrusted_AnswerFindingRefused(t *testing.T) {
 		in   finding.AnswerInput
 		want error
 	}{
-		"no such finding": {finding.AnswerInput{Key: finding.Key{Code: "XPM-A99"}, State: finding.StateFix}, finding.ErrNotFound},
-		"unknown answer":  {finding.AnswerInput{Key: open.Key, State: "закрыта"}, finding.ErrInvalid},
-		"blank reason":    {finding.AnswerInput{Key: open.Key, State: finding.StateFalse, Why: " "}, finding.ErrInvalid},
-		"no reason":       {finding.AnswerInput{Key: open.Key, State: finding.StateFalse}, finding.ErrWhyRequired},
+		"no such finding":  {finding.AnswerInput{Key: finding.Key{Code: "XPM-A99"}, State: finding.StateFix}, finding.ErrNotFound},
+		"not in the check": {finding.AnswerInput{Key: finding.Key{Code: "XPM-C09", Ref: "xpm:point:clinic/5"}, State: finding.StateFix}, finding.ErrNotFound},
+		"unknown answer":   {finding.AnswerInput{Key: open.Key, State: "закрыта"}, finding.ErrInvalid},
+		"blank reason":     {finding.AnswerInput{Key: open.Key, State: finding.StateFalse, Why: " "}, finding.ErrInvalid},
+		"no reason":        {finding.AnswerInput{Key: open.Key, State: finding.StateFalse}, finding.ErrWhyRequired},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tr, m := newTrusted(t)
 			m.repo.EXPECT().List(mock.Anything, "", "").Return(&finding.MapFindings{Findings: []finding.Finding{open}}, nil).Once()
+			switch name {
+			case "no such finding":
+				m.repo.EXPECT().Check(mock.Anything, "", "").Return(nil, nil).Once()
+			case "not in the check":
+				m.repo.EXPECT().Check(mock.Anything, "", "").Return(&finding.Check{CheckedAt: checkedAt, Items: []finding.CheckItem{
+					{Key: finding.Key{Code: "XPM-C09", Ref: "xpm:point:clinic/6"}, Severity: finding.SeverityHint, Title: "другой элемент"},
+				}}, nil).Once()
+			}
 
 			_, _, err := tr.AnswerFinding(context.Background(), tc.in)
 
 			require.ErrorIs(t, err, tc.want)
 		})
 	}
+}
+
+// checkedAt — время проверки карты утилитой слоя в тестах.
+var checkedAt = time.Date(2026, 12, 3, 1, 41, 7, 0, time.UTC)
+
+// checkItem — находка проверки code у точки 5: предупреждение, строка утилиты.
+func checkItem(code string) finding.CheckItem {
+	return finding.CheckItem{Key: finding.Key{Code: code, Ref: "xpm:point:clinic/5"}, Severity: finding.SeverityWarning, Title: "нет канала"}
+}
+
+// Находка последней проверки, на которую в базе ещё нет ответа: «Так задумано» и «Находка ложная» — запись файла по
+// канону (утилита, луч check, строка утилиты, «—», основание — код, время — проверки), «Нужна правка» — метка только в
+// базе; «Отменить» ничего не меняет и не пишет.
+func TestTrusted_AnswerFindingFromCheck(t *testing.T) {
+	t.Parallel()
+	item := checkItem("XPM-C02")
+	check := &finding.Check{Revision: 3, CheckedAt: checkedAt, Items: []finding.CheckItem{checkItem("XPM-C01"), item}}
+	record := func(state, why string, inFile bool) finding.Finding {
+		f := finding.Finding{
+			Key: item.Key, Audit: finding.UtilityAudit, Lens: finding.CheckLens, Severity: finding.SeverityWarning,
+			Title: "нет канала", Risk: "—", Suggestion: "—", Evidence: "xpm.py check: XPM-C02", At: "2026-12-03T01:41:07Z",
+			State: state, InFile: inFile,
+		}
+		if state != finding.StateOpen {
+			f.Decided = &finding.Decision{By: "Аналитик", At: "2026-12-03T02:00:00Z", Why: why}
+		}
+		return f
+	}
+	cases := []struct {
+		name    string
+		state   string
+		why     string
+		want    finding.Finding
+		changed bool
+	}{
+		{"accepted", finding.StateAccepted, "Канал — в соседней карте", record(finding.StateAccepted, "Канал — в соседней карте", true), true},
+		{"false", finding.StateFalse, "Канал есть", record(finding.StateFalse, "Канал есть", true), true},
+		{"fix", finding.StateFix, "", record(finding.StateFix, "", false), true},
+		{"open", finding.StateOpen, "", record(finding.StateOpen, "", false), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr, m := newTrusted(t)
+			m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{audited("XPM-A01")}}, nil).Once()
+			m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(check, nil).Once()
+			if tc.changed {
+				m.repo.EXPECT().Append(mock.Anything, "p1", "clinic", tc.want).Return(nil).Once()
+			}
+
+			got, changed, err := tr.AnswerFinding(context.Background(), finding.AnswerInput{
+				ProjectID: "p1", Slug: "clinic", Key: item.Key, State: tc.state, Why: tc.why, By: "Аналитик",
+				At: "2026-12-03T02:00:00Z", Acts: []string{"XPM-C06"},
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, tc.changed, changed)
+			require.Equal(t, tc.want, *got)
+		})
+	}
+}
+
+// Ошибку проверки исправляют в карте, правило с признаком act закрывает действие: ответ на них — ErrAnswerNotAllowed,
+// из базы или из проверки; «Отменить» прежний ответ снимает. Находки аудита отвечают при любой тяжести.
+func TestTrusted_AnswerFindingNotAllowed(t *testing.T) {
+	t.Parallel()
+	failed := finding.CheckItem{Key: finding.Key{Code: "XPM-E01", Ref: "xpm:point:clinic/9"}, Severity: finding.SeverityError, Title: "нет узла"}
+	acted := checkItem("XPM-C06")
+	check := &finding.Check{Revision: 1, CheckedAt: checkedAt, Items: []finding.CheckItem{failed, acted}}
+	for _, key := range []finding.Key{failed.Key, acted.Key} {
+		t.Run(key.Code, func(t *testing.T) {
+			t.Parallel()
+			tr, m := newTrusted(t)
+			m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{}}, nil).Once()
+			m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(check, nil).Once()
+
+			_, _, err := tr.AnswerFinding(context.Background(), finding.AnswerInput{
+				ProjectID: "p1", Slug: "clinic", Key: key, State: finding.StateFix, Acts: []string{"XPM-C06"},
+			})
+
+			require.ErrorIs(t, err, finding.ErrAnswerNotAllowed)
+		})
+	}
+	t.Run("stored", func(t *testing.T) {
+		t.Parallel()
+		decided := machine("XPM-C06")
+		tr, m := newTrusted(t)
+		m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{decided}}, nil).Twice()
+		m.repo.EXPECT().Delete(mock.Anything, "p1", "clinic", decided.Key).Return(nil).Once()
+		in := finding.AnswerInput{ProjectID: "p1", Slug: "clinic", Key: decided.Key, State: finding.StateFalse, Why: "x", Acts: []string{"XPM-C06"}}
+
+		_, _, err := tr.AnswerFinding(context.Background(), in)
+		require.ErrorIs(t, err, finding.ErrAnswerNotAllowed)
+		in.State, in.Why = finding.StateOpen, ""
+		got, changed, err := tr.AnswerFinding(context.Background(), in)
+
+		require.NoError(t, err)
+		require.True(t, changed, "undo removes a decision the rule does not take")
+		require.Equal(t, finding.StateOpen, got.State)
+	})
+	t.Run("audit", func(t *testing.T) {
+		t.Parallel()
+		severe := audited("XPM-C06")
+		severe.Severity = finding.SeverityError
+		accepted := severe
+		accepted.State, accepted.Decided = finding.StateAccepted, &finding.Decision{Why: "Так задумано"}
+		tr, m := newTrusted(t)
+		m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{severe}}, nil).Once()
+		m.repo.EXPECT().Update(mock.Anything, "p1", "clinic", accepted).Return(nil).Once()
+
+		got, _, err := tr.AnswerFinding(context.Background(), finding.AnswerInput{
+			ProjectID: "p1", Slug: "clinic", Key: severe.Key, State: finding.StateAccepted, Why: "Так задумано", Acts: []string{"XPM-C06"},
+		})
+
+		require.NoError(t, err)
+		require.Equal(t, accepted, *got)
+	})
+}
+
+// Итог проверки — как в базе; проверки не было — nil.
+func TestTrusted_LastCheck(t *testing.T) {
+	t.Parallel()
+	check := &finding.Check{Revision: 2, CheckedAt: checkedAt, Items: []finding.CheckItem{checkItem("XPM-C02")}}
+	tr, m := newTrusted(t)
+	m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(check, nil).Once()
+
+	got, err := tr.LastCheck(context.Background(), "p1", "clinic")
+
+	require.NoError(t, err)
+	require.Equal(t, check, got)
+}
+
+// Новый итог проверки запоминается, и метки «Нужна правка» у машинных находок, которых проверка больше не даёт,
+// уходят; метки, которые она даёт, записи файла и находки аудита остаются. Итог не новее запомненного ничего не трогает.
+func TestTrusted_RecordCheck(t *testing.T) {
+	t.Parallel()
+	mark := func(code string) finding.Finding {
+		f := machine(code)
+		f.State, f.Decided, f.InFile = finding.StateFix, &finding.Decision{By: "Аналитик", At: "2026-12-03T02:00:00Z"}, false
+		return f
+	}
+	kept, gone := mark("XPM-C02"), mark("XPM-C03")
+	c := finding.Check{Revision: 4, CheckedAt: checkedAt, Items: []finding.CheckItem{checkItem("XPM-C02")}}
+	tr, m := newTrusted(t)
+	m.repo.EXPECT().PutCheck(mock.Anything, "p1", "clinic", c).Return(true, nil).Once()
+	m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{
+		Findings: []finding.Finding{audited("XPM-A12"), machine("XPM-C04"), kept, gone},
+	}, nil).Once()
+	m.repo.EXPECT().Delete(mock.Anything, "p1", "clinic", gone.Key).Return(nil).Once()
+
+	require.NoError(t, tr.RecordCheck(context.Background(), "p1", "clinic", c))
+
+	older, m := newTrusted(t)
+	m.repo.EXPECT().PutCheck(mock.Anything, "p1", "clinic", c).Return(false, nil).Once()
+	require.NoError(t, older.RecordCheck(context.Background(), "p1", "clinic", c))
+}
+
+// Итог проверки не по форме — ErrInvalid, база не тронута.
+func TestTrusted_RecordCheckInvalid(t *testing.T) {
+	t.Parallel()
+	item := checkItem("XPM-C02")
+	with := func(change func(c *finding.Check)) finding.Check {
+		c := finding.Check{Revision: 1, CheckedAt: checkedAt, Items: []finding.CheckItem{item}}
+		change(&c)
+		return c
+	}
+	cases := map[string]finding.Check{
+		"negative revision": with(func(c *finding.Check) { c.Revision = -1 }),
+		"no time":           with(func(c *finding.Check) { c.CheckedAt = time.Time{} }),
+		"no code":           with(func(c *finding.Check) { c.Items[0].Code = "" }),
+		"no ref":            with(func(c *finding.Check) { c.Items[0].Ref = " " }),
+		"utility severity":  with(func(c *finding.Check) { c.Items[0].Severity = "warning" }),
+		"no line":           with(func(c *finding.Check) { c.Items[0].Title = "" }),
+		"repeated key":      with(func(c *finding.Check) { c.Items = append(c.Items, item) }),
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tr, _ := newTrusted(t)
+
+			require.ErrorIs(t, tr.RecordCheck(context.Background(), "p1", "clinic", c), finding.ErrInvalid)
+		})
+	}
+	zero := with(func(c *finding.Check) { c.Revision = 0 })
+	tr, m := newTrusted(t)
+	m.repo.EXPECT().PutCheck(mock.Anything, "p1", "clinic", zero).Return(true, nil).Once()
+	m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{}, nil).Once()
+	require.NoError(t, tr.RecordCheck(context.Background(), "p1", "clinic", zero), "zero revision is a check")
 }
 
 // Файл находок — записи файла по порядку без меток; записей нет — файла нет.
@@ -417,6 +615,7 @@ func TestTrusted_SaveFindings(t *testing.T) {
 		{Audit: "xpm-audit", Lens: "point-cut", At: "2026-12-02T23:00:00Z"},
 		{Audit: "xpm-audit", Lens: "channels", At: "2026-12-01T10:00:00Z"},
 	}).Return(nil).Once()
+	m.repo.EXPECT().DeleteCheck(mock.Anything, "p1", "clinic").Return(nil).Once()
 
 	require.NoError(t, tr.SaveFindings(context.Background(), "p1", "clinic", findings))
 }
@@ -521,7 +720,27 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				return err
 			}},
 			{nil, func(t *testing.T, _ error) error {
-				return answer(t, finding.AnswerInput{Key: finding.Key{Code: "XPM-A99"}}, func(trustedMocks) {})
+				return answer(t, finding.AnswerInput{Key: finding.Key{Code: "XPM-A99"}}, func(m trustedMocks) {
+					m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, nil).Once()
+				})
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				return answer(t, finding.AnswerInput{Key: finding.Key{Code: "XPM-A99"}}, func(m trustedMocks) {
+					m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+				})
+			}},
+			{nil, func(t *testing.T, _ error) error {
+				failed := finding.CheckItem{Key: finding.Key{Code: "XPM-E01", Ref: "xpm:map:clinic"}, Severity: finding.SeverityError, Title: "x"}
+				return answer(t, finding.AnswerInput{Key: failed.Key, State: finding.StateFix}, func(m trustedMocks) {
+					m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(&finding.Check{CheckedAt: checkedAt, Items: []finding.CheckItem{failed}}, nil).Once()
+				})
+			}},
+			{[]error{infra, finding.ErrNotFound}, func(t *testing.T, outcome error) error {
+				item := checkItem("XPM-C02")
+				return answer(t, finding.AnswerInput{Key: item.Key, State: finding.StateFix}, func(m trustedMocks) {
+					m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(&finding.Check{CheckedAt: checkedAt, Items: []finding.CheckItem{item}}, nil).Once()
+					m.repo.EXPECT().Append(mock.Anything, "p1", "clinic", mock.Anything).Return(outcome).Once()
+				})
 			}},
 			{nil, func(t *testing.T, _ error) error {
 				return answer(t, finding.AnswerInput{Key: key, State: "закрыта"}, func(trustedMocks) {})
@@ -576,6 +795,45 @@ func TestTrusted_ErrorsAreDeclared(t *testing.T) {
 				m.repo.EXPECT().Replace(mock.Anything, "p1", "clinic", []finding.Finding{}).Return(nil).Once()
 				m.repo.EXPECT().ReplaceRuns(mock.Anything, "p1", "clinic", []finding.Run{}).Return(outcome).Once()
 				return tr.SaveFindings(context.Background(), "p1", "clinic", []finding.Finding{})
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.repo.EXPECT().Replace(mock.Anything, "p1", "clinic", []finding.Finding{}).Return(nil).Once()
+				m.repo.EXPECT().ReplaceRuns(mock.Anything, "p1", "clinic", []finding.Run{}).Return(nil).Once()
+				m.repo.EXPECT().DeleteCheck(mock.Anything, "p1", "clinic").Return(outcome).Once()
+				return tr.SaveFindings(context.Background(), "p1", "clinic", []finding.Finding{})
+			}},
+		},
+		"LastCheck": {{[]error{infra}, func(t *testing.T, outcome error) error {
+			tr, m := newTrusted(t)
+			m.repo.EXPECT().Check(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+			_, err := tr.LastCheck(context.Background(), "p1", "clinic")
+			return err
+		}}},
+		"RecordCheck": {
+			{nil, func(t *testing.T, _ error) error {
+				tr, _ := newTrusted(t)
+				return tr.RecordCheck(context.Background(), "p1", "clinic", finding.Check{Revision: -1})
+			}},
+			{[]error{infra, finding.ErrNotFound}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.repo.EXPECT().PutCheck(mock.Anything, "p1", "clinic", mock.Anything).Return(false, outcome).Once()
+				return tr.RecordCheck(context.Background(), "p1", "clinic", finding.Check{CheckedAt: checkedAt})
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				tr, m := newTrusted(t)
+				m.repo.EXPECT().PutCheck(mock.Anything, "p1", "clinic", mock.Anything).Return(true, nil).Once()
+				m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(nil, outcome).Once()
+				return tr.RecordCheck(context.Background(), "p1", "clinic", finding.Check{CheckedAt: checkedAt})
+			}},
+			{[]error{infra}, func(t *testing.T, outcome error) error {
+				mark := machine("XPM-C03")
+				mark.State, mark.InFile = finding.StateFix, false
+				tr, m := newTrusted(t)
+				m.repo.EXPECT().PutCheck(mock.Anything, "p1", "clinic", mock.Anything).Return(true, nil).Once()
+				m.repo.EXPECT().List(mock.Anything, "p1", "clinic").Return(&finding.MapFindings{Findings: []finding.Finding{mark}}, nil).Once()
+				m.repo.EXPECT().Delete(mock.Anything, "p1", "clinic", mark.Key).Return(outcome).Once()
+				return tr.RecordCheck(context.Background(), "p1", "clinic", finding.Check{CheckedAt: checkedAt})
 			}},
 		},
 		"UntouchedFindings": {{[]error{infra}, func(t *testing.T, outcome error) error {

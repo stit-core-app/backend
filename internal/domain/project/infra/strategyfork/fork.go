@@ -199,6 +199,30 @@ func (f *Fork) Sweep(_ context.Context, strategy string, files []string, before 
 	return nil
 }
 
+// Rules — реестр правил утилиты слоя образа.
+func (f *Fork) Rules(ctx context.Context, _ string) ([]project.Rule, error) {
+	if f.tool == nil {
+		return nil, errNoProjects
+	}
+	rules, err := f.tool.Rules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", project.ErrLayerUtilityFailed, err)
+	}
+	out := make([]project.Rule, 0, len(rules))
+	for _, r := range rules {
+		out = append(out, project.Rule{Code: r.Code, Severity: r.Severity, Act: r.Act})
+	}
+	return out, nil
+}
+
+// deref — значение необязательного поля находки утилиты; его нет — пусто.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // forkFiles — файлы карты домена в файлы форка.
 func forkFiles(files []project.MapFile) []layertool.File {
 	out := make([]layertool.File, len(files))
@@ -223,7 +247,9 @@ func checked(found []layertool.Finding, err error) ([]project.Finding, error) {
 	}
 	out := make([]project.Finding, 0, len(found))
 	for _, x := range found {
-		out = append(out, project.Finding{Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File})
+		out = append(out, project.Finding{
+			Code: x.Code, Severity: x.Severity, Message: x.Message, File: x.File, Ref: deref(x.Ref), Field: deref(x.Field),
+		})
 	}
 	if err != nil {
 		return out, fmt.Errorf("%w: %w", project.ErrLayerCheckFailed, err)
