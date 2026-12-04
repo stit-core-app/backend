@@ -3,7 +3,7 @@ trigger: always_on
 description: "Карта узких правил и скиллов stit-core-app/backend для агентов, читающих AGENTS.md и .agents/."
 ---
 
-# Узкие правила `backend` (`.claude/rules/`)
+# Узкие правила репозитория backend (`.claude/rules/`)
 
 Перед правкой соответствующей области читай правило из `.claude/rules/`:
 
