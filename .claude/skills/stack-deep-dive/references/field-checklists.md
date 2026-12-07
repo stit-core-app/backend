@@ -176,9 +176,9 @@ subs из `messaging § Consumed`, jobs из `auth § Brute-force` +
 - `dependencies § External` — NATS как зависимость.
 
 **Сервис без событий**: ничего не публикует и не слушает — `events: none` во frontmatter, в `Published` и
-`Consumed` — «— не публикует: событий у сервиса нет»; только при `identity: external` в `auth.md` (домены
-идентичности публикуют события — валидатор не пустит иначе), поэтому решение пишется после `auth § identity`.
-Платформу событий снимает prune доменов идентичности тем же коммитом (`/init-service`, этап 4; чек-лист
+`Consumed` — «— не публикует: событий у сервиса нет»; решение пишется после `auth § identity`.
+Платформу событий снимает этап 4 `/init-service` тем же коммитом, что prune доменов идентичности (`identity: external`)
+или снятие `verification` и outbox домена `user` (`identity: own` без верификации и брокера; чек-лист
 «Сервис без событий» wiring `/de-template`).
 
 **Anti-patterns**:

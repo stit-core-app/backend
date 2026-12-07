@@ -63,11 +63,13 @@ GATE = $(MAKE) -f Makefile --no-print-directory PKG= VERBOSE= FORMAT=
 # Цели, список makefile'ов и переменные командной строки под-make задаёт сам make. MAKECMDGOALS из командной
 # строки, окружения или makefile'а, прочитанного раньше, выключил бы отказы гейта ниже (они включаются по цели),
 # MAKEFILE_LIST из командной строки — сверку makefile'ов, MAKEOVERRIDES не от make дошёл бы до под-make шагов
-# их переменными командной строки (SHELL=/bin/true — шаг не исполняется): с такими переменными Makefile не
-# читается ни для какой цели.
+# их переменными командной строки (SHELL=/bin/true — шаг не исполняется; в GNU Make 4.3 сам make при наличии
+# аргументов командной строки выставляет MAKEOVERRIDES=${-*-command-variables-*-} с origin environment): с такими
+# переменными Makefile не читается ни для какой цели.
+override gate_makeoverrides := $${-*-command-variables-*-}
 override gate_forged := $(if $(filter-out default undefined,$(origin MAKECMDGOALS)),MAKECMDGOALS) \
 	$(if $(filter command% environment% override,$(origin MAKEFILE_LIST)),MAKEFILE_LIST) \
-	$(if $(filter-out default undefined,$(origin MAKEOVERRIDES)),MAKEOVERRIDES)
+	$(if $(or $(filter-out default undefined environment,$(origin MAKEOVERRIDES)),$(filter-out $(gate_makeoverrides),$(value MAKEOVERRIDES)),$(filter-out $(gate_makeoverrides),$(shell printf '%s' "$${MAKEOVERRIDES-}"))),MAKEOVERRIDES)
 ifneq (,$(strip $(gate_forged)))
 $(error make не запускается с переменной $(strip $(gate_forged)) — её задаёт сам make)
 endif
@@ -82,7 +84,7 @@ endif
 override gate_bad = $(strip $(foreach f,i k n p q t,$(if $(findstring $f,$(firstword -$(MAKEFLAGS))),-$f)) \
 	$(if $(filter -j%,$(MAKEFLAGS)),-j) $(if $(filter --eval=%,$(MAKEFLAGS)),--eval) \
 	$(filter-out $(abspath Makefile),$(abspath $(MAKEFILE_LIST))) \
-	$(foreach v,MAKE SHELL .SHELLFLAGS MAKEFILES GATE DETAIL API_TEST_MAIN_ARGS,$(if $(filter command% environment% override,$(origin $v)),$v=…)) \
+	$(foreach v,MAKE SHELL .SHELLFLAGS MAKEFILES GATE DETAIL API_TEST_MAIN_ARGS GOFLAGS,$(if $(filter command% environment% override,$(origin $v)),$v=…)) \
 	$(if $(shell go env GOFLAGS),GOFLAGS=$(shell go env GOFLAGS)))
 override gate_refuse = $(if $(gate_bad),$(error make check не запускается с $(gate_bad) — запусти просто make check))
 ifneq (,$(filter check,$(MAKECMDGOALS)))

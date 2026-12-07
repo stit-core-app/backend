@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode"
@@ -125,7 +126,12 @@ var (
 // который ссылается проза шаблона (SECURITY.md переписывает de-template).
 func TestProseReferencesExist(t *testing.T) {
 	t.Parallel()
-	root := repoRoot(t)
+	proseAllowlist.Check(t, proseReferenceProblems(t, repoRoot(t), golangciEnabled(t)),
+		"the prose points to a missing make target, path, file, skill, rule, test, section or link, or misstates make check")
+}
+
+func proseReferenceProblems(t *testing.T, root string, linters map[string]bool) []string {
+	t.Helper()
 	makefile, err := os.ReadFile(filepath.Join(root, "Makefile"))
 	require.NoError(t, err)
 	var targets []string
@@ -149,24 +155,10 @@ func TestProseReferencesExist(t *testing.T) {
 	}
 	api := openAPIPaths(t, root)
 	tests := testFuncs(t, root, files)
-	skill := func(name string) bool {
-		return repo[".claude/skills/"+name+"/SKILL.md"] || slices.Contains(notRepoSkills, name)
+	fork := forkPruneState(t, root, files)
+	skill := func(doc, name string) bool {
+		return repo[".claude/skills/"+name+"/SKILL.md"] || slices.Contains(notRepoSkills, name) || fork.exemptSkill(doc, name)
 	}
-	// Проект с внешней идентичностью удалил домены идентичности по решению, сервис без событий — платформу событий:
-	// образцы прозы в них — в версии шаблона, их проверяет самопроверка шаблона.
-	var pruned []string
-	if identityExternal(t) {
-		pruned = identityPaths(t)
-	}
-	if eventsNone(t) {
-		pruned = append(pruned, eventsPaths(t)...)
-	}
-	inPruned := func(ref string) bool {
-		return slices.ContainsFunc(pruned, func(p string) bool { return under(strings.TrimSuffix(ref, "/"), p) })
-	}
-
-	exempt := identityExempt(t, root)
-	linters := golangciEnabled(t)
 	var dead []string
 	// Путь, которого нет в индексе git, но который есть на диске, — файл забыли добавить.
 	missing := func(doc, ref, rel string) {
@@ -177,12 +169,12 @@ func TestProseReferencesExist(t *testing.T) {
 	}
 	// У форка проза шаблона называет и разделы файлов форка (SECURITY.md, README.md переписывает de-template): их
 	// сверяет самопроверка канонического репо шаблона.
-	owned, canonical := templateOwned(t, root), canonicalRepo(t, root)
-	anchors := sectionAnchors(t, root, files, func(doc, target string) bool { return !canonical && owned(doc) && !owned(target) })
+	owned := templateOwned(t, root)
+	anchors := sectionAnchors(t, root, files, func(doc, target string) bool { return !fork.canonical && owned(doc) && !owned(target) })
 	claude, err := os.ReadFile(filepath.Join(root, "CLAUDE.md"))
 	require.NoError(t, err)
 	dead = append(dead, gateFacts(string(makefile), string(claude))...)
-	for _, doc := range proseFiles(files) {
+	for _, doc := range proseFiles(t, root, files) {
 		data, err := os.ReadFile(filepath.Join(root, doc))
 		require.NoError(t, err)
 		text := string(data)
@@ -207,7 +199,7 @@ func TestProseReferencesExist(t *testing.T) {
 			listKind, prevEnd = "", loc[1]
 			if kind != "" && kebabName.MatchString(span) {
 				listKind = kind
-				missing := kind == "rule" && !repo[".claude/rules/"+span+".md"] && !linters[span] || kind == "skill" && !skill(span)
+				missing := kind == "rule" && !repo[".claude/rules/"+span+".md"] && !linters[span] || kind == "skill" && !skill(doc, span)
 				// Имя дальше по перечню, которое называет каталог или файл репо, — не правило и не скилл:
 				// «правило `comments` и `migrations`», «скилл `scaffold`, `field`».
 				other := listed && (repo[span+"/"] || names[span] || names[span+".md"])
@@ -217,7 +209,7 @@ func TestProseReferencesExist(t *testing.T) {
 			}
 			for _, word := range strings.Fields(span) {
 				for _, m := range testRef.FindAllStringSubmatch(word, -1) {
-					if !tests[m[1]] && !exempt(doc) {
+					if !tests[m[1]] && !fork.exemptTest(doc) {
 						dead = append(dead, doc+": "+m[1])
 					}
 				}
@@ -228,15 +220,15 @@ func TestProseReferencesExist(t *testing.T) {
 					continue
 				}
 				if m := slashName.FindStringSubmatch(ref); m != nil {
-					if !skill(m[1]) && !api[ref] && !slices.Contains(fsRoots, m[1]) {
+					if !skill(doc, m[1]) && !api[ref] && !slices.Contains(fsRoots, m[1]) {
 						dead = append(dead, doc+": "+ref)
 					}
 					continue
 				}
-				// Путь API — операция openapi.json; у проекта с внешней идентичностью пути её доменов ушли вместе
-				// с ними.
+				// Путь API — операция openapi.json; у форка со снятыми доменами идентичности (целиком или без
+				// verification/саморегистрации) их пути в прозе шаблона сверяются самопроверкой шаблона.
 				if apiPath.MatchString(ref) {
-					if !api[ref] && pruned == nil {
+					if !api[ref] && !fork.exemptAPI(doc, ref) {
 						dead = append(dead, doc+": "+ref)
 					}
 					continue
@@ -252,18 +244,18 @@ func TestProseReferencesExist(t *testing.T) {
 						dead = append(dead, doc+": "+ref)
 					}
 				case isPath && repo[top+"/"]:
-					if clean := goSymbol.ReplaceAllString(ref, ""); !inRepo(repo, clean) && !inPruned(clean) && !gitIgnored(t, root, ref) {
+					if clean := goSymbol.ReplaceAllString(ref, ""); !inRepo(repo, clean) && !fork.inPruned(doc, clean) && !gitIgnored(t, root, ref) {
 						missing(doc, ref, clean)
 					}
 				case isPath && top != "" && top != ".." && repo[near+"/"]:
-					if clean := path.Join(path.Dir(doc), goSymbol.ReplaceAllString(ref, "")); !inRepo(repo, clean) && !inPruned(clean) && !gitIgnored(t, root, clean) {
+					if clean := path.Join(path.Dir(doc), goSymbol.ReplaceAllString(ref, "")); !inRepo(repo, clean) && !fork.inPruned(doc, clean) && !gitIgnored(t, root, clean) {
 						missing(doc, ref, clean)
 					}
 				}
 			}
 		}
 	}
-	proseAllowlist.Check(t, dead, "the prose points to a missing make target, path, file, skill, rule, test, section or link, or misstates make check")
+	return dead
 }
 
 var (
@@ -287,7 +279,7 @@ func sectionAnchors(t *testing.T, root string, files []string, foreign func(doc,
 	byName := map[string][]string{} // имя .md → его пути
 	for _, f := range files {
 		tracked[f] = true
-		if path.Ext(f) == ".md" {
+		if path.Ext(f) == ".md" && !isSymlink(root, f) {
 			byName[path.Base(f)] = append(byName[path.Base(f)], f)
 		}
 	}
@@ -570,12 +562,20 @@ func gitIgnored(t *testing.T, root, ref string) bool {
 // которых ещё нет, поэтому проверка прозы их не касается.
 var workDocs = []string{".claude/plans", ".claude/skills/stack-deep-dive/state"}
 
-// proseFiles — .md репо без рабочих документов и артефактов стека docs/stack/<kind>.md.
-func proseFiles(files []string) []string {
+// isSymlink — путь от корня репо является символической ссылкой (AGENTS.md, .agents/*): ссылка остаётся
+// целью в tracked/repo, но не дублирует свой оригинал при обходе прозы и поиске единственного .md по имени.
+func isSymlink(root, rel string) bool {
+	info, err := os.Lstat(filepath.Join(root, rel))
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
+// proseFiles — обычные .md репо (симлинки на них пропускаются) без рабочих документов и артефактов стека docs/stack/<kind>.md.
+func proseFiles(t *testing.T, root string, files []string) []string {
+	t.Helper()
 	var docs []string
 	for _, f := range files {
 		switch {
-		case path.Ext(f) != ".md", slices.ContainsFunc(workDocs, func(d string) bool { return under(f, d) }):
+		case path.Ext(f) != ".md", isSymlink(root, f), slices.ContainsFunc(workDocs, func(d string) bool { return under(f, d) }):
 		case path.Dir(f) == "docs/stack" && f != "docs/stack/README.md":
 		default:
 			docs = append(docs, f)
@@ -584,24 +584,214 @@ func proseFiles(files []string) []string {
 	return docs
 }
 
-// identityExempt — у проекта с внешней идентичностью мёртвые имена тестов и glob'ы файла шаблона пропускаются, и после
-// правки форком: его ссылки на её домены мертвы по решению, а проверяет их самопроверка шаблона; свои файлы проекта
-// проверяются. Файл шаблона — путь из тега template/v* или из первого коммита репо: форк создан из шаблона, а теги
-// приносит первый make template-update. Идентичность своя — ни один.
-func identityExempt(t *testing.T, root string) func(rel string) bool {
+// canonicalIdentityDomains — домены идентичности канонического шаблона: форк с identity: own может снять
+// ненужный домен (например, internal/domain/verification без почтовой верификации) и убрать его строку из
+// .template/identity.
+var canonicalIdentityDomains = []string{
+	"internal/domain/auth",
+	"internal/domain/user",
+	"internal/domain/verification",
+}
+
+// onboardingOnlySkills — одноразовые скиллы онбординга: в каноническом шаблоне они обязательны, а форк после
+// завершения онбординга может их удалить (в .template/paths они не входят).
+var onboardingOnlySkills = []string{"init-service", "de-template"}
+
+// canonicalIdentitySamples — файлы доменов идентичности и платформы событий канонического шаблона, на слои которых
+// настроены paths: правил шаблона (.claude/rules/*.md). В каноническом шаблоне все они обязаны быть в индексе git;
+// в форке образец под путём, снятым из .template/identity (или при identity: external / events: none),
+// объясняет, почему glob этого слоя в правиле шаблона пустует до появления своего домена с таким слоем.
+var canonicalIdentitySamples = []string{
+	"internal/domain/auth/usecase.go",
+	"internal/domain/user/events.go",
+	"internal/domain/user/infra/outbox/outbox.go",
+	"internal/domain/user/infra/postgres/repository.go",
+	"internal/domain/verification/delivery/nats/handler.go",
+	"internal/domain/verification/events.go",
+	"internal/domain/verification/infra/outbox/outbox.go",
+	"internal/platform/events/outbox.go",
+	"migrations/0001_users.up.sql",
+}
+
+type pruneState struct {
+	canonical     bool
+	identity      string
+	pruned        []string
+	prunedSkills  map[string]bool
+	prunedSamples []string
+	tmplFiles     map[string]bool
+}
+
+func (s pruneState) inPruned(doc, ref string) bool {
+	if s.canonical || !s.tmplFiles[doc] {
+		return false
+	}
+	clean := strings.TrimSuffix(ref, "/")
+	return slices.ContainsFunc(s.pruned, func(p string) bool { return under(clean, p) })
+}
+
+func (s pruneState) exemptSkill(doc, name string) bool {
+	return !s.canonical && s.tmplFiles[doc] && s.prunedSkills[name]
+}
+
+func (s pruneState) exemptTest(doc string) bool {
+	return !s.canonical && len(s.pruned) > 0 && s.tmplFiles[doc]
+}
+
+func (s pruneState) exemptAPI(doc, apiRef string) bool {
+	if s.canonical || !s.tmplFiles[doc] {
+		return false
+	}
+	return len(s.pruned) > 0 || s.identity != "" && strings.HasPrefix(apiRef, "/api/auth/")
+}
+
+func (s pruneState) exemptGlob(ruleDoc string, variants []string) bool {
+	if s.canonical || !s.tmplFiles[ruleDoc] || len(s.prunedSamples) == 0 {
+		return false
+	}
+	for _, v := range variants {
+		for _, sample := range s.prunedSamples {
+			if variantMatchesPath(v, sample) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// forkPruneState — состояние снятых доменов идентичности, событий и одноразовых скиллов онбординга у форка.
+// В каноническом репо шаблона ничего не снято (pruned пуст, все canonicalIdentitySamples обязаны быть в индексе).
+// У форка снятыми считаются: при identity: external — все пути .template/identity, при identity: own — пути
+// идентичности шаблона, которые форк удалил из дерева и убрал из .template/identity (например,
+// internal/domain/verification без почты), при events: none — пути .template/events и снятый outbox домена user,
+// а также удалённые после онбординга скиллы init-service/de-template. Файлы самого форка исключений не получают.
+func forkPruneState(t *testing.T, root string, files []string) pruneState {
 	t.Helper()
-	if !identityExternal(t) {
-		return func(string) bool { return false }
+	if canonicalRepo(t, root) {
+		for _, s := range canonicalIdentitySamples {
+			require.Contains(t, files, s, "canonicalIdentitySamples names %s, which is missing from the canonical template", s)
+		}
+		return pruneState{canonical: true}
 	}
 	revs := strings.Fields(git(t, root, "tag", "--list", "template/v*"))
 	revs = append(revs, strings.Fields(git(t, root, "rev-list", "--max-parents=0", "HEAD"))...)
-	files := map[string]bool{}
+	tmplFiles := map[string]bool{}
+	baseSet := map[string]bool{}
+	for _, d := range canonicalIdentityDomains {
+		baseSet[d] = true
+	}
 	for _, rev := range revs {
 		for _, f := range strings.Split(git(t, root, "ls-tree", "-r", "-z", "--name-only", rev), "\x00") {
-			files[f] = true
+			if f != "" {
+				tmplFiles[f] = true
+			}
+		}
+		if raw, err := runIn(t, root, "git", "show", rev+":.template/identity"); err == nil {
+			for line := range strings.Lines(raw) {
+				if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+					baseSet[line] = true
+				}
+			}
 		}
 	}
-	return func(rel string) bool { return files[rel] }
+	curIdentity := identityPathsIn(t, root)
+	idChoice := identityChoice(t, root)
+	var pruned []string
+	addPruned := func(p string) {
+		if !slices.Contains(pruned, p) {
+			pruned = append(pruned, p)
+		}
+	}
+	if idChoice == "external" {
+		for _, p := range curIdentity {
+			addPruned(p)
+		}
+		for p := range baseSet {
+			addPruned(p)
+		}
+	} else {
+		for p := range baseSet {
+			if !slices.Contains(curIdentity, p) && !tracked(files, p) {
+				addPruned(p)
+			}
+		}
+	}
+	if stackChoice(t, root, "messaging", "events") == "none" {
+		if _, err := os.Stat(filepath.Join(root, ".template", "events")); err == nil {
+			for _, p := range templatePaths(t, root, "events") {
+				addPruned(p)
+			}
+		}
+		for _, p := range []string{"internal/domain/user/events.go", "internal/domain/user/infra/outbox"} {
+			if !tracked(files, p) {
+				addPruned(p)
+			}
+		}
+	}
+	prunedSkills := map[string]bool{}
+	for _, name := range onboardingOnlySkills {
+		dir := ".claude/skills/" + name
+		if !tracked(files, dir) {
+			prunedSkills[name] = true
+			addPruned(dir)
+		}
+	}
+	var prunedSamples []string
+	checkSample := func(s string) {
+		if slices.ContainsFunc(pruned, func(p string) bool { return under(s, p) }) && !slices.Contains(prunedSamples, s) {
+			prunedSamples = append(prunedSamples, s)
+		}
+	}
+	for _, s := range canonicalIdentitySamples {
+		checkSample(s)
+	}
+	for f := range tmplFiles {
+		checkSample(f)
+	}
+	return pruneState{
+		identity:      idChoice,
+		pruned:        pruned,
+		prunedSkills:  prunedSkills,
+		prunedSamples: prunedSamples,
+		tmplFiles:     tmplFiles,
+	}
+}
+
+// variantMatchesPath — вариант glob'а из ruleGlobs ложится на путь файла или его родительский каталог,
+// по тем же правилам .gitignore, что globMatches (без «/» — имя сегмента на любой глубине, «**» — ноль и более сегментов).
+func variantMatchesPath(variant, file string) bool {
+	variant = strings.TrimSuffix(strings.TrimPrefix(variant, "/"), "/")
+	if variant == "" {
+		return false
+	}
+	fileSegs := strings.Split(file, "/")
+	if !strings.Contains(variant, "/") {
+		return slices.ContainsFunc(fileSegs, func(seg string) bool {
+			ok, err := path.Match(variant, seg)
+			return err == nil && ok
+		})
+	}
+	patSegs := strings.Split(variant, "/")
+	for end := 1; end <= len(fileSegs); end++ {
+		if matchSegments(patSegs, fileSegs[:end]) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchSegments(pat, segs []string) bool {
+	if len(pat) == 0 {
+		return len(segs) == 0
+	}
+	if pat[0] == "**" {
+		return matchSegments(pat[1:], segs) || len(segs) > 0 && matchSegments(pat, segs[1:])
+	}
+	if len(segs) == 0 {
+		return false
+	}
+	ok, err := path.Match(pat[0], segs[0])
+	return err == nil && ok && matchSegments(pat[1:], segs[1:])
 }
 
 // readRulesFirst — процедуры, которые пишут код или блок по правилу (каталог — каждый его .md): шагом 0 они
@@ -622,18 +812,63 @@ var (
 // репо, правило без paths: (грузится в каждую сессию), name: не по каталогу и процедура без шага 0 ничем не
 // падают: агент работает без правила, и этого никто не видит. paths: читается, как его читает Claude Code: список
 // YAML или строка через запятую, «{a,b}» раскрыт, glob ложится на файл по правилам .gitignore. Glob без файлов
-// репо — только локальный файл, который игнорирует git, и у проекта с внешней идентичностью — glob правила
-// шаблона (identityExempt): слои, которые были только у её доменов (events.go, delivery/nats), пустуют до своих.
+// репо — только локальный файл, который игнорирует git, и у форка со снятыми доменами идентичности или событиями
+// (external, events: none или own без verification) — glob правила шаблона на удалённый слой (events.go,
+// delivery/nats, infra/outbox), который пустует до появления своего домена с этим слоем. При наличии мультиагентной
+// обвязки .agents/ каждое правило и обновляемый скилл .claude/ проброшены туда живыми симлинками, а AGENTS.md
+// указывает на CLAUDE.md.
 func TestRulesAndSkillsLoad(t *testing.T) {
 	t.Parallel()
-	root := repoRoot(t)
+	for _, problem := range rulesAndSkillsProblems(t, repoRoot(t)) {
+		t.Error(problem)
+	}
+}
+
+func rulesAndSkillsProblems(t *testing.T, root string) []string {
+	t.Helper()
+	var problems []string
+	// Проверяем все пути индекса git до фильтрации os.Stat: битый симлинк не должен пропадать молча.
+	cmd := exec.CommandContext(t.Context(), "git", "ls-files", "-z")
+	cmd.Dir = root
+	rawOut, err := cmd.Output()
+	require.NoError(t, err, "git ls-files")
+	for _, f := range slices.Compact(strings.FieldsFunc(string(rawOut), func(r rune) bool { return r == 0 })) {
+		full := filepath.Join(root, f)
+		if info, lerr := os.Lstat(full); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			if _, serr := os.Stat(full); serr != nil {
+				problems = append(problems, f+": broken symlink")
+			}
+		}
+	}
+
 	files := trackedFiles(t, root)
-	exempt := identityExempt(t, root)
+	fork := forkPruneState(t, root, files)
+	owned := templateOwned(t, root)
+	hasAgents := fork.canonical || slices.Contains(files, "AGENTS.md") || slices.ContainsFunc(files, func(f string) bool { return under(f, ".agents") })
+	if hasAgents {
+		if target, lerr := os.Readlink(filepath.Join(root, "AGENTS.md")); lerr != nil || target != "CLAUDE.md" || !slices.Contains(files, "AGENTS.md") {
+			problems = append(problems, "AGENTS.md: must be a tracked symlink to CLAUDE.md")
+		}
+	}
 	for _, f := range files {
 		dir := path.Dir(f)
 		rule := under(dir, ".claude/rules") && path.Ext(f) == ".md" // правила Claude Code ищет и в подкаталогах
 		skill := path.Dir(dir) == ".claude/skills" && path.Base(f) == "SKILL.md"
 		procedure := path.Ext(f) == ".md" && slices.ContainsFunc(readRulesFirst, func(p string) bool { return under(f, p) })
+		if hasAgents && dir == ".claude/rules" && path.Ext(f) == ".md" {
+			agentRule := ".agents/rules/" + path.Base(f)
+			wantTarget := "../../" + f
+			if target, lerr := os.Readlink(filepath.Join(root, agentRule)); lerr != nil || target != wantTarget || !slices.Contains(files, agentRule) {
+				problems = append(problems, agentRule+": missing tracked symlink to "+wantTarget)
+			}
+		}
+		if hasAgents && skill && (fork.canonical || owned(f)) {
+			agentSkill := ".agents/skills/" + path.Base(dir)
+			wantTarget := "../../" + dir
+			if target, lerr := os.Readlink(filepath.Join(root, agentSkill)); lerr != nil || target != wantTarget || !slices.Contains(files, agentSkill) {
+				problems = append(problems, agentSkill+": missing tracked symlink to "+wantTarget)
+			}
+		}
 		if !rule && !skill && !procedure {
 			continue
 		}
@@ -643,20 +878,20 @@ func TestRulesAndSkillsLoad(t *testing.T) {
 		head, parsed := frontmatter(text)
 		switch {
 		case !parsed:
-			t.Errorf("%s: the frontmatter does not parse — Claude Code reads it neither as YAML nor with values in quotes: name:, description: and paths: are lost", f)
+			problems = append(problems, f+": the frontmatter does not parse — Claude Code reads it neither as YAML nor with values in quotes: name:, description: and paths: are lost")
 		case rule:
 			globs := ruleGlobs(head["paths"])
 			if len(globs) == 0 {
-				t.Errorf("%s: no paths: that Claude Code reads — the rule loads into every session; always-on text belongs in CLAUDE.md", f)
+				problems = append(problems, f+": no paths: that Claude Code reads — the rule loads into every session; always-on text belongs in CLAUDE.md")
 			}
 			for _, g := range globs {
-				if !globMatches(t, root, g.variants) && !exempt(f) {
-					t.Errorf("%s: paths: %q matches no file of the repo — the rule never loads", f, g.raw)
+				if !globMatches(t, root, g.variants) && !fork.exemptGlob(f, g.variants) {
+					problems = append(problems, f+": paths: "+strconv.Quote(g.raw)+" matches no file of the repo — the rule never loads")
 				}
 			}
 		case skill:
 			if name, ok := head["name"]; ok && !slices.Equal(name, []string{path.Base(dir)}) {
-				t.Errorf("%s: name: %q — the skill is called by its directory, %q", f, name, path.Base(dir))
+				problems = append(problems, f+": name: "+strings.Join(name, ",")+" — the skill is called by its directory, "+path.Base(dir))
 			}
 		}
 		if !procedure {
@@ -668,14 +903,206 @@ func TestRulesAndSkillsLoad(t *testing.T) {
 		}
 		rules := rulePath.FindAllStringSubmatch(first, -1)
 		if !stepZero.MatchString(first) || len(rules) == 0 {
-			t.Errorf("%s: the paragraph under the title is not «**Шаг 0** — прочитай инструментом Read <rules>»: the procedure works without its rules", f)
+			problems = append(problems, f+": the paragraph under the title is not «**Шаг 0** — прочитай инструментом Read <rules>»: the procedure works without its rules")
 		}
 		for _, r := range rules {
 			if !slices.Contains(files, r[1]) {
-				t.Errorf("%s: step 0 reads %s, which is not in the repo", f, r[1])
+				problems = append(problems, f+": step 0 reads "+r[1]+", which is not in the repo")
 			}
 		}
 	}
+	return problems
+}
+
+// TestOwnIdentityWithoutVerification: все легитимные срезы идентичности и событий у форка проходят самопроверку прозы,
+// правил и скиллов без ложных падений и без ослабления проверок для самого форка:
+// 1) полный срез (identity: own со всеми тремя доменами auth, user, verification);
+// 2) identity: external (с платформой событий и с events: none без брокера);
+// 3) identity: own без домена verification и без NATS-подписчиков (delivery/nats пуст);
+// 4) identity: own без verification и без брокера (events: none, сняты outbox user и internal/platform/events);
+// 5) де-темплейтизированный форк, удаливший одноразовые скиллы онбординга init-service и de-template;
+// при этом опечатка в glob'е правила шаблона, своё правило форка с пустым glob'ом, мёртвая ссылка в новом доке форка
+// и неснятая строка .template/identity падают.
+func TestOwnIdentityWithoutVerification(t *testing.T) {
+	t.Parallel()
+	layoutList := strings.Join(domainLayout, " ")
+	setupBase := func(t *testing.T) string {
+		t.Helper()
+		repo := t.TempDir()
+		writeFiles(t, repo, map[string]string{
+			"Makefile":  "override COVER_FLOOR := 100\n\ncheck::\n\t@echo \"→ make test\"\n\ntest:\n\t@true\n",
+			"CLAUDE.md": "# Guide\n\nОнбординг — `/init-service` → `/de-template`.\n\n## Команды\n\n`make check` = test (100%).\n",
+			"docs/reference/architecture.md": "# Architecture\n\n" + layoutList + "\n\n" +
+				"Образцы: `internal/domain/verification/delivery/nats/contract_test.go`, `internal/domain/user/events.go`, " +
+				"`internal/domain/user/infra/outbox/outbox.go`, `internal/platform/events/outbox.go`, " +
+				"`.claude/skills/init-service/references/prune.md`, `POST /api/auth/register`, `TestContracts`.\n",
+			"openapi.json": `{"paths":{"/api/auth/login":{},"/api/auth/register":{}}}`,
+			"cmd/api/api_test.go": "package api\n\nimport \"testing\"\n\nfunc TestBoot(t *testing.T) {}\n" +
+				"func TestContracts(t *testing.T) {}\n",
+			".template/paths":    ".template\nCLAUDE.md\n.claude/rules\n.claude/skills/plan\ndocs/reference\n",
+			".template/identity": "internal/domain/auth\ninternal/domain/user\ninternal/domain/verification\n",
+			".template/events":   "internal/platform/events\n",
+			".claude/rules/events-and-messaging.md": "---\nname: events-and-messaging\ndescription: events\npaths:\n" +
+				"  - \"internal/domain/*/events.go\"\n  - \"internal/domain/*/delivery/nats/**\"\n" +
+				"  - \"internal/domain/*/infra/outbox/**\"\n---\n\n# Events\n",
+			".claude/rules/infra-impact.md": "---\nname: infra-impact\ndescription: infra\npaths:\n" +
+				"  - \"cmd/api/**\"\n  - \"**/events.go\"\n  - \"**/delivery/nats/**\"\n---\n\n# Infra\n",
+			".claude/skills/plan/SKILL.md":                                "---\nname: plan\ndescription: plan\n---\n\n# Plan\n",
+			".claude/skills/init-service/SKILL.md":                        "---\nname: init-service\ndescription: init\n---\n\n# Init\n",
+			".claude/skills/init-service/references/prune.md":             "# Prune\n",
+			".claude/skills/de-template/SKILL.md":                         "---\nname: de-template\ndescription: de-template\n---\n\n# De-template\n",
+			"internal/platform/events/outbox.go":                          "package events\n",
+			"internal/domain/auth/usecase.go":                             "package auth\n",
+			"internal/domain/user/events.go":                              "package user\n",
+			"internal/domain/user/infra/outbox/outbox.go":                 "package outbox\n",
+			"internal/domain/verification/delivery/nats/contract_test.go": "package nats\n",
+			"internal/domain/verification/events.go":                      "package verification\n",
+			"internal/domain/verification/infra/outbox/outbox.go":         "package outbox\n",
+		})
+		git(t, repo, "init", "-q")
+		commitAll(t, repo)
+		return repo
+	}
+
+	setupOwnNoVerif := func(t *testing.T) string {
+		t.Helper()
+		repo := setupBase(t)
+		git(t, repo, "rm", "-rf", "-q", "internal/domain/verification")
+		writeFiles(t, repo, map[string]string{
+			"docs/stack/auth.md":  "---\nid: stack.auth\nkind: auth\nname: auth\nstatus: stable\nidentity: own\n---\n",
+			".template/identity":  "internal/domain/auth\ninternal/domain/user\n",
+			"openapi.json":        `{"paths":{"/api/auth/login":{}}}`,
+			"cmd/api/api_test.go": "package api\n\nimport \"testing\"\n\nfunc TestBoot(t *testing.T) {}\n",
+		})
+		commitAll(t, repo)
+		return repo
+	}
+
+	t.Run("full slice with all identity domains", func(t *testing.T) {
+		t.Parallel()
+		fork := setupBase(t)
+		writeFiles(t, fork, map[string]string{
+			"docs/stack/auth.md": "---\nid: stack.auth\nkind: auth\nname: auth\nstatus: stable\nidentity: own\n---\n",
+		})
+		commitAll(t, fork)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+	})
+
+	t.Run("external identity with and without events", func(t *testing.T) {
+		t.Parallel()
+		fork := setupBase(t)
+		git(t, fork, "rm", "-rf", "-q", "internal/domain/auth", "internal/domain/user", "internal/domain/verification")
+		writeFiles(t, fork, map[string]string{
+			"docs/stack/auth.md":          "---\nid: stack.auth\nkind: auth\nname: auth\nstatus: stable\nidentity: external\n---\n",
+			"openapi.json":                `{"paths":{"/api/orders":{}}}`,
+			"cmd/api/api_test.go":         "package api\n\nimport \"testing\"\n\nfunc TestBoot(t *testing.T) {}\n",
+			"internal/domain/orders/u.go": "package orders\n",
+		})
+		commitAll(t, fork)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+
+		git(t, fork, "rm", "-rf", "-q", "internal/platform/events")
+		writeFiles(t, fork, map[string]string{
+			"docs/stack/messaging.md": "---\nid: stack.messaging\nkind: messaging\nname: messaging\nstatus: stable\nevents: none\n---\n",
+		})
+		commitAll(t, fork)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+	})
+
+	t.Run("own without verification and NATS subscribers", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+	})
+
+	t.Run("own without verification and without broker", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		git(t, fork, "rm", "-rf", "-q", "internal/domain/user/events.go", "internal/domain/user/infra/outbox", "internal/platform/events")
+		writeFiles(t, fork, map[string]string{
+			"docs/stack/messaging.md": "---\nid: stack.messaging\nkind: messaging\nname: messaging\nstatus: stable\nevents: none\n---\n",
+		})
+		commitAll(t, fork)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+	})
+
+	t.Run("de-templated fork without onboarding skills", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		git(t, fork, "rm", "-rf", "-q", ".claude/skills/init-service", ".claude/skills/de-template")
+		commitAll(t, fork)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+	})
+
+	t.Run("typo in template rule glob still fails", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		writeFiles(t, fork, map[string]string{
+			".claude/rules/infra-impact.md": "---\nname: infra-impact\ndescription: infra\npaths:\n" +
+				"  - \"cmd/api/**\"\n  - \"**/delivry/nats/**\"\n---\n\n# Infra\n",
+		})
+		commitAll(t, fork)
+		problems := rulesAndSkillsProblems(t, fork)
+		require.Len(t, problems, 1)
+		require.Contains(t, problems[0], `**/delivry/nats/**`)
+	})
+
+	t.Run("fork own rule with empty delivery/nats glob fails", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		writeFiles(t, fork, map[string]string{
+			".claude/rules/orders.md": "---\nname: orders\ndescription: orders\npaths:\n" +
+				"  - \"internal/domain/orders/delivery/nats/**\"\n---\n\n# Orders\n",
+		})
+		commitAll(t, fork)
+		problems := rulesAndSkillsProblems(t, fork)
+		require.Len(t, problems, 1)
+		require.Contains(t, problems[0], `.claude/rules/orders.md`)
+	})
+
+	t.Run("fork own prose with dead refs fails", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		writeFiles(t, fork, map[string]string{
+			"docs/orders.md": "# Orders\n\nDead: `internal/domain/verification/usecase.go`, `/api/auth/register`, `TestContracts`.\n",
+		})
+		commitAll(t, fork)
+		dead := proseReferenceProblems(t, fork, nil)
+		require.ElementsMatch(t, []string{
+			"docs/orders.md: internal/domain/verification/usecase.go",
+			"docs/orders.md: /api/auth/register",
+			"docs/orders.md: TestContracts",
+		}, dead)
+	})
+
+	t.Run("verification left in .template/identity without delivery/nats fails", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		writeFiles(t, fork, map[string]string{
+			".template/identity": "internal/domain/auth\ninternal/domain/user\ninternal/domain/verification\n",
+		})
+		commitAll(t, fork)
+		problems := rulesAndSkillsProblems(t, fork)
+		require.Len(t, problems, 2)
+		require.Contains(t, problems[0], "delivery/nats/**")
+	})
+
+	t.Run("fork adds its own NATS subscriber", func(t *testing.T) {
+		t.Parallel()
+		fork := setupOwnNoVerif(t)
+		writeFiles(t, fork, map[string]string{
+			"internal/domain/orders/delivery/nats/handler.go": "package nats\n",
+		})
+		commitAll(t, fork)
+		require.Empty(t, rulesAndSkillsProblems(t, fork))
+		require.Empty(t, proseReferenceProblems(t, fork, nil))
+	})
 }
 
 // frontmatter — шапка .md между строками «---»: ключ верхнего уровня → значение после «ключ:» и пункты его

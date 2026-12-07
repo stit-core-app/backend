@@ -65,7 +65,7 @@ make release VERSION=vX.Y.Z
 1. валидирует `VERSION` (semver; lightweight/`:latest`/`:edge` отвергаются);
 2. **confirm-промпт** `⚠ confirm release <v> from main@<sha> → <host>/<org>/<репо>{,-migrate}:<v>? [y/N]` — путь образов сверь с тем, что ждёт хаб (нет TTY/EOF → отмена, accidental release невозможен; origin, из которого путь не вывести, и имя репо, которое хаб не выкатит, — `1c-gateway`, `my.service`, — отказ);
 3. `release-preflight.sh env` — окружение релиза, fail-fast до гейта и тега: ветка=main / clean / ключи ssh-agent читают приватные модули `go.mod` / `docker buildx` / `make doctor` (docker-auth, sqlc-drift, непарные миграции, git-хуки);
-4. чистое дерево, `make check`, `make e2e-smoke` (собранный бинарь со стеком в docker) и `govulncheck` (уязвимость, которую вызывает код; нужна сеть) — тег и образы только у проверенного HEAD (красный → fail до тега);
+4. чистое дерево, `make check`, `make e2e-smoke` (собранный бинарь со стеком в docker — убедись, что смоук и логи контейнеров проходят чисто, без тихих `WARN`, `ERROR` и лишних ретраев) и `govulncheck` (уязвимость, которую вызывает код; нужна сеть) — тег и образы только у проверенного HEAD (красный → fail до тега);
 5. annotated tag, если на HEAD ещё нет (иначе использует существующий; конфликт версий → fail);
 6. `release-preflight.sh tag` — на HEAD annotated semver-тег, и он — запрошенный;
 7. `docker buildx --platform linux/amd64 --push --ssh default` двух image'ей lockstep: `<host>/<org>/<репо>:<v>` (`cmd/api`) и `<host>/<org>/<репо>-migrate:<v>` (`cmd/migrate` + вшитые SQL, init-контейнер), `VERSION`/`GIT_SHA` зашиты в бинарник; приватные модули `go mod download` берёт по SSH ключом ssh-agent — в слои образа ключ не попадает;
@@ -99,7 +99,7 @@ make release VERSION=vX.Y.Z
 
 ### Verify (в infra-репо, не здесь)
 
-`make ps` → backend `healthy`; в логах на старте `"starting" component=api version=<v> commit=<sha>`.
+`make ps` → backend `healthy` (с явным `mem_limit` в Compose хаба); в логах контейнера на старте `"starting" component=api version=<v> commit=<sha>` и отсутствие тихих `WARN`, `ERROR` и циклических ретраев после старта; временные артефакты локальной проверки убраны.
 
 ## Откат
 

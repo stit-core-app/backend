@@ -1,0 +1,1 @@
+../../.claude/rules/env-local.md

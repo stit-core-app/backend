@@ -6,6 +6,7 @@ paths:
   - "internal/platform/config/**"
   - "migrations/**"
   - "**/events.go"
+  - "**/delivery/nats/**"
   - "cmd/api/**"
   - "cmd/migrate/**"
   - "go.mod"

@@ -1,0 +1,1 @@
+../../.claude/rules/events-and-messaging.md

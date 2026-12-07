@@ -1,14 +1,54 @@
-# Пути, которыми владеет шаблон: make template-update переносит в форк их изменения между тегами
-# шаблона (skill /upgrade). Строка — путь (файл или каталог) или :(exclude)<путь>; остальное в
-# репо — код и доки форка.
+# Пути обвязки шаблона: make template-update переносит в форк их изменения между тегами шаблона
+# трёхсторонним слиянием (skill /upgrade). Проектный код и настройки форка (internal/domain/,
+# internal/platform/, cmd/, pkg/, migrations/, README.md, SECURITY.md, .env.example,
+# .claude/plans/, .claude/skills/stack-deep-dive/state/, scripts/tools/mutants.txt,
+# internal/archtest/layout_settings_test.go) и одноразовые скиллы онбординга
+# (init-service, de-template) сюда не входят и в развёрнутом форке не затираются и не воскрешаются.
 .template
 CLAUDE.md
-.claude
-:(exclude).claude/plans
-:(exclude).claude/skills/stack-deep-dive/state
+AGENTS.md
+.claude/hooks
+.claude/rules
+.claude/settings.json
+.claude/skills/infra-handoff
+.claude/skills/plan
+.claude/skills/release
+.claude/skills/scaffold
+.claude/skills/smartdev
+.claude/skills/stack-deep-dive/SKILL.md
+.claude/skills/stack-deep-dive/references
+.claude/skills/triage-failure
+.claude/skills/upgrade
+.agents/rules
+.agents/skills/infra-handoff
+.agents/skills/plan
+.agents/skills/release
+.agents/skills/scaffold
+.agents/skills/smartdev
+.agents/skills/stack-deep-dive
+.agents/skills/triage-failure
+.agents/skills/upgrade
 Makefile
-scripts
-:(exclude)scripts/tools/mutants.txt
+scripts/git-hooks
+scripts/install-tools.sh
+scripts/local-deps.sh
+scripts/new-domain.sh
+scripts/release-preflight.sh
+scripts/release.sh
+scripts/tools/cover.sh
+scripts/tools/doctor.sh
+scripts/tools/e2e.sh
+scripts/tools/fmt.sh
+scripts/tools/kits.sh
+scripts/tools/lint.sh
+scripts/tools/migrations-check.sh
+scripts/tools/mutate.py
+scripts/tools/status.sh
+scripts/tools/template-update.sh
+scripts/tools/test.sh
+scripts/tools/validate-plan.sh
+scripts/tools/validate-stack-doc.sh
+scripts/tools/versions.sh
 Dockerfile
 Dockerfile.migrate
 .dockerignore
@@ -19,7 +59,23 @@ docs/contributing.md
 docs/reference
 docs/stack/README.md
 docs/stack/_templates
-internal/archtest
-:(exclude)internal/archtest/layout_settings_test.go
+internal/archtest/archtest_test.go
+internal/archtest/commitmsg_test.go
+internal/archtest/crossdomain_test.go
+internal/archtest/delivery_test.go
+internal/archtest/generated_test.go
+internal/archtest/guard_test.go
+internal/archtest/harness_test.go
+internal/archtest/hooks_test.go
+internal/archtest/layout_test.go
+internal/archtest/make_test.go
+internal/archtest/mutate_test.go
+internal/archtest/newdomain_test.go
+internal/archtest/onboarding_test.go
+internal/archtest/release_test.go
+internal/archtest/repo_test.go
+internal/archtest/steps_test.go
+internal/archtest/template_test.go
+internal/archtest/testdata
 internal/testkit/allowlist
 test/stack

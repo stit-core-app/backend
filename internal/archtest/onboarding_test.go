@@ -108,13 +108,15 @@ func TestIdentityPaths(t *testing.T) {
 const outboxkitPath = golibinfra + "/outboxkit"
 
 // TestEventsPaths: строка .template/events без файлов — платформа событий, которую сервис без событий удалил бы. Решение
-// events: none (docs/stack/messaging.md) исполняет prune доменов идентичности тем же коммитом (они публикуют события):
-// пока путь .template/identity на месте, пути платформы событий — тоже; после prune их нет, и код не знает natskit,
-// outboxkit и клиент NATS — решение держит код, а не только проза.
+// events: none (docs/stack/messaging.md) исполняется на этапе 4 /init-service тем же коммитом, что снятие доменов
+// идентичности (при identity: external — полный prune .template/identity, при identity: own без верификации — снятие
+// internal/domain/verification и outbox домена user): пока они на месте, пути платформы событий — тоже; после их
+// снятия путей .template/events нет, и код не знает natskit, outboxkit и клиент NATS — решение держит код, а не проза.
 func TestEventsPaths(t *testing.T) {
 	t.Parallel()
-	files := trackedFiles(t, repoRoot(t))
-	decided := eventsDecided(files, identityPaths(t), eventsNone(t))
+	root := repoRoot(t)
+	files := trackedFiles(t, root)
+	decided := eventsDecided(files, identityPaths(t), identityChoice(t, root), eventsNone(t))
 	for _, problem := range eventsPathProblems(files, eventsPaths(t), decided) {
 		t.Error(problem)
 	}
@@ -130,9 +132,17 @@ func TestEventsPaths(t *testing.T) {
 	}
 }
 
-// eventsDecided — решение events: none исполнено: оно принято, и путей .template/identity в дереве files нет.
-func eventsDecided(files, identity []string, none bool) bool {
-	return none && !slices.ContainsFunc(identity, func(p string) bool { return tracked(files, p) })
+// eventsDecided — решение events: none исполнено: при identity: own домен verification убран и из дерева, и из
+// .template/identity; иначе — в дереве files нет ни одного пути .template/identity.
+func eventsDecided(files, identity []string, idChoice string, none bool) bool {
+	if !none {
+		return false
+	}
+	if idChoice == "own" {
+		const verif = "internal/domain/verification"
+		return !slices.Contains(identity, verif) && !tracked(files, verif)
+	}
+	return !slices.ContainsFunc(identity, func(p string) bool { return tracked(files, p) })
 }
 
 // eventsPathProblems — пути .template/events, которые расходятся с деревом files: при исполненном решении путь есть,
@@ -160,30 +170,40 @@ func tracked(files []string, p string) bool {
 	return slices.ContainsFunc(files, func(f string) bool { return under(f, p) })
 }
 
-// Решение events: none судит дерево только после prune доменов идентичности: до него пути платформы событий на месте
-// (их импортируют user и verification), после — их нет; без решения — на месте всегда.
+// Решение events: none судит дерево только после этапа 4 /init-service (при external — полный prune доменов
+// идентичности, при own — снятие verification): до него пути платформы событий на месте, после — их нет; без решения —
+// на месте всегда.
 func TestEventsDecision(t *testing.T) {
 	t.Parallel()
-	identity, events := []string{"internal/domain/user"}, []string{"internal/platform/events"}
-	before := []string{"internal/domain/user/usecase.go", "internal/platform/events/outbox.go"}
+	identity := []string{"internal/domain/user", "internal/domain/verification"}
+	ownIdentity := []string{"internal/domain/user"}
+	events := []string{"internal/platform/events"}
+	before := []string{"internal/domain/user/usecase.go", "internal/domain/verification/usecase.go", "internal/platform/events/outbox.go"}
+	ownDone := []string{"internal/domain/user/usecase.go", "cmd/api/main.go"}
+	ownForgotPlatform := []string{"internal/domain/user/usecase.go", "internal/platform/events/outbox.go"}
 	pruned := []string{"internal/platform/events/outbox.go"}
 	done := []string{"cmd/api/main.go"}
 	for _, tc := range []struct {
 		name     string
 		files    []string
+		identity []string
+		idChoice string
 		none     bool
 		decided  bool
 		problems int
 	}{
-		{name: "events kept", files: before},
-		{name: "events kept, platform lost", files: done, problems: 1},
-		{name: "none before prune", files: before, none: true},
-		{name: "none, pruned in the same commit", files: done, none: true, decided: true},
-		{name: "none, pruned without the checklist", files: pruned, none: true, decided: true, problems: 1},
+		{name: "events kept", files: before, identity: identity, idChoice: "external"},
+		{name: "events kept, platform lost", files: done, identity: identity, idChoice: "external", problems: 1},
+		{name: "none before prune", files: before, identity: identity, idChoice: "external", none: true},
+		{name: "none, pruned in the same commit", files: done, identity: identity, idChoice: "external", none: true, decided: true},
+		{name: "none, pruned without the checklist", files: pruned, identity: identity, idChoice: "external", none: true, decided: true, problems: 1},
+		{name: "own identity, none before verification removal", files: before, identity: identity, idChoice: "own", none: true},
+		{name: "own identity, none after verification and events removal", files: ownDone, identity: ownIdentity, idChoice: "own", none: true, decided: true},
+		{name: "own identity, none forgot platform removal", files: ownForgotPlatform, identity: ownIdentity, idChoice: "own", none: true, decided: true, problems: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			decided := eventsDecided(tc.files, identity, tc.none)
+			decided := eventsDecided(tc.files, tc.identity, tc.idChoice, tc.none)
 			require.Equal(t, tc.decided, decided)
 			require.Len(t, eventsPathProblems(tc.files, events, decided), tc.problems)
 		})
@@ -257,6 +277,13 @@ func unnamedIdentityDependents(t *testing.T, root string, files []goFile) []stri
 		return nil
 	}
 	prune, err := os.ReadFile(filepath.Join(root, ".claude", "skills", "init-service", "references", "prune.md"))
+	if errors.Is(err, os.ErrNotExist) && !canonicalRepo(t, root) {
+		bundle := identityPathsIn(t, root)
+		inBundle := func(p string) bool { return slices.ContainsFunc(bundle, func(b string) bool { return under(p, b) }) }
+		if !slices.ContainsFunc(files, func(f goFile) bool { return inBundle(f.path) }) {
+			return nil
+		}
+	}
 	require.NoError(t, err)
 	bundle := identityPathsIn(t, root)
 	inBundle := func(p string) bool { return slices.ContainsFunc(bundle, func(b string) bool { return under(p, b) }) }
@@ -371,8 +398,8 @@ func TestStackValidator(t *testing.T) {
 	require.Equal(t, sections, strings.Count(out, "пуста (status=stable"), "every section of an unchanged template is empty:\n%s", out)
 	require.Contains(t, out, "auth.md: frontmatter.identity")
 
-	// events — решение только messaging и только none, и только при identity: external: домены идентичности
-	// публикуют события; без поля — сервис с событиями.
+	// events — решение только messaging и только none (допускается и при external, и при own без verification/outbox);
+	// без поля — сервис с событиями.
 	decided := func(text, file, line string) string {
 		if !strings.Contains(text, "\nname: "+strings.TrimSuffix(file, ".md")+"\n") {
 			return text
@@ -383,7 +410,7 @@ func TestStackValidator(t *testing.T) {
 		identity, file, line, want string // want "" — валидатор поле пускает
 	}{
 		{identity: "external", file: "messaging.md", line: "events: none"},
-		{identity: "own", file: "messaging.md", line: "events: none", want: "messaging.md: events: none — только при identity: external"},
+		{identity: "own", file: "messaging.md", line: "events: none"},
 		{identity: "external", file: "messaging.md", line: "events: some", want: "messaging.md: frontmatter.events"},
 		{identity: "external", file: "auth.md", line: "events: none", want: "auth.md: frontmatter.events"},
 	} {

@@ -17,7 +17,7 @@ CTX-… в своём rules и снимает свои предупрежден�
                                          --write пишет его, а файл без записей удаляет
   rules [--json]                         реестр правил CTX-…: код, тяжесть, закрывают ли находку решением, что
                                          проверяет, пункт канона
-  selftest                               фикстуры scripts/fixtures/ и сверка списков модуля со схемой
+  selftest, --selftest                   фикстуры scripts/fixtures/ и сверка списков модуля со схемой
 
 Индекс слоя — адрес карты, её статус и элементы с полями первого уровня, статусом и записью-владельцем — даёт утилита
 метода (--index — файл JSON или YAML с индексом по папкам, как у sim.py index --json: ключ папки — её путь от корня
@@ -42,6 +42,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -56,14 +57,26 @@ HOME = HERE.parent
 REPO = HOME.parents[2]
 SCHEMA = HOME / "schemas" / "context.schema.json"
 FIXTURES = HERE / "fixtures"
-VENVS = tuple(Path.home() / ".cache" / name / "venv" / "bin" / "python"
-              for name in ("xpm-deep-dive", "hypothesis-map-deep-dive", "swot-deep-dive", "interface-deep-dive",
-                           "design-deep-dive"))
+VENVS = (
+    *(Path(os.environ[v]).expanduser() / "venv" / "bin" / "python"
+      for v in ("METHOD_HOME", "XPM_HOME", "HM_HOME", "SWOT_HOME", "INTERFACE_HOME", "DDD_HOME")
+      if os.environ.get(v)),
+    *(Path.home() / ".cache" / name / "venv" / "bin" / "python"
+      for name in ("method-context", "xpm-deep-dive", "hypothesis-map-deep-dive", "swot-deep-dive",
+                   "interface-deep-dive", "design-deep-dive")),
+)
 EXIT_OK, EXIT_FINDINGS, EXIT_USAGE = 0, 1, 2
 
 
+def _venv_ready(py: Path) -> bool:
+    return py.is_file() and os.access(py, os.X_OK) and subprocess.run(
+        [str(py), "-I", "-c", "import yaml, jsonschema"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+
 def _reexec():
-    """Без PyYAML и jsonschema — перезапуск в Python окружения утилиты метода (с -I), если оно есть."""
+    """Без PyYAML и jsonschema — перезапуск в общем Python окружения утилит (с -I), если оно есть."""
     try:
         import jsonschema  # noqa: F401
         import yaml  # noqa: F401
@@ -71,12 +84,17 @@ def _reexec():
     except ImportError:
         pass
     if os.environ.get("CONTEXT_NOVENV") != "1":
+        seen = set()
         for py in VENVS:
-            if py.exists():
+            key = str(py)
+            if key in seen:
+                continue
+            seen.add(key)
+            if _venv_ready(py):
                 os.environ["CONTEXT_NOVENV"] = "1"
                 os.execv(str(py), [str(py), "-I", str(Path(__file__).resolve()), *sys.argv[1:]])
-    sys.stderr.write("context.py: нет PyYAML и jsonschema — запустите Python окружения утилиты метода (его ставит "
-                     "scripts/install.sh утилиты, например .claude/skills/xpm-deep-dive/scripts/install.sh)\n")
+    sys.stderr.write("context.py: нет PyYAML и jsonschema — поставьте окружение утилиты метода (например, "
+                     ".claude/skills/xpm-deep-dive/scripts/install.sh)\n")
     sys.exit(EXIT_USAGE)
 
 
@@ -3349,6 +3367,7 @@ INDEX_HELP = "индекс по папкам от утилиты метода (<
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="context.py", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--selftest", action="store_true", help="самопроверка на фикстурах (то же — selftest)")
     sub = ap.add_subparsers(dest="cmd", metavar="команда")
     p = sub.add_parser("check", help="схема и правила CTX-… файлов общего контекста")
     p.add_argument("paths", nargs="+", metavar="ПУТЬ")
@@ -3377,6 +3396,8 @@ def parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     ap = parser()
     a = ap.parse_args(argv)
+    if a.selftest or a.cmd == "selftest":
+        return selftest()
     if not a.cmd:
         ap.print_help()
         return EXIT_USAGE

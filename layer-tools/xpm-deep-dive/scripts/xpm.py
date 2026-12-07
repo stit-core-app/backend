@@ -27,7 +27,7 @@
                                           не проходит схему — индекс пуст, причина в stderr, код 1
   rules [--json]                          реестр машинных правил вместе с правилами CTX-… общей проверки: тяжесть и
                                           какие находки решением не закрывают
-  selftest                                check, build и index на фикстурах scripts/fixtures/, файлах общего контекста
+  selftest, --selftest                    check, build и index на фикстурах scripts/fixtures/, файлах общего контекста
                                           и картах набора примеров examples/clinic/
 
 MAP — slug папки docs/xpm/<slug>/, путь к папке карты или к map.yaml; у prep-pdf — slug папки
@@ -82,20 +82,43 @@ STATE_XPM = Path(".claude") / "skills" / "entrypoint" / "state" / "xpm"
 SKILL_OUT = Path(".claude") / "skills" / "xpm-deep-dive" / "out"
 XPM_HOME = Path(os.environ.get("XPM_HOME") or (Path.home() / ".cache" / "xpm-deep-dive"))
 VENV_PY = XPM_HOME / "venv" / "bin" / "python"
+VENVS = (
+    VENV_PY,
+    *(Path(os.environ[v]).expanduser() / "venv" / "bin" / "python"
+      for v in ("METHOD_HOME", "XPM_HOME", "HM_HOME", "SWOT_HOME", "INTERFACE_HOME", "DDD_HOME")
+      if os.environ.get(v)),
+    *(Path.home() / ".cache" / name / "venv" / "bin" / "python"
+      for name in ("method-context", "xpm-deep-dive", "hypothesis-map-deep-dive", "swot-deep-dive",
+                   "interface-deep-dive", "design-deep-dive")),
+)
 EXIT_OK, EXIT_FINDINGS, EXIT_USAGE = 0, 1, 2
 
 
+def _venv_ready(py: Path) -> bool:
+    return py.is_file() and os.access(py, os.X_OK) and subprocess.run(
+        [str(py), "-I", "-c", "import yaml, jsonschema"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+
 def _reexec():
-    """Без PyYAML и jsonschema — перезапуск Python окружения скилла (с -I), если оно есть."""
+    """Без PyYAML и jsonschema — перезапуск в общем Python окружения утилит (с -I), если оно есть."""
     try:
         import jsonschema  # noqa: F401
         import yaml  # noqa: F401
         return
     except ImportError:
         pass
-    if os.environ.get("XPM_NOVENV") != "1" and VENV_PY.exists():
-        os.environ["XPM_NOVENV"] = "1"
-        os.execv(str(VENV_PY), [str(VENV_PY), "-I", str(Path(__file__).resolve()), *sys.argv[1:]])
+    if os.environ.get("XPM_NOVENV") != "1":
+        seen = set()
+        for py in VENVS:
+            key = str(py)
+            if key in seen:
+                continue
+            seen.add(key)
+            if _venv_ready(py):
+                os.environ["XPM_NOVENV"] = "1"
+                os.execv(str(py), [str(py), "-I", str(Path(__file__).resolve()), *sys.argv[1:]])
     sys.stderr.write("xpm.py: нет PyYAML и jsonschema — поставьте окружение: "
                      ".claude/skills/xpm-deep-dive/scripts/install.sh\n")
     sys.exit(EXIT_USAGE)
@@ -2522,7 +2545,7 @@ def yq(s: str) -> str:
 def new_map_text(name: str, modality: str, actor: str) -> str:
     actor_id = slugify(actor, 24).replace("-", "_") or "actor"
     return f"""# Карта процесса-опыта: узлы и связи по схеме .claude/skills/xpm-deep-dive/schemas/map.schema.json.
-# Читаемый вид — map.md рядом, его собирает xpm.py build; раскладку и вид строит приложение.
+# Читаемый вид — map.md рядом, его собирает xpm.py build; раскладку и вид строит приложение stit-core-app.
 xpm: 4
 map:
   name: {yq(name)}
@@ -4326,6 +4349,8 @@ def resolve_maps(args: list[str], repo: Path) -> list[Path]:
 
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="xpm.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--selftest", action="store_true",
+                    help="самопроверка на фикстурах, файлах общего контекста и примере (то же — selftest)")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--repo", metavar="PATH", help="корень репозитория стратегии (по умолчанию — тот, где лежит скилл)")
     sub = ap.add_subparsers(dest="cmd", metavar="команда")
@@ -4363,6 +4388,8 @@ def parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     ap = parser()
     a = ap.parse_args(argv)
+    if a.selftest or a.cmd == "selftest":
+        return selftest()
     if not a.cmd:
         ap.print_help()
         return EXIT_USAGE

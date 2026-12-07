@@ -21,8 +21,8 @@
 #      строк одних заглушек.
 #   4. kind auth при status: stable — `identity: own | external` во frontmatter (домены идентичности
 #      остаются или prune их удаляет — skill init-service).
-#   5. `events` — только у messaging и только `none` (сервис без событий), и только при `identity: external` в
-#      auth.md рядом: домены идентичности (user, verification) публикуют события.
+#   5. `events` — только у messaging и только `none` (сервис без событий: при `identity: external` или при
+#      `identity: own` без `verification` и outbox домена `user`).
 #   --stable — ещё и все 8 kinds на месте и stable: вход de-template.
 # _templates/ и README.md пропускаются.
 #
@@ -150,12 +150,7 @@ validate_file() {
     fi
     case "$kind:$(read_field "$file" events)" in
         *:) ;;
-        messaging:none)
-            auth="$(dirname "$file")/auth.md"
-            if [ ! -f "$auth" ] || [ "$(read_field "$auth" identity)" != external ]; then
-                ERRORS+=("$file: events: none — только при identity: external в auth.md: домены идентичности (user, verification) публикуют события")
-            fi
-            ;;
+        messaging:none) ;;
         *) ERRORS+=("$file: frontmatter.events — только у messaging и только none (сервис без событий)") ;;
     esac
     [ "$status" = stable ] || [ -z "$STABLE" ] || ERRORS+=("$file: status=$status — de-template ждёт stable")

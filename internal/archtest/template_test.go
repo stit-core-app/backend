@@ -51,6 +51,36 @@ func TestTemplatePaths(t *testing.T) {
 		require.NoError(t, err, "git cat-file -t %s", tag)
 		require.Equal(t, "tag", strings.TrimSpace(string(out)), "%s is a lightweight tag: make template-update shows the annotation of the tag", tag)
 	}
+
+	if canonicalRepo(t, root) {
+		owned := templateOwned(t, root)
+		forkOwned := []string{
+			".claude/plans",
+			".claude/skills/stack-deep-dive/state",
+			".claude/skills/init-service",
+			".claude/skills/de-template",
+			".agents/skills/init-service",
+			".agents/skills/de-template",
+			"scripts/tools/mutants.txt",
+			"internal/archtest/layout_settings_test.go",
+		}
+		isForkOwned := func(f string) bool {
+			return slices.ContainsFunc(forkOwned, func(p string) bool { return under(f, p) })
+		}
+		for _, f := range files {
+			if isForkOwned(f) {
+				if owned(f) {
+					t.Errorf(".template/paths must not include fork-owned or onboarding-only path %s", f)
+				}
+				continue
+			}
+			if under(f, "scripts") || under(f, "internal/archtest") || under(f, ".claude") || under(f, ".agents") {
+				if !owned(f) {
+					t.Errorf(".template/paths omits harness file %s — add it to .template/paths so forks receive updates", f)
+				}
+			}
+		}
+	}
 }
 
 var conflictMarker = regexp.MustCompile(`(?m)^(<{7}|>{7})( |$)`)
@@ -167,6 +197,92 @@ func TestTemplateUpdate(t *testing.T) {
 	writeFiles(t, clone, map[string]string{"go.mod": "module example.com/clone\n"})
 	commitAll(t, clone)
 	require.Contains(t, bash(t, clone, script, "--status"), "template/v1.0.0 · в шаблоне новее: template/v1.1.0")
+}
+
+// TestTemplateUpdateAgentSymlinks: добавление AGENTS.md и обновляемых .agents/* в .template/paths чисто переносит
+// симлинки в форк без .agents/, в форк, который завёл AGENTS.md и часть .agents/skills/* заранее, и в
+// де-темплейтизированный форк, удаливший одноразовые скиллы init-service/de-template (не воскрешая их и не создавая
+// битых симлинков, а также чисто удаляя снятый шаблоном симлинк без ложного kept).
+func TestTemplateUpdateAgentSymlinks(t *testing.T) {
+	t.Parallel()
+	script := templateScript(t)
+	tmpl := t.TempDir()
+	writeFiles(t, tmpl, map[string]string{
+		".template/paths":                     ".template\nCLAUDE.md\nOLD_LINK.md\n.claude\n:(exclude).claude/plans\n",
+		".template/version":                   "template/v1.6.0\n",
+		"go.mod":                              "module example.com/tmpl\n",
+		"CLAUDE.md":                           "# Guide v1\n",
+		".claude/rules/comments.md":           "# Comments v1\n",
+		".claude/skills/plan/SKILL.md":        "# Plan v1\n",
+		".claude/skills/de-template/SKILL.md": "# De-template v1\n",
+	})
+	require.NoError(t, os.Symlink("CLAUDE.md", filepath.Join(tmpl, "OLD_LINK.md")))
+	git(t, tmpl, "init", "-q")
+	commitAll(t, tmpl)
+	git(t, tmpl, "tag", "-a", "template/v1.6.0", "-m", "template/v1.6.0")
+
+	git(t, tmpl, "rm", "-q", "OLD_LINK.md")
+	writeFiles(t, tmpl, map[string]string{
+		".template/paths":                     ".template\nCLAUDE.md\nAGENTS.md\n.claude/rules\n.claude/skills/plan\n.agents/rules\n.agents/skills/plan\n",
+		".template/version":                   "template/v1.7.0\n",
+		"CLAUDE.md":                           "# Guide v2\n",
+		".claude/rules/comments.md":           "# Comments v2\n",
+		".claude/skills/plan/SKILL.md":        "# Plan v2\n",
+		".claude/skills/de-template/SKILL.md": "# De-template v2\n",
+	})
+	require.NoError(t, os.MkdirAll(filepath.Join(tmpl, ".agents", "rules"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmpl, ".agents", "skills"), 0o755))
+	require.NoError(t, os.Symlink("CLAUDE.md", filepath.Join(tmpl, "AGENTS.md")))
+	require.NoError(t, os.Symlink("../../.claude/rules/comments.md", filepath.Join(tmpl, ".agents", "rules", "comments.md")))
+	require.NoError(t, os.Symlink("../../.claude/skills/plan", filepath.Join(tmpl, ".agents", "skills", "plan")))
+	require.NoError(t, os.Symlink("../../.claude/skills/de-template", filepath.Join(tmpl, ".agents", "skills", "de-template")))
+	commitAll(t, tmpl)
+	git(t, tmpl, "tag", "-a", "template/v1.7.0", "-m", "template/v1.7.0")
+
+	for _, tc := range []struct {
+		name        string
+		preexisting bool
+		detemplated bool
+	}{
+		{name: "fresh fork without .agents"},
+		{name: "fork with preexisting AGENTS.md and plan symlink", preexisting: true},
+		{name: "de-templated fork that removed de-template skill", detemplated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fork := t.TempDir()
+			git(t, fork, "clone", "-q", "--branch", "template/v1.6.0", tmpl, ".")
+			git(t, fork, "checkout", "-q", "-b", "main")
+			git(t, fork, "remote", "rename", "origin", "template")
+			writeFiles(t, fork, map[string]string{"go.mod": "module example.com/fork\n"})
+			if tc.preexisting {
+				require.NoError(t, os.MkdirAll(filepath.Join(fork, ".agents", "skills"), 0o755))
+				require.NoError(t, os.Symlink("CLAUDE.md", filepath.Join(fork, "AGENTS.md")))
+				require.NoError(t, os.Symlink("../../.claude/skills/plan", filepath.Join(fork, ".agents", "skills", "plan")))
+			}
+			if tc.detemplated {
+				git(t, fork, "rm", "-rf", "-q", ".claude/skills/de-template")
+			}
+			commitAll(t, fork)
+			out := bash(t, fork, script, "template/v1.7.0")
+			require.NotContains(t, out, "шаблон удалил, форк менял")
+			require.NoFileExists(t, filepath.Join(fork, "OLD_LINK.md"))
+			target, err := os.Readlink(filepath.Join(fork, "AGENTS.md"))
+			require.NoError(t, err)
+			require.Equal(t, "CLAUDE.md", target)
+			ruleTarget, err := os.Readlink(filepath.Join(fork, ".agents", "rules", "comments.md"))
+			require.NoError(t, err)
+			require.Equal(t, "../../.claude/rules/comments.md", ruleTarget)
+			skillTarget, err := os.Readlink(filepath.Join(fork, ".agents", "skills", "plan"))
+			require.NoError(t, err)
+			require.Equal(t, "../../.claude/skills/plan", skillTarget)
+			_, err = os.Lstat(filepath.Join(fork, ".agents", "skills", "de-template"))
+			require.ErrorIs(t, err, os.ErrNotExist, "onboarding-only symlink must not appear in fork")
+			if tc.detemplated {
+				require.NoDirExists(t, filepath.Join(fork, ".claude", "skills", "de-template"))
+			}
+		})
+	}
 }
 
 // TestTemplateUpdateFirstBase: первый перенос идёт от коммита шаблона, из которого создан форк (дерево

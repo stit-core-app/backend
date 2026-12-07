@@ -1,7 +1,7 @@
 {
   "template": "business-strategy-template",
-  "tag": "v2.6.0",
-  "commit": "8d108c0bba679e16b232dd1b5f40cd70329432ff",
+  "tag": "v2.7.0",
+  "commit": "b0332016e26109bced8377c53575d12efe2e4258",
   "formats": {
     "xpm": {
       "version": 4,
@@ -20,7 +20,8 @@
         "v2.4.0": "a38e12176fb169551ff54ddfcb1c72d2b21076dea5ce11785aee1e630ed0db7c",
         "v2.5.0": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997",
         "v2.5.1": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997",
-        "v2.6.0": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997"
+        "v2.6.0": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997",
+        "v2.7.0": "ab729e12accc89343a4d6ce1478f78f09a9730039dfa9e3a93674c407a868997"
       }
     },
     "xpm-prep": {
@@ -40,7 +41,8 @@
         "v2.4.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
         "v2.5.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
         "v2.5.1": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
-        "v2.6.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39"
+        "v2.6.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39",
+        "v2.7.0": "9ab2ac57f741cf9c52690e277751ddee76a840f65d5b7f823c5b052ec98d9a39"
       }
     },
     "context": {
@@ -60,13 +62,14 @@
         "v2.4.0": "d346f063cfdac7701d904c87fd6cb46f9f932601c9d4e428403a7a1325cb4c97",
         "v2.5.0": "275e1a356558f585ea8d9a14e4e0fac2a062d616355401f82f72d48e79a43838",
         "v2.5.1": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047",
-        "v2.6.0": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047"
+        "v2.6.0": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047",
+        "v2.7.0": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047"
       }
     }
   },
   "files": {
     "method-context/schemas/context.schema.json": "eb85520f75e690886e515c88094e4b9f95d5fcd4d21439c3c705fbfe74990047",
-    "method-context/scripts/context.py": "c8b69dacd01b49e07d7ba8aa65b6ba525e1d244e2bf043e3ca7cedbc6c1ebff6",
+    "method-context/scripts/context.py": "9f98a93aa0b52029dc481ee09b47892519406cf3a72c33676e338a2c35db8a06",
     "xpm-deep-dive/examples/clinic/dozvon-v-kliniku/map.md": "711b7906465fc8306a5d08b2424cb4278ed06741c93a7cff9c6105ccc0b33d5a",
     "xpm-deep-dive/examples/clinic/dozvon-v-kliniku/map.yaml": "0de9047e22a70cce7dbe810403e5910e6c6002bf3d9634b7a38bed662fd042b3",
     "xpm-deep-dive/examples/clinic/zabor-biomateriala/map.md": "95e91a047988635c2d868a43fad2a58d8cff6dc8a7cce65be4a6875b244a6b82",
@@ -87,6 +90,6 @@
     "xpm-deep-dive/scripts/prep/prep.css": "d1cca8f405885289bd02d25af53c4aebc051bdf29d16964f618421d94a61ba2b",
     "xpm-deep-dive/scripts/prep/prep.html": "b32ec3e1b43e53fb337ced924f27a80743e1b598e785a855ad77dfa6c2280d0d",
     "xpm-deep-dive/scripts/requirements.txt": "8ae6e0190eb69bc25106fa98b93b5e0c61a83f949439f0739d877cb5696947f1",
-    "xpm-deep-dive/scripts/xpm.py": "0d734aa9d67b6198602c03eaa3835cb237b6a73144b42265b814f5dba5d37199"
+    "xpm-deep-dive/scripts/xpm.py": "5b0a19e8467084196cbb672610bf317245dd37961faefbc0446228d92bf0f129"
   }
 }

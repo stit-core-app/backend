@@ -2,64 +2,72 @@
 id: stack.service
 kind: service
 name: service
-status: draft
+status: stable
 ---
 
 # Service — идентичность сервиса
 
 ## Identity
-Сервис `backend`, module path `git.stit.tech/stit-core-app/backend` — бэкенд приложения stit-core-app: одного
-кабинета, в котором смотрят и правят карты методов stit (пилот — Карта процесса-опыта).
+Сервис `backend`, module path `git.stit.tech/stit-core-app/backend` — бэкенд приложения `stit-core-app`: единого
+приложения для четырёх авторских методов stit, в котором первый метод — Карта процесса-опыта (КПО) — реализован в
+полном объёме.
 
-Данные карт живут в базе сервиса: кабинет показывает их из неё, агент пользователя читает и правит их через API, а в
-стратегию заказчика сервис пишет выгрузку в формате слоёв. В коде — платформа, домены `auth` и `user` и домены карт
-КПО: `project` — проекты, форки стратегии в папке проектов, и папки карт; `xpm` — карта из `map.yaml`; `journal` —
-журнал правок из `map.changes.yaml`; `comment` — ветки комментариев из `map.comments.yaml`; `exchange` — загрузка
-карт из файлов форка и чтение карт по API. Правок карт по API, записи файлов карт и выгрузки в коде нет.
+Рабочее состояние проектов и карт живёт в базе PostgreSQL: веб-кабинет показывает и правит их через HTTP API, внешние
+ИИ-агенты (`Claude Code, Codex, Antigravity`) работают через тот же контракт (`openapi.json`), а в подключённый форк
+стратегии заказчика сервис детерминированно пишет выгрузку в формате YAML-слоёв и пересобирает читаемый вид `map.md`.
+В коде работают платформа, домены идентичности (`auth`, `user`) и домены карт КПО:
+- `project` — подключённые форки стратегий в папке проектов, опись встроенных проектов и учёт папок карт;
+- `xpm` — доменная модель, разбор, форматирование и применение правок `map.yaml`;
+- `journal` — журнал правок `map.changes.yaml`, идемпотентность запросов, допущения агента и столкновения;
+- `comment` — ветки комментариев у элементов и карты `map.comments.yaml` с удалением и возвратом;
+- `finding` — находки смыслового аудита и машинной проверки утилитой слоя `map.findings.yaml` и решения по ним;
+- `exchange` — сборка и создание карт, правка и разбор столкновений по API, запись файлов в форк после правки и по
+  таймеру, показ разницы, перенос правок с диска в базу и перезапись файлов.
 
-Приложение ставят на компьютер человека или на сервер. На сервере его открывают по домену с HTTPS или без домена,
-через SSH. Какая копия карт главная — `persistence.md` § Engine.
+Приложение устанавливается локально на компьютер в Docker из образов в GHCR или разворачивается на VPS через хаб
+`stit-core-app/infra`. Какая копия карт является главной в каждом режиме — `persistence.md` § Engine.
 
-- `project-slug`: `app` — каталог проекта приложения в strategy-репо (`docs/projects/app/`).
+- `project-slug`: `app` — каталог проекта приложения в репозитории стратегии (`docs/projects/app/`).
 - `service-slug`: `backend`.
-- `strategy-path`: `../strategy` — форк `stit-core-app/strategy` рядом с этим репо в корне проекта.
+- `strategy-path`: `../strategy` — соседняя рабочая копия `stit-core-app/strategy` в корне проекта.
 
 ## Versioning
-Semver `vX.Y.Z`: тег кода — цельный шаг этого репо, теги корня и стратегии (`app-vX.Y.Z`) с ним не
-смешиваются. Версию и commit задают ldflags `-X main.version` / `-X main.commit` в `Dockerfile` и
-`Dockerfile.migrate`, значения передаёт `make release`. `make build` собирает всё дерево без ldflags: версия — `dev`,
-commit — `unknown`. На старте `cmd/api`, `cmd/migrate` и `cmd/seed-admin` пишут лог `starting` с полями `component`,
-`version`, `commit`.
+Semver `vX.Y.Z`: тег кода — цельный релиз этого репозитория, теги корня, стратегии и версии обвязки шаблона
+(`template/vX.Y.Z`) с ним не смешиваются. Версию и коммит зашивают ldflags `-X main.version` / `-X main.commit` в
+`Dockerfile` и `Dockerfile.migrate` при запуске `make release`. `make build` собирает всё дерево без ldflags (`version`
+— `dev`, `commit` — `unknown`). На старте `cmd/api`, `cmd/migrate` и `cmd/seed-admin` пишут структурный лог `starting`
+с полями `component`, `version`, `commit`.
 
 ## Binaries
-- `cmd/api` — runtime: HTTP API, дренаж outbox, подписчики NATS и джобы в одном процессе.
-- `cmd/migrate` — миграции приложения и китов, init-контейнер перед `api`.
-- `cmd/seed-admin` — разовая заводка учётной записи: адрес почты и пароль вводит человек при первом запуске. В образе
-  `backend` — `/seed-admin`.
+- `cmd/api` — единый runtime-процесс: HTTP API, дренаж outbox, подписчики NATS и фоновые задачи `timerkit`, а также
+  подкоманда `/app healthcheck`.
+- `cmd/migrate` — миграции китов и приложения, init-контейнер перед `api`.
+- `cmd/seed-admin` — идемпотентная заводка и сброс пароля единственной учётной записи установки (в образе `backend` —
+  `/seed-admin`).
 
-`make release` собирает два образа: `backend` — `/app` (`cmd/api`), `/seed-admin` и утилита слоя КПО, `backend-migrate`
-— `/app` (`cmd/migrate`) и SQL миграций. База `backend` — distroless python3 (Debian 13, Python 3.13), `backend-migrate`
-— distroless static; обе без shell, git и Chromium, процесс — не root; платформа — только linux/amd64. Путь
-`<host>/<org>/backend{,-migrate}` выводится из `origin`, имя сервиса в хабе — `backend`.
+`make release` собирает два образа (`linux/amd64`) в lockstep с одним тегом:
+- `backend` — `/app` (`cmd/api`), `/seed-admin`, копия утилиты слоя КПО в `/opt/layer-tools`, опись встроенных
+  проектов в `/opt/builtin` и каталог данных `/app-data` (`65532:65532`) на базе `gcr.io/distroless/python3-debian13:nonroot`;
+- `backend-migrate` — `/app` (`cmd/migrate`) и SQL-миграции `/migrations` на базе `gcr.io/distroless/static-debian12:nonroot`.
 
-Утилита слоя — копия `layer-tools/` из тега шаблона стратегии: в образе `/opt/layer-tools`, пакеты Python — по хэшам
-`requirements.lock`. Сервис берёт утилиту из своего образа, код из папки проекта не запускает: новые правила слоя
-приходят только новой копией и новым образом, правку карты через API проверяют те же правила, что и файлы карт. Пакет
-`internal/platform/layertool` даёт вызов утилиты и сверку формата схем форка с `manifest.json` копии, их зовёт домен
-`project`: сверку — при подключении проекта, проверку карты — перед загрузкой карты в базу. Проверка карты сначала
-сверяет формат: номер формата другой или отпечаток схемы незнакомый — карта не загружается. Утилита читает снимок
-форка во временной папке: обычные файлы, которые нужны проверке, без ссылок и в пределах размера.
+Оба образа закреплены по `@sha256:`, работают под `UID 65532` без shell, пакетного менеджера, `git` и Chromium. Скрипт
+`scripts/release.sh` отправляет образы в реестр хоста `origin` (`git.stit.tech/stit-core-app/backend{,-migrate}:vX.Y.Z`),
+а для локальной установки пользователей релизные образы публикуются в GHCR (`ghcr.io/stit-core-app/backend{,-migrate}:vX.Y.Z`,
+контур установки и выкатки — `stit-core-app/infra`). Печать PDF подготовки (`xpm.py prep-pdf` с Chromium) в образ
+бэкенда не входит (бэклог `layer-pdf`).
 
-Коммит в папке проекта делает человек или его агент. Сервис файлы карт читает и пишет (`persistence.md` § Engine):
-git и хуки проекта он не запускает, коммита из кабинета нет, git в образе не нужен. Порядок для сервера
-решат отдельно.
+Утилита слоя КПО — копия `layer-tools/` из тега `v2.7.0` шаблона стратегии `business-strategy-template` (пакеты Python
+ставятся по хешам `layer-tools/requirements.lock`, байткод компилируется при сборке образа). Пакет
+`internal/platform/layertool` сверяет схемы форка с отпечатками тегов `v2.0.0`–`v2.7.0` в `layer-tools/manifest.json`
+и вызывает утилиту на безопасном временном снимке без симлинков: для проверки карт (`xpm.py check`), пересборки
+производного `map.md` (`xpm.py build`) и чтения реестра правил (`xpm.py rules`). Код из папки подключённого проекта
+сервис никогда не исполняет.
 
-Решено для образов установки, в коде этого нет: образы — в GHCR, linux/amd64 и linux/arm64; `make release` отправляет
-их только в registry хоста `origin` и только под linux/amd64 — бэклог `ghcr-images`, публикация — отдельным решением.
-Печать PDF (Chromium) — вместе с функцией PDF, бэклог `layer-pdf`.
+Коммит в папке стратегии делает человек или его агент: сервис читает и атомарно пишет файлы карт (`persistence.md` §
+Engine), не запуская `git` и хуки проекта.
 
 ## Generates
 - `go.mod`: `module git.stit.tech/stit-core-app/backend`, тот же путь в импортах `*.go` и `.mockery.yml`.
-- README-шапка: имя `backend`, роль сервиса в stit-core-app, ссылки на strategy `../strategy/docs/projects/app/`.
-- ldflags `-X main.version` / `-X main.commit` в `Dockerfile` и `Dockerfile.migrate` — как в скелете.
-- лог `starting` с `component`/`version`/`commit` в `cmd/api`, `cmd/migrate` и `cmd/seed-admin` — как в скелете.
+- Шапка `README.md`: роль сервиса `stit-core-app/backend`, связь со `strategy/` и хабом `stit-core-app/infra`.
+- ldflags `-X main.version` / `-X main.commit` в `Dockerfile` и `Dockerfile.migrate`.
+- лог `starting` с `component`/`version`/`commit` в `cmd/api`, `cmd/migrate` и `cmd/seed-admin`.

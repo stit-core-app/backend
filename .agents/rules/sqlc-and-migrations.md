@@ -1,0 +1,1 @@
+../../.claude/rules/sqlc-and-migrations.md

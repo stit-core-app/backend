@@ -1,0 +1,12 @@
+title = "stit-core-app/backend gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Синтетический UUIDv7 ключа идемпотентности и тестовый slug транслита в *_test.go"
+regexTarget = "secret"
+regexes = [
+  '''^0193b9a0-1c2d-7e3f-8a4b-5c6d7e8f9a0b$''',
+  '''^zapis-k-vrachu-2$''',
+]

@@ -58,13 +58,18 @@ func TestGuardBash(t *testing.T) {
 // guardCommand — команда хука guard-bash в .claude/settings.json.
 const guardCommand = `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash.sh"`
 
-// barrierDeny — запреты .claude/settings.json: снять любой — ослабить гейт (CLAUDE.md § Сначала спросить).
+// barrierDeny — запреты .claude/settings.json по канону project-root.md и шаблона: снять любой — ослабить гейт (CLAUDE.md § Сначала спросить).
 var barrierDeny = []string{
-	"Bash(*--no-veri*)", "Bash(*--no-gpg-sign*)", "Bash(git push --force*)", "Bash(git push -f*)",
-	"Bash(git reset --hard*)", "Bash(git checkout -- *)", "Bash(git clean -f*)", "Bash(rm -rf *)",
-	"Read(**/*.pem)", "Read(**/*.key)", "Read(**/.env)", "Read(**/.env.local)",
-	"Edit(**/*.pem)", "Edit(**/*.key)", "Edit(**/infra/postgres/db/**)", "Edit(**/mocks/*.go)",
-	"Edit(go.sum)", "Edit(**/.claude/projects/**/memory/**)",
+	"Bash(*--no-veri*)", "Bash(*--no-verify*)", "Bash(*--no-gpg-sign*)", "Bash(*commit -n*)",
+	"Bash(*hooksPath*)", "Bash(*LEFTHOOK*)", "Bash(*lefthook uninstall*)", "Bash(*SKIP_PREPUSH*)",
+	"Bash(*push --force*)", "Bash(*push -f*)", "Bash(*reset --hard*)", "Bash(*checkout -- *)",
+	"Bash(*clean -f*)", "Bash(*rm -rf*)", "Bash(*rm -fr*)", "Bash(*docker volume rm*)",
+	"Bash(*down -v*)", "Bash(*down --volumes*)", "Bash(*npm publish*)", "Bash(*pnpm publish*)",
+	"Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)", "Read(**/*.pem)", "Read(**/*.key)",
+	"Read(**/*.jks)", "Read(**/*.keystore)", "Read(**/*.p12)", "Read(**/*.p8)", "Read(**/*.mobileprovision)", "Read(**/local.properties)",
+	"Edit(**/.env)", "Edit(**/.env.local)", "Edit(**/.env.production)", "Edit(**/*.pem)", "Edit(**/*.key)",
+	"Edit(**/.git/hooks/**)", "Edit(scripts/git-hooks/**)", "Edit(**/lefthook-local.*)", "Edit(**/.lefthook-local.*)",
+	"Edit(**/infra/postgres/db/**)", "Edit(**/mocks/*.go)", "Edit(go.sum)", "Edit(**/.claude/projects/**/memory/**)",
 }
 
 // guardFields — поля обработчика guard, которые барьер не гасят; timeout — не короче секунды: guard работает

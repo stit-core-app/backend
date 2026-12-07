@@ -29,16 +29,17 @@
 //     тестов), TestLinterDirectives (директив линтеров мимо //nolint нет);
 //   - harness_test.go — TestDomainsAreWired (домены подключены в cmd/api), TestProseReferencesExist (ссылки прозы
 //     на make-цели, пути, тесты, разделы и ссылки, факты гейта) и TestSectionAnchors (якоря разделов и ссылок по
-//     правилу Gitea), TestRulesAndSkillsLoad (доставка правил и скиллов: шапка, paths:, name:, шаг 0),
-//     TestNolintNamesEnabledLinters и TestNolintNames (//nolint — только включённых линтеров), TestStatusInfraTouch
-//     (сигнал infra-touch make status);
-//   - template_test.go — TestTemplatePaths, TestTemplateUpdate, TestTemplateUpdateFirstBase,
-//     TestTemplateUpdateBeforeVersionTag, TestTemplateUpdatePaths, TestTemplateUpdateAdvice, TestTemplateUpdateRemote
-//     (пути и версия обвязки .template, её перенос в форк make template-update и совет превью), TestTemplateAnnotation
-//     (разделы аннотации тега выпуска — в формате переноса), TestNoConflictMarkers и TestConflictMarkers;
-//   - onboarding_test.go — TestIdentityPaths, TestIdentityDependents, TestPruneNamesIdentityDependents (пути
-//     доменов идентичности и процедура их prune), TestCanonicalTemplate (канонический репо шаблона),
-//     TestStackValidator (валидатор stack-артефактов);
+//     правилу Gitea), TestRulesAndSkillsLoad (доставка правил и скиллов: шапка, paths:, name:, шаг 0, симлинки .agents),
+//     TestOwnIdentityWithoutVerification (срезы идентичности и событий у форка), TestNolintNamesEnabledLinters и
+//     TestNolintNames (//nolint — только включённых линтеров), TestStatusInfraTouch (сигнал infra-touch make status);
+//   - template_test.go — TestTemplatePaths, TestTemplateUpdate, TestTemplateUpdateAgentSymlinks,
+//     TestTemplateUpdateFirstBase, TestTemplateUpdateBeforeVersionTag, TestTemplateUpdatePaths,
+//     TestTemplateUpdateAdvice, TestTemplateUpdateRemote (пути и версия обвязки .template, её перенос в форк make
+//     template-update и совет превью), TestTemplateAnnotation (разделы аннотации тега выпуска — в формате переноса),
+//     TestNoConflictMarkers и TestConflictMarkers;
+//   - onboarding_test.go — TestIdentityPaths, TestEventsPaths, TestEventsDecision, TestIdentityDependents,
+//     TestPruneNamesIdentityDependents (пути доменов идентичности, платформы событий и процедура их prune),
+//     TestCanonicalTemplate (канонический репо шаблона), TestStackValidator (валидатор stack-артефактов);
 //   - guard_test.go, commitmsg_test.go, hooks_test.go — TestGuardBash, TestGuardWired (подключение guard-bash и
 //     запреты deny .claude/settings.json), TestCommitMsgHook, TestHooksVisible и TestSetupWiresHooksFirst (хуки
 //     guard-bash и commit-msg, подключение git-хуков: make setup, status, doctor);

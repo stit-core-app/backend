@@ -2,7 +2,7 @@
 id: stack.observability
 kind: observability
 name: observability
-status: draft
+status: stable
 ---
 
 # Observability — логирование

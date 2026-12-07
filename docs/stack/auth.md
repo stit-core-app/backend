@@ -2,7 +2,7 @@
 id: stack.auth
 kind: auth
 name: auth
-status: draft
+status: stable
 identity: own
 ---
 

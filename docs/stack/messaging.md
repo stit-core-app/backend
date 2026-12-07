@@ -2,7 +2,7 @@
 id: stack.messaging
 kind: messaging
 name: messaging
-status: draft
+status: stable
 ---
 
 # Messaging — события и шина

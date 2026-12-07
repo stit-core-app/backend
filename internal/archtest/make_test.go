@@ -282,10 +282,12 @@ func TestPrePushGatesPushedCommit(t *testing.T) {
 	}
 	zero := strings.Repeat("0", 40)
 	red := commit("red")
+	// В GNU Make 4.3 `make -C` включает `-w` (`flags=[w]`), в GNU Make 4.4+ оставляет `flags=[]`; чужих флагов нет.
+	cleanToyGate := regexp.MustCompile(`toy gate: red goals=check make=make flags=\[w?\] shell=\[\]`)
 
 	out, err := push("refs/heads/main " + red + " refs/heads/main " + zero + "\n")
 	require.Error(t, err, "a red commit must not be pushed:\n%s", out)
-	require.Contains(t, out, "toy gate: red goals=check make=make flags=[] shell=[]")
+	require.Regexp(t, cleanToyGate, out)
 	realRepo, err := filepath.EvalSymlinks(repo)
 	require.NoError(t, err)
 	require.Contains(t, out, " dir="+filepath.Join(realRepo, ".cache", "pre-push."),
@@ -300,14 +302,14 @@ func TestPrePushGatesPushedCommit(t *testing.T) {
 	out, err = push("refs/heads/main "+red+" refs/heads/main "+zero+"\n",
 		"MAKEFLAGS=i", "MFLAGS=-i", "GNUMAKEFLAGS=-i", "MAKEFILES="+forge, "MAKECMDGOALS=x", "MAKE=true", "MAKELEVEL=3")
 	require.Error(t, err, "make variables of the pusher's environment let a red commit through:\n%s", out)
-	require.Contains(t, out, "toy gate: red goals=check make=make flags=[] shell=[]", "make variables of the pusher reach the gate")
+	require.Regexp(t, cleanToyGate, out, "make variables of the pusher reach the gate")
 	require.NotContains(t, out, "forged")
 
 	// Окружение оболочки пушащего: bash-хук его не читает, и до гейта оно не доходит.
 	for name, env := range shellForgeries(t) {
 		out, err = push("refs/heads/main "+red+" refs/heads/main "+zero+"\n", env...)
 		require.Error(t, err, "%s in the pusher's environment lets a red commit through:\n%s", name, out)
-		require.Contains(t, out, "toy gate: red goals=check make=make flags=[] shell=[]", "%s reaches the gate", name)
+		require.Regexp(t, cleanToyGate, out, "%s reaches the gate", name)
 	}
 
 	green := commit("green")

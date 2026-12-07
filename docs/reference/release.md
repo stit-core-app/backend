@@ -40,7 +40,7 @@ migrate — на distroless static. Проверка здоровья конте
 fail-fast. Lightweight / `:latest` / `:edge` / тег не на HEAD отвергаются by design.
 
 Приватные модули `go.mod` (golibinfra) сборка образа берёт по SSH ключом ssh-agent оператора — тем
-же путём, что `go` на его машине (README § Как начать): `docker buildx build --ssh default`, в
+же путём, что `go` на его машине (`README.md` § Быстрый старт и форк): `docker buildx build --ssh default`, в
 `Dockerfile` и `Dockerfile.migrate` — `RUN --mount=type=ssh` у `go mod download`. Сокет агента виден
 только этому шагу: ни в слои образа, ни в его историю ключ не попадает. Ключ с доступом к git-хосту
 модулей — в агенте (`ssh-add`): `release-preflight env` читает им каждый приватный модуль `go.mod` —
@@ -49,10 +49,10 @@ fail-fast. Lightweight / `:latest` / `:edge` / тег не на HEAD отвер�
 
 ## INFRA-HANDOFF
 
-`make release` печатает агрегированный блок с заголовком канона хаба `=== INFRA HANDOFF · <org>/<svc> vX.Y.Z ===`
-(`<svc>` — имя репо): `<РЕПО>_TAG` с путём образов, накопитель `.claude/plans/handoff.md` с разделами
-`## Handoff` активных планов и команду выкатки `make bump` — что передать в хаб `<org>/infra`, — и очищает
-накопитель коммитом. Заранее, без проверок, тега и образов:
+`make release` печатает блок с заголовком канона хаба `=== INFRA HANDOFF · <org>/<svc> vX.Y.Z ===`
+(`<svc>` — имя репо) — что передать в хаб `<org>/infra`: `<РЕПО>_TAG` с путём образов, накопитель
+`.claude/plans/handoff.md` с разделами `## Handoff` активных планов и команду выкатки `make bump`. После печати
+накопитель очищается коммитом. Заранее, без проверок, тега и образов:
 `make release VERSION=vX.Y.Z DRY_RUN=1`. Сам репо `make bump` / `make ship` / `ssh` не выполняет.
 
 ## Handoff (другие репо)

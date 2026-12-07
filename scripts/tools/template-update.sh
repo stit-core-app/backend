@@ -199,8 +199,14 @@ if [ -z "$PATHS" ] && [ -n "$items" ]; then
 fi
 [ "$PATHS" != - ] || PATHS=""
 
-mapfile -t paths < <({ git show "$FROM:.template/paths" 2>/dev/null || true; git show "$TO:.template/paths"; } |
-    grep -vE '^[[:space:]]*(#|$)' | sort -u)
+mapfile -t to_paths < <(git show "$TO:.template/paths" | grep -vE '^[[:space:]]*(#|$)')
+mapfile -t from_gone < <(
+    while IFS= read -r fp; do
+        [[ -z "$fp" || "$fp" == \#* || "$fp" == ":(exclude)"* ]] && continue
+        git cat-file -e "$TO:$fp" 2>/dev/null || printf '%s\n' "$fp"
+    done < <(git show "$FROM:.template/paths" 2>/dev/null || true)
+)
+mapfile -t paths < <(printf '%s\n' "${to_paths[@]}" ${from_gone[@]+"${from_gone[@]}"} | grep -v '^$' | sort -u)
 # Пути — через пробел или с новой строки: read без -d читал бы одну строку и молча терял остальные.
 read -r -d '' -a extra <<<"$PATHS" || true
 for p in "${extra[@]}"; do
@@ -242,18 +248,48 @@ tree() {
 }
 base=$(tree "$FROM") head=$(tree "$TO")
 
-# git apply атомарен: правка файла, которого в форке нет, или удаление файла, который форк менял,
-# сорвали бы перенос целиком. Файл, удалённый и шаблоном, и форком, решать не нужно.
+# git apply атомарен: правка файла, которого в форке нет, удаление файла, который форк менял,
+# повторное создание уже идентичного симлинка или создание симлинка на удалённый форком файл
+# сорвали бы перенос или оставили битый симлинк.
+hash_entry() {
+    if [ -L "$1" ]; then printf '%s' "$(readlink "$1")" | git hash-object --stdin
+    else git hash-object -- "$1"; fi
+}
+mapfile -t diff_entries < <(git diff --no-renames --name-status "$base" "$head" -- "${paths[@]}")
+declare -A added_paths=()
+for entry in ${diff_entries[@]+"${diff_entries[@]}"}; do
+    IFS=$'\t' read -r est ef <<<"$entry"
+    if [ "$est" = A ]; then
+        added_paths["$ef"]=1
+        d=$(dirname "$ef")
+        while [ "$d" != "." ] && [ "$d" != "/" ]; do
+            added_paths["$d"]=1
+            d=$(dirname "$d")
+        done
+    fi
+done
 absent=() kept=() excludes=()
-while IFS=$'\t' read -r st f; do
-    if [ "$st" != A ] && [ ! -e "$f" ]; then
+for entry in ${diff_entries[@]+"${diff_entries[@]}"}; do
+    IFS=$'\t' read -r st f <<<"$entry"
+    if [ "$st" = A ]; then
+        if { [ -e "$f" ] || [ -L "$f" ]; } && [ "$(hash_entry "$f")" = "$(git rev-parse "$head:$f")" ]; then
+            excludes+=("--exclude=$f")
+        elif [ "$(git ls-tree "$head" -- "$f" | awk '{print $1}')" = 120000 ]; then
+            link_target=$(git cat-file -p "$head:$f")
+            resolved=$(realpath -m --relative-to=. "$(dirname "$f")/$link_target")
+            if [ ! -e "$resolved" ] && [ -z "${added_paths[$resolved]:-}" ]; then
+                excludes+=("--exclude=$f")
+                absent+=("$f")
+            fi
+        fi
+    elif [ ! -e "$f" ] && [ ! -L "$f" ]; then
         excludes+=("--exclude=$f")
         [ "$st" = D ] || absent+=("$f")
-    elif [ "$st" = D ] && [ "$(git hash-object -- "$f")" != "$(git rev-parse "$base:$f")" ]; then
+    elif [ "$st" = D ] && [ "$(hash_entry "$f")" != "$(git rev-parse "$base:$f")" ]; then
         excludes+=("--exclude=$f")
         kept+=("$f")
     fi
-done < <(git diff --no-renames --name-status "$base" "$head" -- "${paths[@]}")
+done
 
 patch=$(git rev-parse --git-path template-update.patch)
 git diff --binary --no-renames "$base" "$head" -- "${paths[@]}" >"$patch"
